@@ -125,7 +125,7 @@ function saveModels() {
 }
 function calLabel() {
     const btn = document.getElementById("btn-cal");
-    if (btn && !calibrating) btn.textContent = model.generic ? "CAL !" : "CAL";
+    if (btn && !calibrating) btn.textContent = "CAL";       // the generic curve is the normal mode - no warning
 }
 function loadModel() {
     const key = shipKey();
@@ -180,6 +180,8 @@ let S = 0;                            // speed setting the game should have afte
 let T = null;                         // target setting (null = none: the lever just shows the truth)
 let trims = 0;                        // corrections left once the speed has settled after a command
 let fullBack = false;                 // the last command was "full back" (to learn the reverse top)
+let Tlev = null;                      // lever position the target came from (to re-aim when the reverse scale is learned)
+let revProbe = 0;                     // notches of a reverse move that started from standstill, not yet verified
 let busyUntil = 0;                    // the helper is still sending notches until then
 let zeroWait = null;                  // crossing 0: { since, notBefore, stoppedAt } - wait until the ship stands
 let planTimer = 0;
@@ -215,7 +217,7 @@ function stopNow(press) {             // exact and immediate; `press` false when
     if (press) pressStop(); else lastCmdAt = performance.now();
     const now = performance.now();
     zeroWait = { since: now, notBefore: now + 150, stoppedAt: 0 };
-    S = 0; T = null; trims = 0; fullBack = false;
+    S = 0; T = null; trims = 0; fullBack = false; revProbe = 0;
 }
 
 // After the setting reached 0 the game ignores the wheel until the ship stands. True while that lasts
@@ -240,7 +242,7 @@ function plan(hyst) {
     const now = performance.now();
     if (zeroHeld(now)) { planTimer = setTimeout(() => plan(hyst), 80); return; }
     const dir = Math.abs(T - S) < ZERO ? 0 : T > S ? 1 : -1;      // already there (e.g. at the top): nothing to send
-    let s = S, n = 0, hitZero = false, saturated = false;
+    let s = S, n = 0, hitZero = false, saturated = false, margin = false;
     if (dir) {
         for (let i = 0; i < 60; i++) {
             const nx = stepModel(s, dir);
@@ -253,9 +255,12 @@ function plan(hyst) {
         }
         // lever at an end stop: a few notches more make sure the game really is at its top (they do nothing there)
         const atTop = (dir > 0 && T >= 1 - 1e-6) || (dir < 0 && T <= -model.revTop + 1e-6);
-        if (atTop && !hitZero && (saturated || Math.abs(s - T) < 0.03)) { n += dir * 2; s = T; }
+        if (atTop && !hitZero && (saturated || Math.abs(s - T) < 0.03)) { n += dir * 2; s = T; margin = true; }
     }
     if (n) {
+        // a reverse move of k notches that starts from standstill tells the reverse top speed (see syncTick);
+        // further reverse notches before the speed has settled are added, anything else cancels the probe
+        revProbe = dir < 0 && !margin ? (Math.abs(S) < ZERO ? -n : revProbe > 0 ? revProbe - n : 0) : 0;
         wheel(n);
         S = s;
         if (hitZero && ((dir < 0 && T < -ZERO) || (dir > 0 && T > ZERO))) {
@@ -273,6 +278,7 @@ function targetFromLever(final) {
         if (Math.abs(S) > ZERO || T !== null) stopNow(true);
         return;
     }
+    Tlev = value;
     T = toSetting(value);
     fullBack = value === -1;
     trims = final ? 2 : 0;
@@ -301,13 +307,31 @@ function syncTick() {
     if (drag || zeroHeld(now) || planTimer || now < busyUntil + 1200) return;
     if (r > 1.03) return;                               // boosting: not a throttle setting
     const s = Math.abs(r) < ZERO ? 0 : Math.min(1, r);
-    if (fullBack && s < -0.02 && Math.abs(-s - model.revTop) > 0.004) {     // learn this ship's reverse top
-        model.revTop = -s;
+    // Learn this ship's reverse top speed in normal use - no calibration run needed:
+    //  (a) after Full back the settled speed is the reverse top;
+    //  (b) after a reverse move of k notches from standstill the settled speed is the k-th step of the step
+    //      curve, i.e. a known share of the reverse top (only for ships without a measured model);
+    //  (c) any steady reverse speed beyond the assumed top.
+    let top = 0;
+    if (s < -0.02) {
+        if (fullBack) top = -s;
+        else if (revProbe > 0 && model.generic) {
+            let x = 0;
+            for (let i = 0; i < revProbe; i++) x = Math.min(1, x + gAt(model.rev, x));
+            if (x < 0.97) top = -s / x;
+        } else if (-s > model.revTop * 1.01) top = -s;
+    }
+    const wasFullBack = fullBack;
+    revProbe = 0;
+    if (top > 0.02 && top <= 1.5 && Math.abs(top - model.revTop) > (wasFullBack ? 0.004 : Math.max(0.004, model.revTop * 0.02))) {
+        model.revTop = top;
         const key = shipKey();
-        if (validModel(models[key])) models[key].revTop = -s;
-        else { models["~revTop"] = models["~revTop"] || {}; models["~revTop"][key] = -s; }
+        if (validModel(models[key])) models[key].revTop = top;
+        else { models["~revTop"] = models["~revTop"] || {}; models["~revTop"][key] = top; }
         saveModels();
-        T = null;
+        renderSpeed();
+        if (wasFullBack || Tlev === null || Tlev >= 0 || T === null) T = null;
+        else { T = toSetting(Tlev); trims = Math.max(trims, 1); }   // same lever position on the corrected scale
     }
     fullBack = false;
     S = s;
