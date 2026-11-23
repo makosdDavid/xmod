@@ -1,0 +1,9 @@
+{
+  "_comment": "Throttle step curves measured on the PC (tools: scratch livetest, 2026-11-23). Per ship class: fwd/rev = [[x, g], ...] with x = share of the (reverse) top speed and g = the wheel step there; revTop = reverse top speed / top speed. The phone's own CAL results (localStorage) take precedence.",
+  "nova_e_macro": {
+    "fwd": [[0, 0.0595], [0.0595, 0.0735], [0.1331, 0.0911], [0.2241, 0.1086], [0.3327, 0.1278], [0.4605, 0.1506], [0.6111, 0.1698], [0.781, 0.1856], [1, 0.2014]],
+    "rev": [[0, 0.0573], [0.0573, 0.0763], [0.1336, 0.0878], [0.2214, 0.1107], [0.3321, 0.1298], [0.4618, 0.1489], [0.6107, 0.1679], [0.7786, 0.187], [1, 0.2023]],
+    "revTop": 0.4588,
+    "at": "2026-11-23 live measurement, 571.1 m/s top, 262 m/s reverse top"
+  }
+}

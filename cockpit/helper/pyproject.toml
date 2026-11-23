@@ -1,0 +1,18 @@
+[project]
+name = "x4cockpit-helper"
+version = "1.0.0"
+description = "PC helper for the X4 tablet/phone cockpits: HTTP on :8790 for a UI blip sound and a virtual Xbox 360 throttle axis"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # sdist only on PyPI; its setup.py starts the bundled (old 1.17) ViGEmBus MSI installer unless it finds
+    # "Nefarius Virtual Gamepad Emulation Bus Driver" in the registry. ViGEmBus 1.22 registers as "ViGEm Bus Driver",
+    # so the detection misses it -> the skip variable below is REQUIRED (0.2.0 is the first version that honours it).
+    "vgamepad==0.2.0",
+]
+
+[tool.uv]
+package = false
+
+# Applied by uv whenever it has to build the vgamepad sdist (first sync, or after the uv cache is cleared).
+[tool.uv.extra-build-variables]
+vgamepad = { VGAMEPAD_SKIP_VIGEMBUS_INSTALL = "true" }

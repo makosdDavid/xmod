@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#000000">
+    <title>X4 Layout Admin</title>
+    <!-- Desktop-browser editor for the button layout of every device (tablet cockpit, phone page).
+         Same editor module as on the devices (cockpits/custom/editor.js); saves through the PC helper (port 8790). -->
+    <link rel="icon" type="image/png" href="assets/icons/app-192.png">
+    <link rel="stylesheet" href="assets/fonts/x4ui.css">
+    <link rel="stylesheet" href="cockpits/custom/editor.css">
+    <link rel="stylesheet" href="admin/admin.css">
+</head>
+<body>
+    <header class="adm-top">
+        <div class="adm-brand">X4 Cockpit <span>Layout admin</span></div>
+        <nav class="adm-devs" id="adm-devs" role="tablist" aria-label="Device"></nav>
+        <div class="adm-info" id="adm-info"></div>
+        <a class="adm-link" id="adm-open" href="./" target="_blank" rel="noopener">Open device page</a>
+    </header>
+    <div class="adm-stage" id="adm-stage"><div class="adm-msg">Loading&hellip;</div></div>
+    <script type="module" src="admin/admin.js"></script>
+</body>
+</html>

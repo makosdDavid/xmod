@@ -1,0 +1,88 @@
+<div class="mfd-page" data-title="page_pilot">
+    <!-- custom cockpit override of core/mfd/pilot.html: same bindings, plus X4 relation colour classes
+         (cockpit.css "X4 semantic colours"): the player's own faction and a player-owned sector (sec_owner_short = "player")
+         -> text_player; the sector owner name coloured by sec_attitude like the attitude row. -->
+    <div class="mfd-row"><span class="mfd-name" data-bind="pl_name" data-empty="—"></span></div>
+    <div class="mfd-row"><span class="mfd-dim" data-t="faction"></span><span class="mfd-trunc x4c-player" style="text-align:right" data-bind="pl_faction" data-empty="—"></span></div>
+    <div class="mfd-row"><span class="mfd-dim" data-t="credits"></span><span class="v" data-bind="pl_credit" data-format="credits" data-empty="—"></span></div>
+
+    <div class="mfd-h" data-t="sector"></div>
+    <div class="mfd-row"><span class="mfd-name" data-bind="nav_current_sector" data-empty="—"></span></div>
+    <div class="mfd-row"><span class="mfd-dim" data-t="owner"></span><span class="mfd-trunc" style="text-align:right" data-bind="sec_owner_name" data-if="sec_attitude=hostile" data-if-class="mfd-danger" data-class-x4c-player="sec_owner_short=player" data-class-x4c-enemy="sec_attitude=enemy" data-class-x4c-friend="sec_attitude=friendly & sec_owner_short!=player"></span></div>
+    <div class="mfd-row mfd-att" data-show="sec_relation_level" data-class-is-player="sec_owner_short=player" data-class-is-hostile="sec_attitude=hostile" data-class-is-enemy="sec_attitude=enemy" data-class-is-friendly="sec_attitude=friendly">
+        <span class="mfd-dim" data-t="attitude"></span>
+        <span class="mfd-trunc att" style="text-align:right"><span data-bind="sec_relation_level"></span> <span data-bind="sec_relation" data-format="signed"></span></span>
+    </div>
+    <div class="mfd-alert" data-if="sec_attitude=hostile" data-t="hostilesector"></div>
+
+    <div class="mfd-sep"></div>
+    <div data-widget="folds">
+        <!-- Faction cover: only choosing the faction (the cockpit button switches the cover on / off) -->
+        <div class="mfd-fold cv-fold" data-show="sh_cover_choice">
+            <div class="mfd-fold-head">
+                <span class="mfd-fold-arrow"></span>
+                <span class="mfd-fold-key" hidden>sh_cover</span>
+                <span class="mfd-trunc mfd-fold-name" data-t="cover_faction"></span>
+                <span class="v cv-sel" data-cssvar-cv-color="sh_cover_selected|factionled"><span class="cv-dot"></span><span data-bind="sh_cover_selected_name" data-empty="@cover_none"></span></span>
+            </div>
+            <div class="mfd-fold-body" data-widget="coverpick">
+                <div class="mfd-dim cv-hint" data-t="cover_hint"></div>
+                <template data-each="sh_cover_factions">
+                    <div class="mfd-row cv-faction" data-cssvar-cv-color="item.id|factionled">
+                        <span class="pick-key" hidden data-bind="item.id"></span>
+                        <span class="mfd-trunc"><span class="cv-dot"></span><span data-bind="item.name"></span></span>
+                        <span class="v cv-mark"></span>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- Inventory -->
+        <div class="mfd-fold">
+            <div class="mfd-fold-head">
+                <span class="mfd-fold-arrow"></span>
+                <span class="mfd-fold-key" hidden>pl_inventory</span>
+                <span class="mfd-trunc mfd-fold-name" data-bind="pl_title_inventory"></span>
+                <span class="v" data-bind="pl_inventory_count" data-prefix="×" data-empty="×0"></span>
+            </div>
+            <div class="mfd-fold-body">
+                <template data-each="pl_inventory">
+                    <div class="mfd-row"><span class="mfd-trunc" data-bind="item.name"></span><span class="v" data-bind="item.amount" data-format="int" data-prefix="×"></span></div>
+                </template>
+                <div class="mfd-dim" data-show="!pl_inventory" data-t="empty"></div>
+            </div>
+        </div>
+
+        <!-- Faction relations -->
+        <div class="mfd-fold">
+            <div class="mfd-fold-head">
+                <span class="mfd-fold-arrow"></span>
+                <span class="mfd-fold-key" hidden>pl_relations</span>
+                <span class="mfd-trunc mfd-fold-name" data-bind="pl_title_factions"></span>
+            </div>
+            <div class="mfd-fold-body">
+                <template data-each="pl_relations">
+                    <div class="mfd-row mfd-att" data-class-is-hostile="item.attitude=hostile" data-class-is-enemy="item.attitude=enemy" data-class-is-friendly="item.attitude=friendly">
+                        <span class="mfd-trunc"><span class="mfd-dim" data-bind="item.short" data-prefix="[" data-suffix="] "></span><span class="att" data-bind="item.name"></span></span>
+                        <span class="mfd-dim lvl" data-bind="item.level"></span>
+                        <span class="v att" data-bind="item.relation" data-format="signed"></span>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- Statistics -->
+        <div class="mfd-fold">
+            <div class="mfd-fold-head">
+                <span class="mfd-fold-arrow"></span>
+                <span class="mfd-fold-key" hidden>pl_stats</span>
+                <span class="mfd-trunc mfd-fold-name" data-bind="pl_title_stats"></span>
+            </div>
+            <div class="mfd-fold-body">
+                <template data-each="pl_stats">
+                    <div class="mfd-row"><span class="mfd-trunc mfd-dim" data-bind="item.name"></span><span class="v" data-bind="item.value"></span></div>
+                </template>
+            </div>
+        </div>
+    </div>
+</div>

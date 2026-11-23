@@ -1,0 +1,86 @@
+/* X4 game-UI look shared by the custom tablet cockpit and the phone page.
+   Font: Titillium Web (SIL OFL 1.1, assets/fonts/titillium/LICENSE.txt) - a free stand-in; X4's own fonts are
+   engine bitmap fonts a browser cannot use.
+   Colours: taken 1:1 from the game's libraries/colors.xml (UI mappings -> colour ids). */
+
+@font-face { font-family: "X4UI"; font-style: normal; font-weight: 400; font-display: swap;
+    src: url("titillium/titillium-web-latin-ext-400-normal.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "X4UI"; font-style: normal; font-weight: 400; font-display: swap;
+    src: url("titillium/titillium-web-latin-400-normal.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "X4UI"; font-style: normal; font-weight: 600; font-display: swap;
+    src: url("titillium/titillium-web-latin-ext-600-normal.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "X4UI"; font-style: normal; font-weight: 600; font-display: swap;
+    src: url("titillium/titillium-web-latin-600-normal.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "X4UI"; font-style: normal; font-weight: 700; font-display: swap;
+    src: url("titillium/titillium-web-latin-ext-700-normal.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "X4UI"; font-style: normal; font-weight: 700; font-display: swap;
+    src: url("titillium/titillium-web-latin-700-normal.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+:root {
+    --x4-font: "X4UI", "Titillium Web", "Segoe UI", Arial, sans-serif;
+
+    /* colors.xml values */
+    --x4-azure-bright: #4db5ff;                       /* azure_bright - highlight, selection */
+    --x4-azure: #0069b3;                              /* azure_dark - header bars */
+    --x4-azure-dark: #003c66;                         /* azure_very_dark - sub headers, rows */
+    --x4-azure-xdark: #001e33;                        /* azure_extra_dark */
+    --x4-header: rgba(0, 105, 179, 0.63);             /* row_title: azure_dark_alpha_160 */
+    --x4-subheader: rgba(0, 60, 102, 0.88);           /* row_title_background: azure_very_dark_alpha_224 */
+    --x4-selected: rgba(77, 181, 255, 0.63);          /* row_background_selected: azure_bright_alpha_160 */
+    --x4-glow: rgba(77, 181, 255, 0.55);              /* the game's "_glow" on azure */
+    --x4-panel: rgba(0, 0, 0, 0.973);                 /* frame_background_semitransparent: black_alpha_248 */
+    --x4-border: rgba(255, 255, 255, 0.047);          /* frameborder_default: white_alpha_12 */
+    --x4-border-strong: rgba(255, 255, 255, 0.14);    /* a visible version for touch targets */
+    --x4-separator: rgba(128, 128, 128, 0.35);        /* row_separator: grey_128 (softened) */
+    --x4-container: rgba(255, 255, 255, 0.024);       /* row_background_container2: white_alpha_6 (colors.xml line 371) */
+    --x4-container-1: rgba(255, 255, 255, 0.012);     /* row_background_container: white_alpha_3 (line 370) */
+    --x4-text: #ffffff;                               /* text_normal: white */
+    --x4-text-low: #c0c0c0;                           /* text_lowlight: grey_192 */
+    --x4-text-off: #808080;                           /* text_inactive: grey_128 */
+    --x4-warning: #ff8b00;                            /* text_warning: orange */
+    --x4-error: #ff0000;                              /* text_error: red */
+    --x4-positive: #00ff00;                           /* text_positive: green */
+    --x4-neutral: #ffff99;                            /* text_neutral: yellow_very_bright */
+}
+
+/* ---------- widget tokens: colors.xml <mappings> + the defaults in ui/addons/ego_detailmonitorhelper/helper.lua
+   (Helper.defaultProperties: button, slidercell, checkbox, editbox, statusbar) and ui/widget/lua/widget_fullscreen.lua
+   (config.table, button click/highlight states, scrollbar). Game X4 7.x-9.x. ---------- */
+:root {
+    --x4-azure-mid: #0095ff;                          /* azure: button_highlight_default, shieldhullbar_shield, scrollbar_slider_normal */
+    --x4-button-bg: #003c66;                          /* button_background_default: azure_very_dark */
+    --x4-button-border: rgba(0, 105, 179, 0.627);     /* button_border_default: azure_dark_alpha_160 (glow 0.5); border 2px */
+    --x4-button-hover: #0095ff;                       /* button_highlight_default: mouse-over / keyboard focus fill */
+    --x4-button-click: #202020;                       /* button_background_inactive: the fill while pressed ("click" mode) */
+    --x4-button-off-bg: #202020;                      /* button_background_inactive */
+    --x4-button-off-border: #303030;                  /* button_border_inactive: grey_48 */
+    --x4-button-off-text: #808080;                    /* button_text_inactive: grey_128 */
+    --x4-tab: rgba(0, 60, 102, 0.878);                /* row_title_background: tab button, not selected (menu_map.lua 8067) */
+    --x4-row-blue: rgba(0, 60, 102, 0.878);           /* row_background_blue: mission rows, squad-leader rows */
+    --x4-row-highlight: #4db5ff;                      /* table_row_highlight: 2px outline of the selected row (glow 0.2) */
+    --x4-row-highlight-glow: rgba(77, 181, 255, 0.35);
+    --x4-title-line: rgba(0, 105, 179, 0.627);        /* row_title: the 3px "title line" under a title text (config.table.titleLineHeight) */
+    --x4-section-header: #101010;                     /* container_section_header: grey_16 */
+    --x4-subsection-header: rgba(0, 105, 179, 0.102); /* container_subsection_header: azure_dark_alpha_26 (Helper.headerRowCenteredProperties) */
+    --x4-cell: rgba(255, 255, 255, 0.07);             /* list cell slab - INFERRED from screenshots (dark grey cells, 2px black gaps) */
+    --x4-row-gap: 2px;                                /* config.table.bordersize: gap between rows (borderBelow) */
+    --x4-checkbox-bg: #003c66;                        /* checkbox_background_default; symbol "circle" in checkbox_symbol_active white */
+    --x4-editbox-bg: rgba(0, 60, 102, 0.878);         /* editbox_background_default */
+    --x4-editbox-border: #0095ff;                     /* editbox_border: azure_moderate_glow */
+    --x4-slider-bg: #001e33;                          /* slider_background_default: azure_extra_dark */
+    --x4-slider-value: #0069b3;                       /* slider_value: azure_dark */
+    --x4-statusbar: #4db5ff;                          /* statusbar_value_default: azure_bright */
+    --x4-statusbar-marker: #99d5ff;                   /* statusbar_marker_default: azure_very_bright */
+    --x4-shield: #0095ff;                             /* shieldhullbar_shield: azure_glow */
+    --x4-hull: #ffffff;                               /* shieldhullbar_hull: white_moderate_glow */
+    --x4-scrollbar: #0095ff;                          /* scrollbar_slider_normal (4px wide, transparent track) */
+    --x4-scrollbar-hover: #4db5ff;                    /* scrollbar_slider_highlight */
+    --x4-holomap-player: #4dff4d;                     /* holomap_player: own property in map lists */
+    --x4-holomap-current: #ccffcc;                    /* holomap_playerlocation_playerowned: the player's current ship */
+}

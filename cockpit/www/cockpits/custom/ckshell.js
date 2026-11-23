@@ -1,0 +1,177 @@
+// Layout shell shared by the custom tablet cockpit (ckapp.js) and the phone page (phone/phone.js):
+//   * while NO save is loaded (game not connected / main menu / loading) the device shows the layout editor
+//     (editor.js); while playing the layout is fixed and the editor is closed.
+//   * "map only" mode: while playing, the device shows only the Companion map (http://<host>:8788/) full screen.
+//   * the layouts are stored on the PC by the cockpit helper (port 8790): GET / PUT /layout?device=tablet|phone,
+//     one layout per device type (every tablet shares the tablet layout, every phone the phone layout).
+// Testing: ?ckgame=off forces the "no save loaded" state (editor), ?ckgame=on forces "playing".
+
+import * as state from "../../core/state.js";
+
+export const HELPER = `${location.protocol === "https:" ? "https:" : "http:"}//${location.hostname}:8790`;
+export const MAP_URL = `${location.protocol}//${location.hostname}:8788/`;
+const FORCE = new URLSearchParams(location.search).get("ckgame");
+const CATALOG_URL = "cockpits/custom/catalog.json";
+
+export function cssOnce(href) {
+    if (document.querySelector(`link[data-ck-css="${href}"]`)) return;
+    const l = document.createElement("link");
+    l.rel = "stylesheet";
+    l.href = href;
+    l.dataset.ckCss = href;
+    document.head.appendChild(l);
+}
+
+export async function fetchCatalog() {
+    const r = await fetch(CATALOG_URL, { cache: "no-store" });
+    if (!r.ok) throw new Error(`catalog.json: HTTP ${r.status}`);
+    return r.json();
+}
+
+async function withTimeout(url, opts, ms) {
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : 0;
+    try {
+        return await fetch(url, { ...opts, signal: ctrl?.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+// { ok: helper answered, config: saved config or null }
+export async function fetchSaved(device, ms = 2500) {
+    try {
+        const r = await withTimeout(`${HELPER}/layout?device=${device}`, { cache: "no-store" }, ms);
+        if (!r.ok) return { ok: false, config: null, error: `HTTP ${r.status}` };
+        const j = await r.json();
+        return { ok: true, config: j.config || null, savedAt: j.saved_at || null };
+    } catch (e) {
+        return { ok: false, config: null, error: "PC helper not reachable" };
+    }
+}
+
+export async function putLayout(device, body) {
+    let r;
+    try {
+        r = await withTimeout(`${HELPER}/layout?device=${device}`, {
+            method: "PUT", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+        }, 8000);
+    } catch (e) {
+        throw new Error("PC helper not reachable (port 8790)");
+    }
+    let j = null;
+    try { j = await r.json(); } catch { /* empty */ }
+    if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`);
+    return j;
+}
+
+// Saves one device's config through the helper. Tablet: also the complete layout.json, generated from the config, the
+// catalog and the current layout.json on disk (same steps as ckapp.js). Used by the admin page (admin.html).
+export async function saveLayout(device, config, catalog) {
+    if (device !== "tablet") return putLayout(device, { config });
+    const { buildTabletLayout, checkLayout } = await import("./layoutgen.js");
+    const r = await fetch(new URL("layout.json", import.meta.url), { cache: "no-store" });
+    if (!r.ok) throw new Error(`layout.json: HTTP ${r.status}`);
+    const layout = buildTabletLayout(config, catalog, await r.json());
+    const errs = checkLayout(layout);
+    if (errs.length) throw new Error(errs.slice(0, 3).join("; "));
+    return putLayout("tablet", { config, layout });
+}
+
+// true = no save loaded (editor allowed)
+export function gameOff() {
+    if (FORCE === "off") return true;
+    if (FORCE === "on") return false;
+    return state.get("server.x4Connected") !== true || state.get("pl_ingame") !== true;
+}
+
+// cb(off): "off" is reported once it has lasted delayMs (a page reload in game is briefly "off"), "on" at once
+export function watchGame(cb, delayMs = 1500) {
+    let timer = 0, cur = null;
+    const check = () => {
+        if (gameOff()) {
+            if (cur === true) return;
+            clearTimeout(timer);
+            timer = setTimeout(() => { if (gameOff() && cur !== true) { cur = true; cb(true); } }, delayMs);
+        } else {
+            clearTimeout(timer);
+            if (cur !== false) { cur = false; cb(false); }
+        }
+    };
+    state.subscribe("server.connected", check);
+    state.subscribe("server.x4Connected", check);
+    state.subscribe("pl_ingame", check);
+    check();
+}
+
+// ------------------------------------------------------------------ map only
+let mapEl = null;
+export function showMap(on) {
+    if (on && !mapEl) {
+        mapEl = document.createElement("div");
+        mapEl.className = "ck-mapview";
+        const f = document.createElement("iframe");
+        f.src = MAP_URL;
+        f.title = "Companion map";
+        f.setAttribute("allow", "fullscreen");
+        mapEl.appendChild(f);
+        document.body.appendChild(mapEl);
+    }
+    if (mapEl) mapEl.hidden = !on;
+    document.body.classList.toggle("ck-map-on", !!on);
+}
+
+// ------------------------------------------------------------------ shell
+// opts: { device, mode, loadState: async () => ({ catalog, config, saved }), save: async (config, catalog) => {} }
+export function startShell(opts) {
+    cssOnce("cockpits/custom/editor.css");
+    let editor = null;
+    let opening = null;
+    let off = false;
+    let userHidden = false;
+    let pill = null;
+
+    const setPill = (on) => {
+        if (on && !pill) {
+            pill = document.createElement("button");
+            pill.type = "button";
+            pill.className = "cked-pill";
+            pill.textContent = "Edit layout";
+            pill.addEventListener("click", () => { userHidden = false; setPill(false); openEditor(); });
+            document.body.appendChild(pill);
+        }
+        if (pill) pill.hidden = !on;
+    };
+
+    async function openEditor() {
+        if (editor) { editor.show(); return; }
+        if (opening) return opening;
+        opening = (async () => {
+            const [{ createEditor }, st] = await Promise.all([import("./editor.js"), opts.loadState()]);
+            editor = createEditor({
+                device: opts.device, catalog: st.catalog, config: st.config, helperOk: st.saved?.ok !== false,
+                variant: "device", savedText: "Saved - reloading…",
+                save: (cfg) => opts.save(cfg, st.catalog),
+                onHide: () => { userHidden = true; editor.hide(); setPill(off); },
+            });
+            document.body.appendChild(editor.el);
+            if (!off || userHidden) editor.hide();
+        })().catch((e) => console.error("layout editor", e)).finally(() => { opening = null; });
+        return opening;
+    }
+
+    watchGame((isOff) => {
+        off = isOff;
+        if (isOff) {
+            showMap(false);
+            if (!userHidden) openEditor(); else setPill(true);
+        } else {
+            userHidden = false;
+            setPill(false);
+            if (editor) editor.hide();
+            showMap(opts.mode === "map");
+        }
+    });
+
+    window.ckLayout = { openEditor, showMap, gameOff, get editor() { return editor; } };   // for checking from the console
+}

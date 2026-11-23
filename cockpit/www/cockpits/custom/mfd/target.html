@@ -1,0 +1,22 @@
+<div class="mfd-page" data-title="page_target">
+    <!-- custom cockpit override of core/mfd/target.html: same bindings, plus X4 relation colour classes
+         (cockpit.css "X4 semantic colours"). Data: tg_status = Hostile when the target isenemy (or a Xenon/Kha'ak
+         macro) -> text_enemy; Xenon/Kha'ak macro (always hostile) -> text_hostile; guidance set to it -> text_mission. -->
+    <div data-show="tg_lock">
+        <div class="mfd-row"><span class="mfd-name x4c-name" data-bind="tg_name" data-class-x4c-enemy="tg_status=Hostile" data-class-x4c-hostile="tg_model~_xen_ | tg_model~_kha_" data-class-x4c-mission="tg_guidance"></span></div>
+        <div class="mfd-row"><span class="mfd-dim" data-bind="tg_faction"></span><span class="mfd-danger tg-hostile" data-show="tg_status=Hostile" data-class-x4c-enemy="tg_status=Hostile" data-class-x4c-hostile="tg_model~_xen_ | tg_model~_kha_" data-t="hostile"></span></div>
+        <div class="mfd-row"><span class="mfd-dim" data-t="distance"></span><span class="v" data-bind="tg_distance" data-smooth data-format="km"></span></div>
+        <div class="mfd-row"><span class="mfd-dim" data-t="shield"></span><span class="v" data-bind="tg_shield" data-smooth data-format="percent" data-empty="-"></span></div>
+        <div class="mfd-bar shield" data-gauge="tg_shield" data-max="100"></div>
+        <div class="mfd-row"><span class="mfd-dim" data-t="hull"></span><span class="v" data-bind="tg_hull" data-smooth data-format="percent" data-empty="-"></span></div>
+        <div class="mfd-bar hull" data-gauge="tg_hull" data-max="100"></div>
+        <div class="mfd-alert warn" data-if="tg_in_range" data-t="inrange"></div>
+        <!-- Guidance to the target (like "Set guidance" in the game's interaction menu; key INPUT_ACTION_TOGGLE_GUIDANCE) -->
+        <button class="trc-mode tg-guide" type="button" data-action="INPUT_ACTION_TOGGLE_GUIDANCE" data-if="tg_guidance">
+            <span data-show="!tg_guidance" data-bind="tg_text_guide"></span><span data-show="tg_guidance" data-bind="tg_text_unguide"></span>
+        </button>
+    </div>
+    <div class="mfd-dim" data-show="!tg_lock" data-t="notarget"></div>
+    <!-- Nearby objects: threats / other (collapsible), tap = set target -->
+    <div class="nb-lists" data-widget="nearby"></div>
+</div>

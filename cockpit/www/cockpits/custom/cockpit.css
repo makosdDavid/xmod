@@ -1,0 +1,554 @@
+@import url("../../assets/fonts/x4ui.css");
+/* custom cockpit - own look tweaks (layout.json "css": true)
+   Look: X4 game menus - flat black, near-black panels with a thin border, azure header bars, X4UI font.
+   Colours only from assets/fonts/x4ui.css (--x4-*, the game's colors.xml). No color-mix() (old iPad Safari). */
+
+/* ---------- palette: engine / race variables mapped to the X4 UI colours (overrides styles/ven/style.css) ---------- */
+:root {
+    --accent: var(--x4-azure-bright);
+    --accent-2: var(--x4-azure-bright);
+    --knob-badge: var(--x4-azure);
+    --line: var(--x4-azure-dark);
+    --panel: var(--x4-panel);
+    --panel-2: var(--x4-subheader);
+    --sym-off: var(--x4-text-low);
+    --sym-on: var(--x4-text);
+    --sym-glow: var(--x4-glow);
+    --label-font: var(--x4-font);
+    --label-color: var(--x4-text-low);
+    --label-shadow: transparent;
+    --plate-color: var(--x4-text);
+    --mfd-font: var(--x4-font);
+    --mfd-bg: #000000;
+    --mfd-text: var(--x4-text);
+    --mfd-dim: var(--x4-text-low);
+    --mfd-accent: var(--x4-azure-bright);
+    --mfd-warn: var(--x4-warning);
+    --mfd-danger: var(--x4-error);
+    --mfd-good: var(--x4-positive);
+    --mfd-line: var(--x4-separator);
+    --led-on: var(--x4-azure-bright);
+    --led-glow: var(--x4-glow);
+    --led-blocked: var(--x4-error);
+}
+
+/* ---------- panels: flat near-black boxes with a thin border (no PNG 9-slice frames) ----------
+   the engine writes the kit frame as an inline border-image - !important is needed to replace it */
+.ck2-el.t-frame > .ck2-face {
+    border-image: none !important;
+    -webkit-border-image: none !important;
+    border: 1px solid var(--x4-border-strong) !important;
+    border-radius: 2px;
+    background: var(--x4-panel);
+}
+.ck2-el.t-frame .ck2-screen { background: transparent; box-shadow: none; }
+
+/* ---------- MFD screens ---------- */
+.ck2-mfd-screen { box-shadow: none; }
+.ck2-mfd-title {
+    background: var(--x4-header);
+    color: var(--x4-text);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-bottom: 0;
+}
+.mfd-h { color: var(--x4-text-low); font-weight: 600; letter-spacing: 0.08em; }
+.mfd-dim { color: var(--x4-text-low); }
+.mfd-row .v { color: var(--x4-text); }
+.mfd-fold-head { background: var(--x4-subheader); border-left-color: var(--x4-azure-bright); font-weight: 600; }
+.mfd-fold.is-open > .mfd-fold-head { background: var(--x4-header); }
+.mfd-fold.is-sub > .mfd-fold-head, .mfd-fold.is-sub.is-open > .mfd-fold-head { background: var(--x4-container); border-left-color: var(--x4-text-off); }
+.mfd-fold.is-sub > .mfd-fold-head .mfd-fold-arrow { border-left-color: var(--x4-text-low); }
+.mfd-bar { background: var(--x4-container); }
+.mfd-ship .cls { color: #000000; }
+/* tabs / segment switches / chips: square, selected = X4 selection colour with a soft glow */
+.trc-seg { border-color: var(--x4-border-strong); border-radius: 2px; }
+.trc-segb { border-right-color: var(--x4-border-strong); color: var(--x4-text-low); }
+.trc-segb.is-on { background: var(--x4-selected); color: var(--x4-text); box-shadow: 0 0 8px var(--x4-glow); }
+.trc-panel { background: var(--x4-container); }
+.trc-mode, .sqd-flag, .sqd-select, .eq-grp { border-radius: 2px; }
+.trc-mode { color: var(--x4-text); border-color: var(--x4-azure-bright); background: var(--x4-azure-xdark); }
+.sqd-flag, .sqd-select, .eq-grp { border-color: var(--x4-border-strong); }
+.sqd-select { background: var(--x4-azure-xdark); }
+.sqd-flag.is-on, .mfd-person .crw-flag.is-on { background: var(--x4-selected); border-color: var(--x4-azure-bright); color: var(--x4-text); }
+.eq-grp.is-on { background: var(--x4-selected); border-color: var(--x4-azure-bright); color: var(--x4-text); box-shadow: 0 0 6px var(--x4-glow); }
+.mfd-suitw.is-active, .cv-faction.is-selected { background: var(--x4-selected); }
+.mfd-suitw.is-active .head { color: var(--x4-text); }
+.tg-guide.is-on, .cg-guide.is-on, .crw-btn.is-sure { background: var(--x4-selected); border-color: var(--x4-azure-bright); color: var(--x4-text); box-shadow: 0 0 6px var(--x4-glow); }
+
+/* ---------- on-screen buttons and MFD page buttons (skin "screen") ---------- */
+.ck2-el.skin-screen:not(.t-lamp) .ck2-sbg {
+    border: 2px solid var(--x4-border-strong);
+    border-radius: 2px;
+    background: var(--x4-azure-xdark);
+}
+.ck2-el.skin-screen:not(.t-lamp) .ck2-sbg::before { border-radius: 0; background: var(--x4-header); }
+/* 14px / 0.02em: the engine fits labels only while they are visible (fitLabels) - group-2 labels, hidden at load
+   and shown by body.pg-*2 / bxp-*, are not refitted, so the base size must already fit "Repeat military" */
+.ck2-el.skin-screen .ck2-label.pos-inside {
+    font-family: var(--x4-font);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--x4-text);
+}
+.ck2-el.skin-screen .ck2-sym { color: var(--x4-text-low); }
+/* on: header fill + azure border + soft glow, white symbol and label */
+.ck2-el.skin-screen:not(.t-lamp).is-on .ck2-sbg { border-color: var(--x4-azure-bright); box-shadow: 0 0 8px var(--x4-glow); }
+.ck2-el.skin-screen:not(.t-lamp).is-on .ck2-sbg::before { opacity: 1; }
+.ck2-el.skin-screen:not(.t-lamp).is-on .ck2-sym {
+    color: var(--x4-text);
+    -webkit-filter: drop-shadow(0 0 5px var(--x4-glow));
+    filter: drop-shadow(0 0 5px var(--x4-glow));
+}
+.ck2-el.skin-screen:not(.t-lamp).is-on .ck2-label { color: var(--x4-text); }
+/* pressed (touch / brief tap flash): brighter azure */
+.ck2-el.skin-screen:not(.t-lamp).is-touch .ck2-sbg,
+.ck2-el.skin-screen.is-momentary.is-tapped .ck2-sbg { border-color: var(--x4-azure-bright); }
+.ck2-el.skin-screen:not(.t-lamp).is-touch .ck2-sbg::before,
+.ck2-el.skin-screen.is-momentary.is-tapped .ck2-sbg::before { background: var(--x4-selected); opacity: 1; }
+/* blocked by the game: red border */
+.ck2-el.skin-screen:not(.t-lamp).is-blocked .ck2-sbg { border-color: var(--x4-error); }
+/* no key in inputmap.xml: dimmed to the inactive grey */
+.ck2-el.skin-screen.is-unbound .ck2-face { opacity: 0.75; }
+.ck2-el.skin-screen.is-unbound .ck2-sym,
+.ck2-el.skin-screen.is-unbound .ck2-label { color: var(--x4-text-off); }
+.ck2-el.skin-screen.is-unbound .ck2-sbg { background: transparent; border-color: var(--x4-border); }
+
+/* ---------- warning lamps: outlined pills, text in the lamp colour; lit = filled + glow, dark text ---------- */
+.skin-screen.t-lamp[data-color="red"] { --led: var(--x4-error); }
+.skin-screen.t-lamp[data-color="amber"] { --led: var(--x4-warning); }
+.skin-screen.t-lamp[data-color="blue"] { --led: var(--x4-azure-bright); }
+.skin-screen.t-lamp .ck2-sbg { border: 2px solid var(--led); border-radius: 14px; background: transparent; opacity: 0.7; }
+.skin-screen.t-lamp .ck2-sbg::before { border-radius: 12px; background: var(--led); }
+.ck2-el.skin-screen.t-lamp .ck2-label { color: var(--led); letter-spacing: 0.08em; }
+.ck2-el.skin-screen.t-lamp.is-on .ck2-sbg { opacity: 1; box-shadow: 0 0 12px var(--led); }
+.ck2-el.skin-screen.t-lamp.is-on .ck2-sbg::before { opacity: 1; }
+.ck2-el.skin-screen.t-lamp.is-on .ck2-label { color: #000000; }
+
+/* ---------- captions / group names: small uppercase low-light text on a sub-header strip ---------- */
+.ck2-canvas .ck2-caption-text.tone-screen .cap-plate {
+    background: var(--x4-subheader);
+    color: var(--x4-text-low);
+    font-family: var(--x4-font);
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+/* ---------- small controls: maximize / close / page dots / speaker (layout.json html elements) ---------- */
+.ck-max {
+    width: 100%; height: 100%;
+    padding: 0; margin: 0;
+    background: var(--x4-azure-xdark);
+    border: 1px solid var(--x4-border-strong);
+    border-radius: 2px;
+    color: var(--x4-text);
+    font-family: var(--x4-font);
+    font-size: 20px; line-height: 1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.ck-max:active { background: var(--x4-selected); border-color: var(--x4-azure-bright); }
+.ck-close { font-size: 24px; }
+.ck-sm { font-size: 16px; }
+.ck-pg { color: var(--x4-text-low); }
+
+/* ---------- maximize an info panel (body.ckmax-1/2/3, set by the ⛶ / ✕ buttons in layout.json) ----------
+   The panel fills the whole cockpit; its page buttons move to one centred row at the bottom.
+   Only the ✕ closes it - swiping just scrolls the MFD page. (rules below) */
+
+/* sound on/off (custom.js sets body.ck-muted; the beep plays on the PC) */
+.ck-sound .off { display: none; }
+body.ck-muted .ck-sound .on { display: none; }
+body.ck-muted .ck-sound .off { display: inline; }
+
+/* ---------- bottom blocks: 2 groups of 2x4 buttons (classes g1 / g2) ----------
+   Collapsed: one group at a time - body.pg-l2 / pg-c2 / pg-r2 shows group 2 (swipe or the dots, custom.js).
+   Expanded (body.bxp-l/c/r, ⛶ / ✕): the frame spans the whole bottom row and both groups stand side by side
+   (group 2 shifted by one column = 589 px); the other two blocks are hidden. */
+.ck-pg { font-size: 13px; letter-spacing: 1px; }
+.ck-pg .p2 { display: none; }
+body.pg-l2 [data-id="pager_l"] .p1, body.pg-c2 [data-id="pager_c"] .p1, body.pg-r2 [data-id="pager_r"] .p1 { display: none; }
+body.pg-l2 [data-id="pager_l"] .p2, body.pg-c2 [data-id="pager_c"] .p2, body.pg-r2 [data-id="pager_r"] .p2 { display: inline; }
+
+.ck2-el.g2 { display: none; }
+body.pg-l2 .ck2-el.bl.g1, body.pg-c2 .ck2-el.bc.g1, body.pg-r2 .ck2-el.br.g1 { display: none; }
+body.pg-l2 .ck2-el.bl.g2, body.pg-c2 .ck2-el.bc.g2, body.pg-r2 .ck2-el.br.g2 { display: block; }
+
+body.bxp-l .ck2-el.bl.g1, body.bxp-l .ck2-el.bl.g2,
+body.bxp-c .ck2-el.bc.g1, body.bxp-c .ck2-el.bc.g2,
+body.bxp-r .ck2-el.br.g1, body.bxp-r .ck2-el.br.g2 { display: block; }
+body.bxp-l .ck2-el.bl.g2 { transform: translateX(589px); }
+body.bxp-c .ck2-el.bc.g2 { transform: translateX(-589px); }
+body.bxp-r .ck2-el.br.g2 { transform: translateX(-589px); }
+body.bxp-l [data-id="bx_sound"] { left: 1654px !important; }     /* next to the ✕ */
+body[class*="bxp-"] .ck2-el.pager { display: none; }
+
+body.bxp-l .ck2-el.bc, body.bxp-l .ck2-el.br,
+body.bxp-c .ck2-el.bl, body.bxp-c .ck2-el.br,
+body.bxp-r .ck2-el.bl, body.bxp-r .ck2-el.bc { visibility: hidden; }
+
+body.bxp-l [data-id="gl_l"], body.bxp-c [data-id="gl_c"], body.bxp-r [data-id="gl_r"] {
+    left: 24px !important; width: 1752px !important;
+}
+body.bxp-l [data-id="gl_l"] > .ck2-face, body.bxp-c [data-id="gl_c"] > .ck2-face, body.bxp-r [data-id="gl_r"] > .ck2-face {
+    width: 100% !important;
+}
+body[class*="bxp-"] .ck2-el.bxopen { display: none; }
+[data-id="bx_close"] { display: none; }
+body[class*="bxp-"] [data-id="bx_close"] { display: block; z-index: 420; }
+[data-id="max_close"] { display: none; }
+
+body[class*="ckmax-"] [data-id] { visibility: hidden; }
+body[class*="ckmax-"] [data-id="max_close"] { display: block; visibility: visible; z-index: 420; }
+
+body.ckmax-1 [data-id="gl_p1"], body.ckmax-1 [data-id="mfd1"], body.ckmax-1 [data-id^="b_mfd1_"],
+body.ckmax-2 [data-id="gl_p2"], body.ckmax-2 [data-id="mfd_target"], body.ckmax-2 [data-id="sub_prev"], body.ckmax-2 [data-id="sub_next"],
+body.ckmax-2 [data-id="tg_scan"], body.ckmax-2 [data-id="tg_match"],
+body.ckmax-3 [data-id="gl_p3"], body.ckmax-3 [data-id="mfd3"], body.ckmax-3 [data-id^="b_mfd3_"] { visibility: visible; z-index: 400; }
+
+/* frame and screen: the whole cockpit */
+body.ckmax-1 [data-id="gl_p1"], body.ckmax-2 [data-id="gl_p2"], body.ckmax-3 [data-id="gl_p3"] {
+    left: 24px !important; top: 24px !important; width: 1752px !important; height: 1152px !important;
+}
+body.ckmax-1 [data-id="mfd1"], body.ckmax-2 [data-id="mfd_target"], body.ckmax-3 [data-id="mfd3"] {
+    left: 50px !important; top: 50px !important; width: 1700px !important; height: 1032px !important;
+    z-index: 410;
+}
+body.ckmax-1 [data-id="gl_p1"] > .ck2-face, body.ckmax-2 [data-id="gl_p2"] > .ck2-face, body.ckmax-3 [data-id="gl_p3"] > .ck2-face,
+body.ckmax-1 [data-id="mfd1"] > .ck2-face, body.ckmax-2 [data-id="mfd_target"] > .ck2-face, body.ckmax-3 [data-id="mfd3"] > .ck2-face {
+    width: 100% !important; height: 100% !important;
+}
+
+/* bigger text in the maximized screen (MFD pages are em-based: rows, bars, lists scale with it; base is 20px) */
+body.ckmax-1 [data-id="mfd1"] .ck2-mfd-screen,
+body.ckmax-2 [data-id="mfd_target"] .ck2-mfd-screen,
+body.ckmax-3 [data-id="mfd3"] .ck2-mfd-screen { font-size: 34px; }
+/* rows narrowed to a centred column (the maximized screen is 1700 px wide) so names and values stay close */
+body.ckmax-1 [data-id="mfd1"] .mfd-page,
+body.ckmax-2 [data-id="mfd_target"] .mfd-page,
+body.ckmax-3 [data-id="mfd3"] .mfd-page {
+    left: 50%; right: auto;
+    width: 1200px;
+    margin-left: -600px;
+}
+
+/* page buttons: one centred row at the bottom (same size, only moved) */
+body[class*="ckmax-"] [data-id^="b_mfd1_"], body[class*="ckmax-"] [data-id^="b_mfd3_"],
+body[class*="ckmax-"] [data-id="sub_prev"], body[class*="ckmax-"] [data-id="sub_next"],
+body[class*="ckmax-"] [data-id="tg_scan"], body[class*="ckmax-"] [data-id="tg_match"] { top: 1094px !important; }
+body.ckmax-1 [data-id="b_mfd1_weapons"],   body.ckmax-3 [data-id="b_mfd3_mission"] { left: 376px !important; }
+body.ckmax-1 [data-id="b_mfd1_equipment"], body.ckmax-3 [data-id="b_mfd3_logbook"] { left: 552px !important; }
+body.ckmax-1 [data-id="b_mfd1_cargo"],     body.ckmax-3 [data-id="b_mfd3_crew"]    { left: 728px !important; }
+body.ckmax-1 [data-id="b_mfd1_pilot"],     body.ckmax-3 [data-id="b_mfd3_squad"]   { left: 904px !important; }
+body.ckmax-1 [data-id="b_mfd1_turrets"],   body.ckmax-3 [data-id="b_mfd3_hangar"]  { left: 1080px !important; }
+body.ckmax-1 [data-id="b_mfd1_ship"],      body.ckmax-3 [data-id="b_mfd3_supply"]  { left: 1256px !important; }
+body.ckmax-2 [data-id="tg_scan"]  { left: 376px !important; }
+body.ckmax-2 [data-id="tg_match"] { left: 640px !important; }
+body.ckmax-2 [data-id="sub_prev"] { left: 904px !important; }
+body.ckmax-2 [data-id="sub_next"] { left: 1168px !important; }
+
+/* line icons for the ⛶ / ✕ / speaker / page-dot controls (inline SVG in layout.json; no font glyphs) */
+.ck-max .ck-ico { width: 60%; height: 60%; max-width: 22px; max-height: 22px; display: inline-block; vertical-align: middle; }
+.ck-close .ck-ico { max-width: 24px; max-height: 24px; }
+.ck-sound .ck-ico { width: 70%; height: 70%; }
+.ck-pg .ck-dot { width: 9px; height: 9px; display: inline-block; vertical-align: middle; margin: 0 2px; }
+
+/* ==================== X4 semantic colours + logbook separation (MFD pages) ====================
+   Values 1:1 from the game's libraries/colors.xml <mappings> (base game; no DLC overrides them).
+   Classes x4c-* are set by the override pages cockpits/custom/mfd/target.html and pilot.html;
+   the rest targets the classes the core widgets already emit (missions.js, nearby.js, squad.js, mfd.js logbook). */
+:root {
+    --x4-mission: #ffbf00;            /* text_mission: amber_glow (255,191,0) */
+    --x4-mission-inactive: #b38600;   /* text_mission_inactive: amber_dark (179,134,0) */
+    --x4-player: #00ff00;             /* text_player: green_glow (0,255,0) */
+    --x4-player-current: #99ff99;     /* text_player_current: green_very_bright_moderate_glow (153,255,153) */
+    --x4-ally: #4dff4d;               /* text_ally: green_bright_weak_glow (77,255,77) */
+    --x4-friend: #99ff99;             /* text_friend: green_very_bright_weak_glow (153,255,153) */
+    --x4-relation-neutral: #ffffff;   /* text_relation_neutral: white_weak_glow */
+    --x4-enemy: #ff9999;              /* text_enemy: red_very_bright_weak_glow (255,153,153) */
+    --x4-hostile: #ff0000;            /* text_hostile: red_weak_glow (255,0,0) */
+    --x4-logbook-highlight: #ff0000;  /* text_logbook_highlight: red_moderate_glow (255,0,0) - the mod sends no highlight flag yet */
+}
+
+/* generic relation classes (override pages); later rules win: player < friend < enemy < hostile < mission */
+.mfd-page .x4c-player { color: var(--x4-player); }
+.mfd-page .x4c-friend { color: var(--x4-friend); }
+.mfd-page .x4c-enemy { color: var(--x4-enemy); }
+.mfd-page .x4c-hostile { color: var(--x4-hostile); }
+.mfd-page .x4c-mission { color: var(--x4-mission); }
+
+/* Mission page: active mission (top block + list row) amber, accepted / upkeep not active = amber_dark,
+   offers (first tab selected) = text_normal white - :has() only; without it offers stay amber_dark */
+.msn-current .mfd-name { color: var(--x4-mission); }
+.msn-row .msn-name { color: var(--x4-mission-inactive); }
+.msn-row.is-active .msn-name, .msn-row.is-active .msn-dot { color: var(--x4-mission); }
+@supports selector(:has(a)) {
+    .msn:has(> .msn-tabs > .trc-segb:first-child.is-on) .msn-row .msn-name { color: var(--x4-relation-neutral); }
+}
+
+/* Target page: target name (x4c-* above); the HOSTILE badge is isenemy -> text_enemy, Xenon/Kha'ak -> text_hostile */
+.tg-hostile.x4c-enemy { color: var(--x4-enemy); }
+.tg-hostile.x4c-hostile { color: var(--x4-hostile); }
+/* Threats list = isenemy or ishostile (the mod merges them, no per-row flag) -> text_enemy; Other list stays white */
+.nb-row.is-threat > .mfd-row:first-child .mfd-trunc > span:last-child { color: var(--x4-enemy); }
+.nb-row.is-threat .nb-cls { background: var(--x4-enemy); }
+
+/* Squad + Hangar: every listed own ship is player-owned -> text_player (foreign hangar ships keep their dimmed look) */
+/* squad = the map's property / object list: the game uses holomap_player #4dff4d there (menu_map.lua 7348-7364) */
+.sqd-ship > .mfd-row:first-child .mfd-trunc > span:nth-child(2),
+.sqd-commander .mfd-name { color: #4dff4d; }
+/* hangar = docked-ships menu: the game uses text_player #00ff00 there */
+.mfd-page[data-title="page_hangar"] .mfd-ship:not(.is-foreign) > .mfd-row:first-child .mfd-trunc > span:nth-child(2) { color: var(--x4-player); }
+
+/* Pilot page: faction relations / sector attitude in the game's relation colours */
+.mfd-att.is-hostile .att { color: var(--x4-hostile); }
+.mfd-att.is-enemy .att { color: var(--x4-enemy); }
+.mfd-att.is-friendly .att { color: var(--x4-friend); }
+.mfd-att.is-player .att { color: var(--x4-player); }
+
+/* Logbook: each entry its own block - 1px separator, vertical padding, dim header (sender), white message */
+[data-widget="logbook"] > .mfd-log-row {
+    padding: 7px 8px 7px 8px;
+    border-bottom: 1px solid var(--x4-azure-dark);   /* the game's logbook: 1px azure separator (menu_playerinfo.lua 2947-2993) */
+    border-left: 3px solid transparent;
+    background: var(--x4-container-1);
+}
+[data-widget="logbook"] > .mfd-log-row:nth-of-type(even) { background: var(--x4-container); }
+[data-widget="logbook"] > .mfd-log-row .mfd-log-head { color: var(--x4-text-low); margin-bottom: 2px; }
+[data-widget="logbook"] > .mfd-log-row .mfd-log-msg { color: var(--x4-text); }
+[data-widget="logbook"] > .mfd-log-row.is-open { border-left-color: var(--x4-azure-bright); background: rgba(255, 255, 255, 0.05); }
+[data-widget="logbook"] > .mfd-log-row.is-open .mfd-log-head { color: var(--x4-text-low); }
+/* ==================== end: X4 semantic colours + logbook separation ==================== */
+
+/* ==================== X4 menu look, pass 2 (game UI source, 2026-11) ====================
+   Rules derived from the game's own UI code (read-only, X4 7.x-9.x):
+   - ui/addons/ego_detailmonitorhelper/helper.lua: Helper fonts/sizes (standard 9 / header 10 bold / title 12 bold,
+     text row 16, header row 20, button 25), defaultProperties (button, checkbox, slidercell, editbox, statusbar)
+   - ui/widget/lua/widget_fullscreen.lua: button states (normal / highlight = #0095ff / click = #202020 / inactive),
+     table row gap 2px, selected row = 2px #4db5ff outline, 3px title line, 4px azure scrollbar
+   - menu_map.lua (tabs, mission rows, object list), menu_playerinfo.lua (logbook), libraries/colors.xml
+   - X4 menus show texts as written (Mixed Case): the whole UI code uppercases no visible text.
+   Tokens: assets/fonts/x4ui.css. Later rules here override the earlier sections of this file on purpose. */
+
+/* ---------- text: mixed case, no tracking (Zekton is set without letter-spacing) ---------- */
+.ck2-mfd-title, .mfd-h, .mfd-log-head, .crw-label, .mfd-alert, .set-btn, .hg-repair-all,
+.mfd-ship .tag, .mfd-person .tier, .sqd-missing .tag, .dmg-part .v.dmg-state { text-transform: none; letter-spacing: 0; }
+
+/* ---------- MFD panel title = the game's tab title: bold, centred, black, 3px title line (same 42px height) ---------- */
+.ck2-mfd-title {
+    background: #000000;
+    color: var(--x4-text);
+    font-size: 25px; line-height: 30px; font-weight: 700;
+    padding: 4px 14px 5px;
+    text-align: center;
+    border-bottom: 3px solid var(--x4-title-line);
+}
+
+/* ---------- section header (Helper.headerRowCenteredProperties): bold, standard size, centred, faint azure ---------- */
+.mfd-h {
+    margin: 10px 0 4px; padding: 4px 8px;
+    font-size: 1em; line-height: 1.3; font-weight: 700;
+    text-align: center;
+    color: var(--x4-text);
+    background: var(--x4-subsection-header);
+}
+.msn-group { color: var(--x4-text); }
+.crw-label { font-size: 0.85em; color: var(--x4-text-low); }
+
+/* ---------- list rows: dark cell slabs with 2px black gaps; selected = 2px azure outline ---------- */
+.mfd-list > *, .nb-row, .mfd-ship, .sqd-missing, .dmg-part, .sqd-set {
+    border-bottom: 0;
+    margin-bottom: var(--x4-row-gap);
+    background: var(--x4-cell);
+    padding-left: 6px; padding-right: 6px;
+}
+.nb-row { border-left: 0; }
+.nb-row.is-first-ship { border-top: 0; margin-top: 8px; }
+.nb-row.is-target, .eq-picker .is-picked, .cv-faction.is-selected {
+    background: var(--x4-cell);
+    box-shadow: inset 0 0 0 2px var(--x4-row-highlight), 0 0 6px var(--x4-row-highlight-glow);
+}
+.mfd-page .nb-cls { border-radius: 0; }
+.nb-row.is-threat .nb-cls { background: var(--x4-enemy); }
+
+/* mission list (menu_map.lua addMissionRow): rows on row_background_blue, the chosen one row_background_selected */
+.msn .msn-row {
+    padding: 4px 6px; margin-bottom: var(--x4-row-gap);
+    border: 0;
+    background: var(--x4-row-blue);
+}
+/* the opened row also holds the details (the game shows them in a side panel): keep the row colour so amber
+   names stay readable and mark it with the selection outline (table_row_highlight) */
+.msn .msn-row.is-open { background: var(--x4-row-blue); box-shadow: inset 0 0 0 2px var(--x4-row-highlight), 0 0 6px var(--x4-row-highlight-glow); }
+.msn-current { border-bottom: 3px solid var(--x4-title-line); }
+
+/* ---------- collapsible groups: group-leader rows (row_background_blue), bold white, no accent bar ---------- */
+.mfd-page .mfd-fold-head, .mfd-page .mfd-fold.is-open > .mfd-fold-head {
+    background: var(--x4-row-blue);
+    border-left: 0;
+    color: var(--x4-text);
+}
+.mfd-page .mfd-fold-arrow { border-left-color: var(--x4-text); }
+.mfd-page .mfd-fold.is-sub > .mfd-fold-head, .mfd-page .mfd-fold.is-sub.is-open > .mfd-fold-head { background: var(--x4-cell); border-left: 0; }
+.mfd-page .mfd-fold.is-sub > .mfd-fold-head .mfd-fold-arrow { border-left-color: var(--x4-text-low); }
+.mfd-page .nb-fold.has-threats > .mfd-fold-head { border-left: 0; }
+.mfd-page .nb-fold.has-threats > .mfd-fold-head .nb-count { color: var(--x4-hostile); }
+.mfd-page .nb-count { color: var(--x4-text); }
+.mfd-page .mfd-person.is-officer > .mfd-fold-head { background: var(--x4-row-blue); }
+
+/* ---------- tabs (menu_map.lua 8067): row_title_background, selected row_background_selected, 2px black gaps ---------- */
+.mfd-page .trc-seg { border: 0; border-radius: 0; background: #000000; }
+.mfd-page .trc-segb {
+    background: var(--x4-tab);
+    color: var(--x4-text);
+    border-right: var(--x4-row-gap) solid #000000;
+    font-weight: 400;
+}
+.mfd-page .trc-segb.is-on { background: var(--x4-selected); color: var(--x4-text); font-weight: 700; box-shadow: none; }
+.mfd-page .trc-segb span { line-height: 1.45; }   /* room for descenders (the span clips) */
+
+/* ---------- buttons (Helper button defaults + widget_fullscreen states) ---------- */
+.mfd-page .trc-mode, .mfd-page .sqd-flag, .mfd-page .sqd-select, .mfd-page .eq-grp, .mfd-page .cg-guide,
+.mfd-page .set-btn, .mfd-page .hg-repair-all, .mfd-page .trc-close, .mfd-page .sqd-close {
+    background: var(--x4-button-bg);
+    border: 2px solid var(--x4-button-border);
+    border-radius: 0;
+    color: var(--x4-text);
+}
+.mfd-page .trc-mode:active, .mfd-page .sqd-flag:active, .mfd-page .sqd-select:active, .mfd-page .eq-grp:active,
+.mfd-page .cg-guide:active, .mfd-page .set-btn:active, .mfd-page .hg-repair-all:active { background: var(--x4-button-click); }
+.mfd-page .trc-mode:disabled, .mfd-page .set-btn:disabled, .mfd-page .sqd-select:disabled {
+    background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); color: var(--x4-button-off-text); opacity: 1;
+}
+.mfd-page .sqd-select span:first-child { color: var(--x4-text); }
+.mfd-page .sqd-flag.is-on, .mfd-page .eq-grp.is-on, .mfd-page .cg-guide.is-on, .mfd-page .tg-guide.is-on,
+.mfd-page .crw-btn.is-sure, .mfd-page .sqd-select.is-open, .mfd-page .mfd-person .crw-flag.is-on {
+    background: var(--x4-selected); border-color: var(--x4-row-highlight); color: var(--x4-text); box-shadow: none;
+}
+.mfd-page .msn-abort, .mfd-page .crw-fire { color: var(--x4-error); border-color: var(--x4-button-border); }
+.mfd-page .msn-abort.is-sure, .mfd-page .crw-fire.is-sure { background: var(--x4-error); border-color: var(--x4-error); color: #000000; }
+.mfd-page .hg-repair-all { color: var(--x4-warning); }
+.mfd-page .set-btn.primary { color: var(--x4-text); background: var(--x4-button-bg); border-color: var(--x4-row-highlight); }
+
+/* ---------- checkbox (Helper checkbox: round, azure_very_dark, white circle symbol) ---------- */
+.mfd-page .log-check, .mfd-page .set-check .box {
+    border-radius: 50%;
+    background: var(--x4-checkbox-bg);
+    border: 2px solid var(--x4-button-border);
+    color: transparent;                      /* the check glyph from mfd.js is replaced by the game's dot */
+    position: relative;
+}
+.mfd-page .log-filter .log-cat.is-on .log-check { border-color: var(--x4-button-border); }
+.mfd-page .log-filter .log-cat.is-on .log-check::after,
+.mfd-page .set-check input:checked + .box::after {
+    content: ""; position: absolute;
+    left: 50%; top: 50%; width: 46%; height: 46%;
+    -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%);
+    border: 0; border-radius: 50%;
+    background: var(--x4-text);
+    box-shadow: 0 0 4px rgba(255, 255, 255, 0.6);
+}
+.mfd-page .log-filter .log-cat { color: var(--x4-text-low); }
+.mfd-page .log-filter .log-cat.is-on { color: var(--x4-text); }
+
+/* ---------- edit box (editbox_background_default + 2px editbox_border) ---------- */
+.mfd-page .set-text { background: var(--x4-editbox-bg); border: 2px solid var(--x4-editbox-border); border-radius: 0; color: var(--x4-text); }
+.mfd-page .set-text:focus { border-color: var(--x4-row-highlight); }
+
+/* ---------- bars: status bar azure_bright, shield #0095ff over hull white (shieldhullbar) ---------- */
+.mfd-page .mfd-bar { --bar: var(--x4-statusbar); }
+.mfd-page .mfd-bar.shield { --bar: var(--x4-shield); }
+.mfd-page .mfd-bar.hull { --bar: var(--x4-hull); }
+.mfd-page .mfd-bar.heat { --bar: var(--x4-warning); }
+.mfd-page .mfd-ship.is-damaged .mfd-bar.hull { --bar: var(--x4-warning); }
+
+/* ---------- scrollbar: a 4px azure slider, no track, square ---------- */
+.mfd-page { scrollbar-color: var(--x4-scrollbar) transparent; }
+.mfd-page::-webkit-scrollbar { width: 8px; }
+.mfd-page::-webkit-scrollbar-thumb { background: var(--x4-scrollbar); border-radius: 0; border: 2px solid transparent; background-clip: padding-box; }
+.mfd-page::-webkit-scrollbar-thumb:active { background: var(--x4-scrollbar-hover); background-clip: padding-box; }
+
+/* ---------- panels inside MFD pages: the game draws no accent bars; context panels get the title line ---------- */
+.mfd-page .trc-panel, .mfd-page .sqd-select-list, .mfd-page .eq-panel, .mfd-page .set-status {
+    border: 0;
+    background: var(--x4-cell);
+}
+.mfd-page .set-status.warn { color: var(--x4-warning); }
+.mfd-page .sqd-panel, .mfd-page .trc-sheet { background: var(--x4-section-header); border-top: 3px solid var(--x4-title-line); }
+.mfd-page .sqd-commander, .mfd-page .sqd-all { background: var(--x4-row-blue); border-left: 0; }
+.mfd-page .trc-opt, .mfd-page .sqd-opt { border-bottom: 0; margin-bottom: var(--x4-row-gap); background: var(--x4-cell); }
+.mfd-page .trc-opt.is-current, .mfd-page .sqd-opt.is-current, .mfd-page .crw-opt.is-current { color: var(--x4-text); background: var(--x4-selected); }
+.mfd-page .mfd-suitw { border-left: 0; background: var(--x4-cell); }
+.mfd-page .mfd-suitw.is-active { background: var(--x4-selected); }
+.mfd-page .mfd-tile { border-left: 0; background: var(--x4-cell); }
+.mfd-page .mfd-tile.is-armed { box-shadow: inset 0 0 0 2px var(--x4-error); }
+.mfd-page .mfd-tile.is-scope { box-shadow: inset 0 0 0 2px var(--x4-row-highlight); }
+
+/* ---------- logbook (menu_playerinfo.lua 2946-2993): bold title (white / text_logbook_highlight red), text
+   below indented, no row tint, entries split by a 1px row_title line; the tapped entry = selected row ---------- */
+[data-widget="logbook"] > .mfd-log-row,
+[data-widget="logbook"] > .mfd-log-row:nth-of-type(even) {
+    padding: 6px 6px 7px;
+    background: transparent;
+    border-left: 0;
+    border-bottom: 1px solid var(--x4-title-line);
+}
+[data-widget="logbook"] > .mfd-log-row .mfd-log-head {
+    font-size: 1em; font-weight: 700;
+    color: var(--x4-text);
+    margin-bottom: 1px;
+}
+[data-widget="logbook"] > .mfd-log-row .mfd-log-msg { color: var(--x4-text); padding-left: 0.85em; }
+[data-widget="logbook"] > .mfd-log-row.is-open {
+    background: transparent;
+    box-shadow: inset 0 0 0 2px var(--x4-row-highlight);
+}
+[data-widget="logbook"] > .mfd-log-row.is-open .mfd-log-head { color: var(--x4-text); }
+
+/* ---------- on-screen buttons (skin "screen"): the game button ---------- */
+.ck2-el.skin-screen:not(.t-lamp) .ck2-sbg {
+    border: 2px solid var(--x4-button-border);
+    border-radius: 0;
+    background: var(--x4-button-bg);
+}
+.ck2-el.skin-screen:not(.t-lamp) .ck2-sbg::before { border-radius: 0; background: var(--x4-selected); }
+.ck2-el.skin-screen .ck2-label.pos-inside {
+    font-size: 15px; font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    box-sizing: border-box; padding-bottom: 2px;   /* mixed case has descenders (g, p, q, y): lift the line 1px so they are not clipped */
+}
+.ck2-el.skin-screen:not(.t-lamp) .ck2-sym { color: var(--x4-text); }          /* icon_normal: white */
+/* on (a selected state): row_background_selected fill + table_row_highlight border */
+.ck2-el.skin-screen:not(.t-lamp).is-on .ck2-sbg { border-color: var(--x4-row-highlight); box-shadow: 0 0 6px var(--x4-row-highlight-glow); }
+/* finger down = the game's "click" fill; the short flash after a tap = its mouse-over highlight */
+.ck2-el.skin-screen:not(.t-lamp).is-touch .ck2-sbg { background: var(--x4-button-click); border-color: var(--x4-button-border); }
+.ck2-el.skin-screen:not(.t-lamp).is-touch .ck2-sbg::before { opacity: 0; }
+.ck2-el.skin-screen.is-momentary.is-tapped .ck2-sbg { border-color: var(--x4-button-hover); }
+.ck2-el.skin-screen.is-momentary.is-tapped .ck2-sbg::before { background: var(--x4-button-hover); opacity: 1; }
+.ck2-el.skin-screen:not(.t-lamp).is-blocked .ck2-sbg { border-color: var(--x4-error); }
+/* no key bound = an inactive game button */
+.ck2-el.skin-screen.is-unbound .ck2-face { opacity: 1; }
+.ck2-el.skin-screen.is-unbound .ck2-sbg { background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); }
+.ck2-el.skin-screen.is-unbound .ck2-sym, .ck2-el.skin-screen.is-unbound .ck2-label { color: var(--x4-button-off-text); }
+
+/* ---------- group captions = section header: bold, mixed case, faint azure strip ---------- */
+.ck2-canvas .ck2-caption-text.tone-screen .cap-plate {
+    background: var(--x4-subsection-header);
+    color: var(--x4-text);
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+    box-shadow: none;
+}
+
+/* ---------- small controls (⛶ / ✕ / speaker / dots): game buttons ---------- */
+.ck-max { background: var(--x4-button-bg); border: 2px solid var(--x4-button-border); border-radius: 0; }
+.ck-max:active { background: var(--x4-button-click); border-color: var(--x4-button-border); }
+.ck-pg { color: var(--x4-text); }
+/* ==================== end: X4 menu look, pass 2 ==================== */

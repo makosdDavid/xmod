@@ -1,0 +1,20 @@
+version = 1
+revision = 3
+requires-python = "==3.12.*"
+
+[[package]]
+name = "vgamepad"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/06/a5/990701a89ea8d7528a269c2be1ba71d888de38a762a1b0f8d8eae4c2be62/vgamepad-0.2.0.tar.gz", hash = "sha256:6ac247e6441e194a0277b46f6f9abc02d7995de5ed8dc495b67eddd214364a88", size = 1187555, upload-time = "2026-10-27T04:33:12.455Z" }
+
+[[package]]
+name = "x4cockpit-helper"
+version = "1.0.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "vgamepad" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "vgamepad", specifier = "==0.2.0" }]

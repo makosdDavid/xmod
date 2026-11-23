@@ -1,0 +1,5 @@
+# helper runtime data: user layouts, logs, the venv - and sounds extracted from the user's own X4 install (game data, never commit)
+helper/state/
+helper/logs/
+helper/.venv/
+helper/__pycache__/

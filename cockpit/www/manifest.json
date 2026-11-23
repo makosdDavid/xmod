@@ -1,0 +1,17 @@
+{
+    "name": "X4 Cockpit",
+    "short_name": "X4 Cockpit",
+    "id": "./",
+    "start_url": "./?cockpit=custom&style=ven",
+    "scope": "./",
+    "display": "fullscreen",
+    "display_override": ["fullscreen", "standalone"],
+    "orientation": "landscape",
+    "background_color": "#05080d",
+    "theme_color": "#05080d",
+    "icons": [
+        { "src": "assets/icons/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "assets/icons/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "assets/icons/app-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+}

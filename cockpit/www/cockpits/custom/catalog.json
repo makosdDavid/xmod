@@ -1,0 +1,1318 @@
+{
+ "_comment": "Button catalog for the custom tablet cockpit and the phone page (shared by both editors). items[].def = layout.json button fields (the generator adds type/skin/x/y/w/h/labelPos/class); span 2 + parts = a composite of 4 narrow buttons with a caption; devices = limit to one device; phone = phone-only overrides; throttle = phone lever button (1 full ahead, -1 full back, 0 stop). defaults = the factory layout of each device (tablet = the arrangement of 2026-11-23).",
+ "v": 1,
+ "categories": [
+  "Flight",
+  "Scan & target",
+  "Weapons",
+  "Docking & ship",
+  "Deploy",
+  "Menus",
+  "Mod commands",
+  "Throttle",
+  "Camera",
+  "Game",
+  "Layout"
+ ],
+ "items": [
+  {
+   "id": "tg_scan",
+   "cat": "Scan & target",
+   "name": "Scan Object",
+   "text": "Scan object",
+   "def": {
+    "symbol": "scan",
+    "label": "Scan object",
+    "action": "INPUT_ACTION_SCAN_ACTION",
+    "show": "tg_lock & tg_model~ship_"
+   }
+  },
+  {
+   "id": "tg_match",
+   "cat": "Flight",
+   "name": "Match Target Speed",
+   "text": "Match speed",
+   "def": {
+    "symbol": "target",
+    "label": "Match speed",
+    "hold": "INPUT_STATE_MATCH_SPEED",
+    "show": "tg_lock & tg_model~ship_"
+   },
+   "phone": {
+    "show": ""
+   }
+  },
+  {
+   "id": "sub_prev",
+   "cat": "Scan & target",
+   "name": "Previous Surface Element",
+   "text": "Prev surface",
+   "def": {
+    "symbol": "target_prev_surface",
+    "label": "@previous",
+    "action": "INPUT_ACTION_PREV_SUBCOMPONENT"
+   }
+  },
+  {
+   "id": "sub_next",
+   "cat": "Scan & target",
+   "name": "Next Surface Element",
+   "text": "Next surface",
+   "def": {
+    "symbol": "target_next_surface",
+    "label": "@next",
+    "action": "INPUT_ACTION_NEXT_SUBCOMPONENT"
+   }
+  },
+  {
+   "id": "x_guidance",
+   "cat": "Flight",
+   "name": "Toggle Guidance",
+   "text": "Guidance",
+   "def": {
+    "symbol": "target",
+    "label": "Guidance",
+    "state": "tg_guidance",
+    "action": "INPUT_ACTION_TOGGLE_GUIDANCE"
+   }
+  },
+  {
+   "id": "autopilot",
+   "cat": "Flight",
+   "name": "Toggle Auto Pilot",
+   "text": "Autopilot",
+   "def": {
+    "symbol": "autopilot",
+    "label": "@autopilot",
+    "state": "sh_autopilot",
+    "action": "INPUT_ACTION_TOGGLE_AUTOPILOT"
+   }
+  },
+  {
+   "id": "dock",
+   "cat": "Docking & ship",
+   "name": "Dock",
+   "text": "Dock",
+   "def": {
+    "symbol": "dock",
+    "label": "@dock",
+    "state": "sh_dock_active",
+    "blocked": "sh_dock_alert",
+    "classes": {
+     "is-blinking": "sh_dock_state=queued",
+     "is-blinking-fast": "sh_dock_state=docking | sh_dock_state=undocking"
+    },
+    "action": "INPUT_ACTION_DOCK_ACTION"
+   }
+  },
+  {
+   "id": "x_undock",
+   "cat": "Docking & ship",
+   "name": "Undock",
+   "text": "Undock",
+   "def": {
+    "symbol": "undock",
+    "label": "@undock",
+    "action": "INPUT_ACTION_UNDOCK"
+   }
+  },
+  {
+   "id": "x_stop",
+   "cat": "Flight",
+   "name": "Stop Engines",
+   "text": "Stop engines",
+   "def": {
+    "symbol": "stop_engines",
+    "label": "Stop engines",
+    "action": "INPUT_ACTION_STOP"
+   },
+   "phone": {
+    "throttle": 0
+   }
+  },
+  {
+   "id": "x_getup",
+   "cat": "Docking & ship",
+   "name": "Get Up from Chair",
+   "text": "Get up",
+   "def": {
+    "symbol": "get_up",
+    "label": "Get up",
+    "action": "INPUT_ACTION_GET_UP"
+   }
+  },
+  {
+   "id": "x_shipinfo",
+   "cat": "Docking & ship",
+   "name": "Current Ship Info",
+   "text": "Ship info",
+   "def": {
+    "symbol": "ship",
+    "label": "Ship info",
+    "action": "INPUT_ACTION_OPEN_PLAYERSHIP_INFO"
+   }
+  },
+  {
+   "id": "magnet",
+   "cat": "Docking & ship",
+   "name": "Container Magnet",
+   "text": "Loot magnet",
+   "def": {
+    "symbol": "magnet",
+    "label": "@lootmagnet",
+    "state": "lm_active",
+    "hold": "INPUT_STATE_LOOTMAGNET",
+    "latch": "lm_active"
+   }
+  },
+  {
+   "id": "flightassist",
+   "cat": "Flight",
+   "name": "Toggle Flight Assist",
+   "text": "Assist",
+   "def": {
+    "symbol": "flightassist",
+    "label": "@flightassist",
+    "state": "sh_flight_assist",
+    "action": "INPUT_ACTION_TOGGLE_FLIGHT_ASSIST"
+   }
+  },
+  {
+   "id": "mousesteer",
+   "cat": "Flight",
+   "name": "Toggle Mouse Steering",
+   "text": "Steering",
+   "def": {
+    "symbol": "mouse_steering",
+    "label": "@grp_steering",
+    "state": "sh_mouse_steering",
+    "action": "INPUT_ACTION_TOGGLEMOUSESTEERING"
+   }
+  },
+  {
+   "id": "autoroll",
+   "cat": "Flight",
+   "name": "Toggle Auto-Roll",
+   "text": "Rotation",
+   "def": {
+    "symbol": "autoroll",
+    "label": "@grp_rotation",
+    "state": "sh_autoroll",
+    "action": "INPUT_ACTION_TOGGLEAUTOROLL"
+   }
+  },
+  {
+   "id": "aimassist",
+   "cat": "Weapons",
+   "name": "Toggle Aim Assist",
+   "text": "Targeting",
+   "def": {
+    "symbol": "aim_assist",
+    "label": "@grp_targeting",
+    "state": "sh_aim_assist",
+    "action": "INPUT_ACTION_TOGGLEAIMASSIST"
+   }
+  },
+  {
+   "id": "x_boost",
+   "cat": "Flight",
+   "name": "Boost",
+   "text": "Boost",
+   "def": {
+    "symbol": "boost",
+    "label": "@boost",
+    "hold": "INPUT_STATE_BOOST"
+   },
+   "phone": {
+    "state": "sh_boosting"
+   }
+  },
+  {
+   "id": "x_cover",
+   "cat": "Mod commands",
+   "name": "Faction cover on/off (mod)",
+   "text": "Cover",
+   "def": {
+    "symbol": "cover",
+    "label": "@cover_btn",
+    "state": "sh_cover_active",
+    "blocked": "sh_cover_blocked",
+    "action": "MOD_COVER_TOGGLE",
+    "show": "sh_cover_ability"
+   }
+  },
+  {
+   "id": "x_cloak",
+   "cat": "Mod commands",
+   "name": "Cloak on/off - ship stance (mod)",
+   "text": "Cloak",
+   "def": {
+    "symbol": "cloak",
+    "label": "@cloak_btn",
+    "state": "sh_cloak_active",
+    "blocked": "sh_cloak_blocked",
+    "action": "MOD_CLOAK_TOGGLE",
+    "show": "sh_cloak_available"
+   }
+  },
+  {
+   "id": "x_stationary",
+   "cat": "Mod commands",
+   "name": "Stationary stance on/off (mod)",
+   "text": "Stationary",
+   "def": {
+    "symbol": "stop_engines",
+    "label": "Stationary",
+    "state": "sh_stance~stationary",
+    "action": "MOD_STATIONARY_TOGGLE",
+    "show": "sh_stances"
+   }
+  },
+  {
+   "id": "travel",
+   "cat": "Flight",
+   "name": "Toggle Travel Mode",
+   "text": "Travel",
+   "def": {
+    "symbol": "travel",
+    "label": "@travel",
+    "state": "sh_travel_mode",
+    "blocked": "!sh_travel_possible & !sh_travel_mode",
+    "action": "INPUT_ACTION_TOGGLE_TRAVEL_MODE"
+   }
+  },
+  {
+   "id": "scan",
+   "cat": "Scan & target",
+   "name": "Toggle Scan Mode",
+   "text": "Scan",
+   "def": {
+    "symbol": "scan",
+    "label": "@scan",
+    "state": "sh_current_mode=scan",
+    "action": "INPUT_ACTION_TOGGLE_SCAN_MODE"
+   }
+  },
+  {
+   "id": "longscan",
+   "cat": "Scan & target",
+   "name": "Toggle Long Range Scan Mode",
+   "text": "Long scan",
+   "def": {
+    "symbol": "longscan",
+    "label": "@longscan",
+    "state": "sh_current_mode~long",
+    "blocked": "!sc_longrange_available & !sh_current_mode~long",
+    "action": "INPUT_ACTION_TOGGLE_LONGRANGE_SCAN_MODE"
+   }
+  },
+  {
+   "id": "seta",
+   "cat": "Flight",
+   "name": "Toggle SETA Mode",
+   "text": "SETA",
+   "def": {
+    "symbol": "seta",
+    "label": "@seta",
+    "state": "sh_seta_active",
+    "blocked": "!sh_seta_possible & !sh_seta_active",
+    "action": "INPUT_ACTION_TOGGLE_SETA_MODE"
+   }
+  },
+  {
+   "id": "x_wg_pprev",
+   "cat": "Weapons",
+   "name": "Previous Primary Weapon Group",
+   "text": "Prev primary",
+   "def": {
+    "symbol": "weapons",
+    "label": "Prev primary",
+    "action": "INPUT_ACTION_CYCLE_PREV_PRIMARY_WEAPONGROUP"
+   }
+  },
+  {
+   "id": "x_wg_pnext",
+   "cat": "Weapons",
+   "name": "Next Primary Weapon Group",
+   "text": "Next primary",
+   "def": {
+    "symbol": "weapons",
+    "label": "Next primary",
+    "action": "INPUT_ACTION_CYCLE_NEXT_PRIMARY_WEAPONGROUP"
+   }
+  },
+  {
+   "id": "x_wg_sprev",
+   "cat": "Weapons",
+   "name": "Previous Secondary Weapon Group",
+   "text": "Prev missile",
+   "def": {
+    "symbol": "missiles",
+    "label": "Prev missile",
+    "action": "INPUT_ACTION_CYCLE_PREV_SECONDARY_WEAPONGROUP"
+   }
+  },
+  {
+   "id": "x_wg_snext",
+   "cat": "Weapons",
+   "name": "Next Secondary Weapon Group",
+   "text": "Next missile",
+   "def": {
+    "symbol": "missiles",
+    "label": "Next missile",
+    "action": "INPUT_ACTION_CYCLE_NEXT_SECONDARY_WEAPONGROUP"
+   }
+  },
+  {
+   "id": "x_turretarm",
+   "cat": "Weapons",
+   "name": "Toggle Turret Arming",
+   "text": "Turret arming",
+   "def": {
+    "symbol": "turret_arm",
+    "label": "Turret arming",
+    "state": "tr_armed",
+    "action": "INPUT_ACTION_TOGGLE_TURRET_ACTIVE"
+   }
+  },
+  {
+   "id": "x_dronelaunch",
+   "cat": "Weapons",
+   "name": "Toggle Drone Launching",
+   "text": "Drone launch",
+   "def": {
+    "symbol": "drone_launch",
+    "label": "Drone launch",
+    "action": "INPUT_ACTION_TOGGLE_DRONE_LAUNCH"
+   }
+  },
+  {
+   "id": "x_rep_mil",
+   "cat": "Deploy",
+   "name": "Repeat Last Military Deployment",
+   "text": "Repeat military",
+   "def": {
+    "symbol": "deploy_repeat",
+    "label": "Repeat military",
+    "action": "INPUT_ACTION_REPEAT_MILITARY_DEPLOYMENT"
+   }
+  },
+  {
+   "id": "x_rep_civ",
+   "cat": "Deploy",
+   "name": "Repeat Last Civilian Deployment",
+   "text": "Repeat civilian",
+   "def": {
+    "symbol": "deploy_repeat",
+    "label": "Repeat civilian",
+    "action": "INPUT_ACTION_REPEAT_CIVILIAN_DEPLOYMENT"
+   }
+  },
+  {
+   "id": "flare",
+   "cat": "Weapons",
+   "name": "Deploy Countermeasures",
+   "text": "Flares",
+   "def": {
+    "symbol": "flare",
+    "label": "@flare",
+    "state": "mw_incoming",
+    "action": "INPUT_ACTION_DEPLOY_COUNTERMEASURE"
+   }
+  },
+  {
+   "id": "map",
+   "cat": "Menus",
+   "name": "Map",
+   "text": "Map",
+   "def": {
+    "symbol": "map",
+    "label": "@map",
+    "state": "ui_current_menu=7",
+    "action": "INPUT_ACTION_OPEN_MAP"
+   }
+  },
+  {
+   "id": "info",
+   "cat": "Menus",
+   "name": "Player Information",
+   "text": "Info",
+   "def": {
+    "symbol": "playerinfo",
+    "label": "@info",
+    "state": "ui_current_menu=5",
+    "action": "INPUT_ACTION_OPEN_PLAYER_INVENTORY_MENU"
+   }
+  },
+  {
+   "id": "x_comm",
+   "cat": "Scan & target",
+   "name": "Object Comm",
+   "text": "Comm",
+   "def": {
+    "symbol": "comm",
+    "label": "@comm",
+    "action": "INPUT_ACTION_COMM_ACTION"
+   }
+  },
+  {
+   "id": "t_prev",
+   "cat": "Scan & target",
+   "name": "Previous Target",
+   "text": "Previous Target",
+   "def": {
+    "symbol": "target_prev",
+    "label": "@prevtarget",
+    "action": "INPUT_ACTION_PREV_TARGET_ACTION"
+   }
+  },
+  {
+   "id": "t_enemy",
+   "cat": "Scan & target",
+   "name": "Target Closest Hostile",
+   "text": "Target enemy",
+   "def": {
+    "symbol": "target_nearest_enemy",
+    "label": "@target_enemy",
+    "action": "INPUT_ACTION_TARGET_NEXT_ENEMY"
+   }
+  },
+  {
+   "id": "t_next",
+   "cat": "Scan & target",
+   "name": "Next Target",
+   "text": "Next Target",
+   "def": {
+    "symbol": "target_next",
+    "label": "@nexttarget",
+    "action": "INPUT_ACTION_NEXT_TARGET_ACTION"
+   }
+  },
+  {
+   "id": "x_tgobj",
+   "cat": "Scan & target",
+   "name": "Target Object",
+   "text": "Target object",
+   "def": {
+    "symbol": "target",
+    "label": "Target object",
+    "action": "INPUT_ACTION_TARGET_NEXT_TARGET"
+   }
+  },
+  {
+   "id": "x_ammo",
+   "cat": "Weapons",
+   "name": "Next Ammunition",
+   "text": "Next ammo",
+   "def": {
+    "symbol": "ammo_next",
+    "label": "Next ammo",
+    "action": "INPUT_ACTION_CYCLE_NEXT_ACTIVE_WEAPON_AMMO"
+   }
+  },
+  {
+   "id": "x_objinfo",
+   "cat": "Scan & target",
+   "name": "Object Info",
+   "text": "Object info",
+   "def": {
+    "symbol": "object_info",
+    "label": "Object info",
+    "action": "INPUT_ACTION_INFO_ACTION"
+   }
+  },
+  {
+   "id": "x_interact",
+   "cat": "Docking & ship",
+   "name": "Ship Interactions",
+   "text": "Interactions",
+   "def": {
+    "symbol": "options",
+    "label": "Interactions",
+    "action": "INPUT_ACTION_OPEN_COCKPIT_MENU"
+   }
+  },
+  {
+   "id": "x_satellite",
+   "cat": "Deploy",
+   "name": "Deploy Satellite",
+   "text": "Satellite",
+   "def": {
+    "symbol": "deployables",
+    "label": "Satellite",
+    "action": "INPUT_ACTION_DEPLOY_SATELLITE"
+   }
+  },
+  {
+   "id": "x_probe",
+   "cat": "Deploy",
+   "name": "Deploy Resource Probe",
+   "text": "Res. probe",
+   "def": {
+    "symbol": "deployables",
+    "label": "Res. probe",
+    "action": "INPUT_ACTION_DEPLOY_RESOURCEPROBE"
+   }
+  },
+  {
+   "id": "x_beacon",
+   "cat": "Deploy",
+   "name": "Deploy Nav Beacon",
+   "text": "Nav beacon",
+   "def": {
+    "symbol": "deployables",
+    "label": "Nav beacon",
+    "action": "INPUT_ACTION_DEPLOY_NAVBEACON"
+   }
+  },
+  {
+   "id": "x_mine",
+   "cat": "Deploy",
+   "name": "Deploy Mine",
+   "text": "Mine",
+   "def": {
+    "symbol": "deployables",
+    "label": "Mine",
+    "action": "INPUT_ACTION_DEPLOY_MINE"
+   }
+  },
+  {
+   "id": "x_lasertower",
+   "cat": "Deploy",
+   "name": "Deploy Laser Tower",
+   "text": "Laser tower",
+   "def": {
+    "symbol": "deployables",
+    "label": "Laser tower",
+    "action": "INPUT_ACTION_DEPLOY_LASERTOWER"
+   }
+  },
+  {
+   "id": "wg_primary",
+   "cat": "Weapons",
+   "name": "Primary weapon groups 1-4",
+   "text": "Primary Weapons",
+   "span": 2,
+   "caption": "@grp_weapons_primary",
+   "captionId": "cap_wg_primary",
+   "parts": [
+    {
+     "id": "wg1",
+     "def": {
+      "symbol": "weapons_1",
+      "state": "wg_primary=1",
+      "action": "INPUT_ACTION_SELECT_PRIMARY_WEAPONGROUP_1"
+     }
+    },
+    {
+     "id": "wg2",
+     "def": {
+      "symbol": "weapons_2",
+      "state": "wg_primary=2",
+      "action": "INPUT_ACTION_SELECT_PRIMARY_WEAPONGROUP_2"
+     }
+    },
+    {
+     "id": "wg3",
+     "def": {
+      "symbol": "weapons_3",
+      "state": "wg_primary=3",
+      "action": "INPUT_ACTION_SELECT_PRIMARY_WEAPONGROUP_3"
+     }
+    },
+    {
+     "id": "wg4",
+     "def": {
+      "symbol": "weapons_4",
+      "state": "wg_primary=4",
+      "action": "INPUT_ACTION_SELECT_PRIMARY_WEAPONGROUP_4"
+     }
+    }
+   ]
+  },
+  {
+   "id": "wg_secondary",
+   "cat": "Weapons",
+   "name": "Secondary (missile) groups 1-4",
+   "text": "Secondary Weapons",
+   "span": 2,
+   "caption": "@grp_weapons_secondary",
+   "captionId": "cap_wg_secondary",
+   "parts": [
+    {
+     "id": "ws1",
+     "def": {
+      "symbol": "missiles_1",
+      "state": "wg_secondary=1",
+      "action": "INPUT_ACTION_SELECT_SECONDARY_WEAPONGROUP_1",
+      "show": "wp_launcher_slots>0"
+     }
+    },
+    {
+     "id": "ws2",
+     "def": {
+      "symbol": "missiles_2",
+      "state": "wg_secondary=2",
+      "action": "INPUT_ACTION_SELECT_SECONDARY_WEAPONGROUP_2",
+      "show": "wp_launcher_slots>0"
+     }
+    },
+    {
+     "id": "ws3",
+     "def": {
+      "symbol": "missiles_3",
+      "state": "wg_secondary=3",
+      "action": "INPUT_ACTION_SELECT_SECONDARY_WEAPONGROUP_3",
+      "show": "wp_launcher_slots>0"
+     }
+    },
+    {
+     "id": "ws4",
+     "def": {
+      "symbol": "missiles_4",
+      "state": "wg_secondary=4",
+      "action": "INPUT_ACTION_SELECT_SECONDARY_WEAPONGROUP_4",
+      "show": "wp_launcher_slots>0"
+     }
+    }
+   ],
+   "show": "wp_launcher_slots>0"
+  },
+  {
+   "id": "a_camera_changemode",
+   "cat": "Camera",
+   "name": "Change Camera Mode",
+   "text": "Camera mode",
+   "def": {
+    "symbol": "external_view",
+    "label": "Camera mode",
+    "action": "INPUT_ACTION_CAMERA_CHANGEMODE"
+   }
+  },
+  {
+   "id": "a_camera_resetview",
+   "cat": "Camera",
+   "name": "Reset Camera View",
+   "text": "Reset camera",
+   "def": {
+    "symbol": "external_view",
+    "label": "Reset camera",
+    "action": "INPUT_ACTION_CAMERA_RESETVIEW"
+   }
+  },
+  {
+   "id": "a_cockpit_view",
+   "cat": "Camera",
+   "name": "Standard View",
+   "text": "Standard view",
+   "def": {
+    "symbol": "pilot",
+    "label": "Standard view",
+    "action": "INPUT_ACTION_COCKPIT_VIEW"
+   }
+  },
+  {
+   "id": "a_cycle_view",
+   "cat": "Camera",
+   "name": "Change Camera Mode",
+   "text": "Cycle view",
+   "def": {
+    "symbol": "external_view",
+    "label": "Cycle view",
+    "action": "INPUT_ACTION_CYCLE_VIEW"
+   }
+  },
+  {
+   "id": "a_deselect_target",
+   "cat": "Scan & target",
+   "name": "Deselect Target",
+   "text": "Deselect",
+   "def": {
+    "symbol": "target",
+    "label": "Deselect",
+    "action": "INPUT_ACTION_DESELECT_TARGET"
+   }
+  },
+  {
+   "id": "a_execute_notification",
+   "cat": "Menus",
+   "name": "Execute Notification",
+   "text": "Notification",
+   "def": {
+    "symbol": "alert",
+    "label": "Notification",
+    "action": "INPUT_ACTION_EXECUTE_NOTIFICATION"
+   }
+  },
+  {
+   "id": "a_external_view",
+   "cat": "Camera",
+   "name": "Toggle External View",
+   "text": "External view",
+   "def": {
+    "symbol": "external_view",
+    "label": "External view",
+    "action": "INPUT_ACTION_EXTERNAL_VIEW"
+   }
+  },
+  {
+   "id": "a_floating_view",
+   "cat": "Camera",
+   "name": "External Static View",
+   "text": "Static view",
+   "def": {
+    "symbol": "external_view",
+    "label": "Static view",
+    "action": "INPUT_ACTION_FLOATING_VIEW"
+   }
+  },
+  {
+   "id": "a_fp_run",
+   "cat": "Flight",
+   "name": "Run",
+   "text": "Run (on foot)",
+   "def": {
+    "symbol": "get_up",
+    "label": "Run (on foot)",
+    "action": "INPUT_ACTION_FP_RUN"
+   }
+  },
+  {
+   "id": "a_help",
+   "cat": "Menus",
+   "name": "Help",
+   "text": "Help",
+   "def": {
+    "symbol": "help",
+    "label": "@help",
+    "state": "ui_current_menu=15",
+    "action": "INPUT_ACTION_HELP"
+   }
+  },
+  {
+   "id": "a_loadgamemenu",
+   "cat": "Game",
+   "name": "Load Game",
+   "text": "Load game",
+   "def": {
+    "symbol": "quickload",
+    "label": "Load game",
+    "action": "INPUT_ACTION_LOADGAMEMENU"
+   }
+  },
+  {
+   "id": "a_mute",
+   "cat": "Game",
+   "name": "Toggle Sound",
+   "text": "Sound",
+   "def": {
+    "symbol": "off",
+    "label": "Sound",
+    "action": "INPUT_ACTION_MUTE"
+   }
+  },
+  {
+   "id": "a_open_deal_menu",
+   "cat": "Menus",
+   "name": "Trade Deals Menu",
+   "text": "Trade deals",
+   "def": {
+    "symbol": "cargo",
+    "label": "Trade deals",
+    "action": "INPUT_ACTION_OPEN_DEAL_MENU"
+   }
+  },
+  {
+   "id": "a_open_diplomacy_menu",
+   "cat": "Menus",
+   "name": "Diplomacy Menu",
+   "text": "Diplomacy",
+   "def": {
+    "symbol": "diplomacy",
+    "label": "@diplomacy",
+    "state": "ui_current_menu=13",
+    "action": "INPUT_ACTION_OPEN_DIPLOMACY_MENU"
+   }
+  },
+  {
+   "id": "a_open_missions",
+   "cat": "Menus",
+   "name": "Missions",
+   "text": "Missions",
+   "def": {
+    "symbol": "mission",
+    "label": "@missions",
+    "action": "INPUT_ACTION_OPEN_MISSIONS"
+   }
+  },
+  {
+   "id": "a_open_multiverse",
+   "cat": "Menus",
+   "name": "Multiverse Map",
+   "text": "Multiverse",
+   "def": {
+    "symbol": "multiverse",
+    "label": "Multiverse",
+    "action": "INPUT_ACTION_OPEN_MULTIVERSE"
+   }
+  },
+  {
+   "id": "a_open_property_menu",
+   "cat": "Menus",
+   "name": "Property Owned",
+   "text": "Property Owned",
+   "def": {
+    "symbol": "property",
+    "label": "@property",
+    "action": "INPUT_ACTION_OPEN_PROPERTY_MENU"
+   }
+  },
+  {
+   "id": "a_open_trade_menu",
+   "cat": "Menus",
+   "name": "Trade Offers Menu",
+   "text": "Trade offers",
+   "def": {
+    "symbol": "cargo",
+    "label": "Trade offers",
+    "action": "INPUT_ACTION_OPEN_TRADE_MENU"
+   }
+  },
+  {
+   "id": "a_optionsmenu",
+   "cat": "Menus",
+   "name": "Options Menu",
+   "text": "Options",
+   "def": {
+    "symbol": "options",
+    "label": "@options",
+    "state": "ui_current_menu=6",
+    "action": "INPUT_ACTION_OPTIONSMENU"
+   }
+  },
+  {
+   "id": "a_pause",
+   "cat": "Game",
+   "name": "Pause",
+   "text": "Pause",
+   "def": {
+    "symbol": "pause",
+    "label": "Pause",
+    "action": "INPUT_ACTION_PAUSE"
+   }
+  },
+  {
+   "id": "a_quickload",
+   "cat": "Game",
+   "name": "Quickload",
+   "text": "Quickload",
+   "def": {
+    "symbol": "quickload",
+    "label": "@quickload",
+    "action": "INPUT_ACTION_QUICKLOAD"
+   }
+  },
+  {
+   "id": "a_quicksave",
+   "cat": "Game",
+   "name": "Quicksave",
+   "text": "Quicksave",
+   "def": {
+    "symbol": "quicksave",
+    "label": "@quicksave",
+    "action": "INPUT_ACTION_QUICKSAVE"
+   }
+  },
+  {
+   "id": "a_quitgamemenu",
+   "cat": "Game",
+   "name": "Exit Game",
+   "text": "Exit game",
+   "def": {
+    "symbol": "power",
+    "label": "Exit game",
+    "action": "INPUT_ACTION_QUITGAMEMENU"
+   }
+  },
+  {
+   "id": "a_repeat_deployment",
+   "cat": "Deploy",
+   "name": "Repeat Last Deployment",
+   "text": "Repeat deploy",
+   "def": {
+    "symbol": "deploy_repeat",
+    "label": "Repeat deploy",
+    "action": "INPUT_ACTION_REPEAT_DEPLOYMENT"
+   }
+  },
+  {
+   "id": "a_savegamemenu",
+   "cat": "Game",
+   "name": "Save Game",
+   "text": "Save game",
+   "def": {
+    "symbol": "quicksave",
+    "label": "Save game",
+    "action": "INPUT_ACTION_SAVEGAMEMENU"
+   }
+  },
+  {
+   "id": "a_screenshot",
+   "cat": "Game",
+   "name": "Screenshot",
+   "text": "Screenshot",
+   "def": {
+    "symbol": "external_view",
+    "label": "Screenshot",
+    "action": "INPUT_ACTION_SCREENSHOT"
+   }
+  },
+  {
+   "id": "a_squad_attack_target",
+   "cat": "Weapons",
+   "name": "Wing(player's subordinate ships): Attack My Target",
+   "text": "Wing attack",
+   "def": {
+    "symbol": "wing_attack",
+    "label": "Wing attack",
+    "action": "INPUT_ACTION_SQUAD_ATTACK_TARGET"
+   }
+  },
+  {
+   "id": "a_squad_resume_assignment",
+   "cat": "Weapons",
+   "name": "Wing(player's subordinate ships): Resume Assignment",
+   "text": "Wing resume",
+   "def": {
+    "symbol": "wing_resume",
+    "label": "Wing resume",
+    "action": "INPUT_ACTION_SQUAD_RESUME_ASSIGNMENT"
+   }
+  },
+  {
+   "id": "a_target_view",
+   "cat": "Camera",
+   "name": "External Target View",
+   "text": "Target view",
+   "def": {
+    "symbol": "external_view",
+    "label": "Target view",
+    "action": "INPUT_ACTION_TARGET_VIEW"
+   }
+  },
+  {
+   "id": "a_teleport_action",
+   "cat": "Docking & ship",
+   "name": "Teleport to Object",
+   "text": "Teleport",
+   "def": {
+    "symbol": "playerinfo",
+    "label": "Teleport",
+    "action": "INPUT_ACTION_TELEPORT_ACTION"
+   }
+  },
+  {
+   "id": "a_togglecockpit",
+   "cat": "Camera",
+   "name": "Toggle Cockpit",
+   "text": "Cockpit",
+   "def": {
+    "symbol": "ship",
+    "label": "Cockpit",
+    "action": "INPUT_ACTION_TOGGLECOCKPIT"
+   }
+  },
+  {
+   "id": "a_toggledirectmousesteering",
+   "cat": "Flight",
+   "name": "Toggle Direct Mouse Steering",
+   "text": "Direct mouse",
+   "def": {
+    "symbol": "mouse_steering",
+    "label": "Direct mouse",
+    "action": "INPUT_ACTION_TOGGLEDIRECTMOUSESTEERING"
+   }
+  },
+  {
+   "id": "a_toggle_auto_speed",
+   "cat": "Flight",
+   "name": "Toggle Auto Speed",
+   "text": "Auto speed",
+   "def": {
+    "symbol": "engines",
+    "label": "Auto speed",
+    "action": "INPUT_ACTION_TOGGLE_AUTO_SPEED"
+   }
+  },
+  {
+   "id": "a_toggle_cover",
+   "cat": "Docking & ship",
+   "name": "Toggle Cover Ability",
+   "text": "Cover",
+   "def": {
+    "symbol": "cover",
+    "label": "Cover",
+    "state": "sh_cover_active",
+    "action": "INPUT_ACTION_TOGGLE_COVER"
+   }
+  },
+  {
+   "id": "a_toggle_hud",
+   "cat": "Game",
+   "name": "Toggle HUD",
+   "text": "HUD",
+   "def": {
+    "symbol": "lights",
+    "label": "HUD",
+    "action": "INPUT_ACTION_TOGGLE_HUD"
+   }
+  },
+  {
+   "id": "a_toggle_radar_mode",
+   "cat": "Scan & target",
+   "name": "Toggle Radar Mode",
+   "text": "Radar mode",
+   "def": {
+    "symbol": "longscan",
+    "label": "Radar mode",
+    "action": "INPUT_ACTION_TOGGLE_RADAR_MODE"
+   }
+  },
+  {
+   "id": "a_toggle_reduced_speed_mode",
+   "cat": "Game",
+   "name": "Toggle Reduced Game Speed",
+   "text": "Slow game",
+   "def": {
+    "symbol": "seta",
+    "label": "Slow game",
+    "action": "INPUT_ACTION_TOGGLE_REDUCED_SPEED_MODE"
+   }
+  },
+  {
+   "id": "a_toggle_stance",
+   "cat": "Docking & ship",
+   "name": "Toggle Ship Stance",
+   "text": "Stance",
+   "def": {
+    "symbol": "shield",
+    "label": "Stance",
+    "action": "INPUT_ACTION_TOGGLE_STANCE"
+   }
+  },
+  {
+   "id": "a_toggle_steering_axis",
+   "cat": "Flight",
+   "name": "Toggle Steering Axis",
+   "text": "Steering axis",
+   "def": {
+    "symbol": "autoroll",
+    "label": "Steering axis",
+    "action": "INPUT_ACTION_TOGGLE_STEERING_AXIS"
+   }
+  },
+  {
+   "id": "a_toggle_target_lock",
+   "cat": "Scan & target",
+   "name": "Toggle Target Lock",
+   "text": "Target lock",
+   "def": {
+    "symbol": "target",
+    "label": "Target lock",
+    "action": "INPUT_ACTION_TOGGLE_TARGET_LOCK"
+   }
+  },
+  {
+   "id": "a_zoomgoggles",
+   "cat": "Camera",
+   "name": "VE Goggles Zoom In",
+   "text": "Goggles zoom",
+   "def": {
+    "symbol": "scan",
+    "label": "Goggles zoom",
+    "action": "INPUT_ACTION_ZOOMGOGGLES"
+   }
+  },
+  {
+   "id": "thr_ahead",
+   "cat": "Throttle",
+   "name": "Full ahead (throttle lever)",
+   "text": "Full ahead",
+   "devices": [
+    "phone"
+   ],
+   "throttle": 1,
+   "svg": "<svg viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 30 L32 12 L50 30\"/><path d=\"M14 50 L32 32 L50 50\"/></svg>"
+  },
+  {
+   "id": "thr_back",
+   "cat": "Throttle",
+   "name": "Full back (throttle lever)",
+   "text": "Full back",
+   "devices": [
+    "phone"
+   ],
+   "throttle": -1,
+   "svg": "<svg viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 14 L32 32 L50 14\"/><path d=\"M14 34 L32 52 L50 34\"/></svg>"
+  },
+  {
+   "id": "spacer",
+   "cat": "Layout",
+   "name": "Empty cell",
+   "text": "",
+   "spacer": true
+  }
+ ],
+ "defaults": {
+  "tablet": {
+   "v": 1,
+   "device": "tablet",
+   "mode": "cockpit",
+   "blocks": {
+    "l": {
+     "kind": "buttons",
+     "groups": [
+      {
+       "name": "@grp_systems",
+       "row2": "",
+       "cells": [
+        "x_guidance",
+        "autopilot",
+        "dock",
+        "x_undock",
+        "x_stop",
+        "x_getup",
+        "x_shipinfo",
+        "magnet"
+       ]
+      },
+      {
+       "name": "@grp_assist",
+       "row2": "",
+       "cells": [
+        "flightassist",
+        "mousesteer",
+        "autoroll",
+        "aimassist",
+        "x_boost",
+        "x_cover",
+        "x_cloak",
+        "x_stationary"
+       ]
+      }
+     ]
+    },
+    "c": {
+     "kind": "buttons",
+     "groups": [
+      {
+       "name": "",
+       "row2": "",
+       "cells": [
+        "travel",
+        "scan",
+        "longscan",
+        "seta",
+        "wg_primary",
+        "wg_secondary"
+       ]
+      },
+      {
+       "name": "",
+       "row2": "Turrets / drones / deploy",
+       "cells": [
+        "x_wg_pprev",
+        "x_wg_pnext",
+        "x_wg_sprev",
+        "x_wg_snext",
+        "x_turretarm",
+        "x_dronelaunch",
+        "x_rep_mil",
+        "x_rep_civ"
+       ]
+      }
+     ]
+    },
+    "r": {
+     "kind": "buttons",
+     "groups": [
+      {
+       "name": "@grp_combat",
+       "row2": "",
+       "cells": [
+        "flare",
+        "map",
+        "info",
+        "x_comm",
+        "t_prev",
+        "t_enemy",
+        "t_next",
+        "x_tgobj"
+       ]
+      },
+      {
+       "name": "@deploy",
+       "row2": "",
+       "cells": [
+        "x_ammo",
+        "x_objinfo",
+        "x_interact",
+        "x_satellite",
+        "x_probe",
+        "x_beacon",
+        "x_mine",
+        "x_lasertower"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "phone": {
+   "v": 1,
+   "device": "phone",
+   "mode": "cockpit",
+   "groups": [
+    {
+     "name": "",
+     "items": [
+      {
+       "id": "travel"
+      },
+      {
+       "id": "seta"
+      },
+      {
+       "id": "scan"
+      },
+      {
+       "id": "longscan"
+      },
+      {
+       "id": "thr_ahead"
+      },
+      {
+       "id": "x_boost"
+      },
+      {
+       "id": "x_stop"
+      },
+      {
+       "id": "tg_match"
+      },
+      {
+       "id": "thr_back"
+      },
+      {
+       "id": "autopilot"
+      },
+      {
+       "id": "map",
+       "wide": true
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

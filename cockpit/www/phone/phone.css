@@ -1,0 +1,358 @@
+/* X4 Phone - portrait controller (phone.html). Plain CSS, no color-mix() (old Safari).
+   Look: X4's own menus - flat near-black frames, thin borders, azure header rows, azure selection + glow.
+   Font and colours come from assets/fonts/x4ui.css (linked before this file). */
+
+:root {
+    --bg: #050608;                                  /* page behind the frames (near-black) */
+    --rev-glow: rgba(255, 139, 0, 0.45);            /* --x4-warning glow (reverse) */
+    --rev-dark: #331c00;                            /* very dark orange (reverse handle fill) */
+    --rev-mid: #5c3300;                             /* dark orange (reverse handle while dragging) */
+    --err-dim: rgba(255, 0, 0, 0.25);               /* --x4-error fill (rejected press) */
+    --radius: 2px;
+    --hh: 64px;               /* throttle handle height (the value range is inset by half of it) */
+    --gap: 8px;
+    --row-min: 64px;          /* button rows: share the height, scroll when the layout has more rows than fit */
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0; height: 100%;
+    background: var(--bg);
+    color: var(--x4-text);
+    font-family: var(--x4-font);
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+#app {
+    position: fixed; inset: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);   /* minmax(0,..): halves never grow from content */
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--gap);
+    padding: calc(var(--gap) + env(safe-area-inset-top)) calc(var(--gap) + env(safe-area-inset-right))
+             calc(var(--gap) + env(safe-area-inset-bottom)) calc(var(--gap) + env(safe-area-inset-left));
+}
+
+/* ------------------------------------------------------------------ throttle */
+
+.thr {
+    position: relative;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 52px;
+    background: var(--x4-panel);
+    border: 1px solid var(--x4-border-strong);
+    border-radius: var(--radius);
+    padding: 0 4px;
+    touch-action: none;           /* the whole half is the lever's drag area */
+    cursor: ns-resize;
+}
+
+.thr-scale, .thr-rail, .thr-speed { position: relative; min-height: 0; }
+
+/* positions on the value range: top = calc(var(--hh)/2 + (100% - var(--hh)) * p), p = 0 top .. 1 bottom */
+.thr-mark, .thr-tick, .spd-marker {
+    position: absolute;
+    transform: translateY(-50%);
+}
+.thr-mark {
+    left: 0;
+    font-size: 13px; font-weight: 700; line-height: 1;
+    letter-spacing: 0.04em;
+    color: var(--x4-azure-bright);
+    white-space: nowrap;
+}
+/* +MAX / -MAX sit in the free strip above / below the value range, clear of the ticks */
+.thr-mark-top { top: 7px; transform: none; }
+.thr-mark-mid { top: 50%; font-size: 16px; color: var(--x4-text); left: 2px; }
+.thr-mark-bot { top: auto; bottom: 7px; transform: none; color: var(--x4-warning); }
+
+.thr-tick {
+    right: 0; height: 1px; width: 8px;
+    background: var(--x4-separator);
+}
+.thr-tick.major { width: 14px; height: 2px; background: var(--x4-text-off); }
+.thr-tick.zero  { width: calc(100% - 18px); height: 2px; background: var(--x4-text); }
+
+.thr-rail { margin: 0 4px; }
+.thr-track {
+    position: absolute;
+    left: 50%; width: 12px; margin-left: -6px;
+    top: calc(var(--hh) / 2); bottom: calc(var(--hh) / 2);
+    background: var(--x4-azure-xdark);
+    border: 1px solid var(--x4-border-strong);
+}
+.thr-fill {
+    position: absolute; left: 0; right: 0;
+    top: 50%; bottom: 50%;
+    background: var(--x4-azure-bright);
+    box-shadow: 0 0 8px var(--x4-glow);
+}
+.thr-fill.is-reverse { background: var(--x4-warning); box-shadow: 0 0 8px var(--rev-glow); }
+.thr-zero {
+    position: absolute; top: 50%;
+    left: -40px; right: -40px; height: 2px; margin-top: -1px;
+    background: var(--x4-text);
+}
+
+.thr-handle {
+    --v: 0;
+    position: absolute; left: 0; right: 0;
+    height: var(--hh);
+    top: calc((100% - var(--hh)) * (1 - var(--v)) / 2);
+    display: flex; align-items: center; justify-content: center;
+    background: var(--x4-azure-dark);
+    border: 1px solid var(--x4-azure-bright);
+    border-radius: var(--radius);
+    box-shadow: 0 0 10px var(--x4-glow);
+}
+/* grip lines */
+.thr-handle::before, .thr-handle::after {
+    content: ""; position: absolute; left: 12px; right: 12px; height: 1px;
+    background: rgba(255, 255, 255, 0.3);
+}
+.thr-handle::before { top: 8px; }
+.thr-handle::after { bottom: 8px; }
+.thr-val {
+    font-size: 21px; font-weight: 700; line-height: 1;
+    color: var(--x4-text);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.thr-handle.is-reverse {
+    background: var(--rev-dark);
+    border-color: var(--x4-warning);
+    box-shadow: 0 0 10px var(--rev-glow);
+}
+.thr.is-dragging .thr-handle {
+    background: var(--x4-azure);
+    box-shadow: 0 0 18px var(--x4-glow);
+}
+.thr.is-dragging .thr-handle.is-reverse {
+    background: var(--rev-mid);
+    box-shadow: 0 0 18px var(--rev-glow);
+}
+
+/* live ship speed beside the scale */
+.spd-marker {
+    left: 0; right: 0;
+    display: flex; align-items: center; gap: 3px;
+    z-index: 2;
+}
+.spd-tri {
+    width: 0; height: 0; flex: none;
+    border-top: 7px solid transparent; border-bottom: 7px solid transparent;
+    border-right: 10px solid var(--x4-azure-bright);
+}
+.spd-num {
+    font-size: 15px; font-weight: 700; line-height: 1;
+    color: var(--x4-azure-bright);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.spd-marker.is-over .spd-tri { border-right-color: var(--x4-warning); }
+.spd-marker.is-over .spd-num { color: var(--x4-warning); }
+.spd-marker.is-none { opacity: 0.35; }
+.spd-max {
+    position: absolute; left: 0; right: 0; bottom: 4px;
+    display: flex; flex-direction: column; align-items: center;
+    font-size: 13px; font-weight: 600; line-height: 1.15;
+    color: var(--x4-text-low);
+    font-variant-numeric: tabular-nums;
+}
+.spd-cap {
+    font-size: 11px;
+    color: var(--x4-text-off);
+}
+
+/* throttle drives the game's own accelerate / decelerate keys through the server: needs the game */
+body.game-off .thr-rail,
+body.game-off .thr-scale { opacity: 0.3; filter: grayscale(0.7); }
+body.game-off .thr { pointer-events: none; cursor: default; }
+
+/* ------------------------------------------------------------------ status (X4 header row) */
+
+#panel {
+    min-height: 0; min-width: 0;
+    display: flex; flex-direction: column;
+}
+
+#status {
+    grid-column: 1 / span 2;
+    height: 36px;
+    min-width: 0;
+    display: flex; align-items: center; gap: 6px;
+    padding: 0 0 0 9px;
+    background: #000000;                                  /* X4 panel title row: black + 3px title line (row_title) */
+    border-bottom: 3px solid var(--x4-title-line);
+    border-radius: 0;
+    font-size: 14px; font-weight: 700;
+    color: var(--x4-text);
+    white-space: nowrap;
+    overflow: hidden;
+}
+.st-dot {
+    flex: none; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--x4-error);
+}
+body.server-on .st-dot { background: var(--x4-warning); }
+body.server-on:not(.game-off) .st-dot { background: var(--x4-azure-bright); box-shadow: 0 0 6px var(--x4-azure-bright); }
+.st-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.st-helper {
+    flex: none;
+    font-size: 11px; color: var(--x4-warning);
+    background: var(--x4-panel);
+    border: 1px solid var(--x4-warning); border-radius: var(--radius);
+    padding: 2px 4px;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+}
+body:not(.helper-off) .st-helper { display: none; }
+
+/* CAL + full screen: flat frame buttons at the right end of the header row (full row height) */
+.st-cal, .st-fs {
+    flex: none;
+    height: 30px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--x4-button-bg);                      /* X4 button: button_background_default + 2px button_border_default */
+    color: var(--x4-text);
+    border: 2px solid var(--x4-button-border); border-radius: 0;
+    font: inherit; font-size: 13px; font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.st-cal {
+    margin-left: auto;
+    min-width: 56px; padding: 0 10px;      /* grows with the calibration progress text ("rev max…", "12 / 9") */
+    font-variant-numeric: tabular-nums;
+}
+.st-fs { width: 38px; color: var(--x4-azure-bright); }
+.st-cal + .st-fs { margin-left: 6px; }
+.st-fs[hidden] { display: none; }
+.st-cal:active, .st-fs:active {
+    background: var(--x4-button-click);                   /* the game's "click" fill */
+}
+body.helper-off .st-cal, body.game-off .st-cal { color: var(--x4-text-off); opacity: 0.75; pointer-events: none; }
+
+/* ------------------------------------------------------------------ buttons */
+
+#grid {
+    flex: 1; min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: repeat(6, minmax(0, 1fr));     /* phone.js sets the rows of the saved layout */
+    gap: var(--gap);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+/* group name (phone layout editor) */
+.pg-head {
+    grid-column: 1 / -1;
+    padding: 3px 6px;
+    background: var(--x4-subsection-header);              /* X4 section header: bold, mixed case, centred */
+    color: var(--x4-text);
+    font-size: 13px; font-weight: 700;
+    text-align: center;
+}
+.pb-gap { min-height: 0; }
+/* 4 narrow buttons in one full-width row (weapon groups 1-4) */
+.pb-set { grid-column: 1 / span 2; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.pb-set-cap { font-size: 13px; font-weight: 700; color: var(--x4-text); }
+.pb-set-row { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.pb.mini { gap: 2px; padding: 3px 2px; }
+.pb.mini .sym { width: 28px; height: 28px; }
+
+.pb {
+    min-width: 0; min-height: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px;
+    padding: 6px 3px;
+    margin: 0;
+    background: var(--x4-button-bg);                      /* X4 button: button_background_default, 2px button_border_default */
+    color: var(--x4-text);                                /* icon_normal: white */
+    border: 2px solid var(--x4-button-border);
+    border-radius: 0;
+    font: inherit;
+    touch-action: none;
+    cursor: pointer;
+    transition: background-color 0.12s, border-color 0.12s, box-shadow 0.12s, opacity 0.2s;
+}
+.pb.wide { grid-column: 1 / span 2; flex-direction: row; gap: 12px; }
+
+.pb .sym { width: 36px; height: 36px; flex: none; display: block; }
+.pb .sym svg { width: 100%; height: 100%; display: block; }
+.pb .lbl {
+    max-width: 100%;
+    font-size: 14px; font-weight: 600; line-height: 1.2;
+    color: var(--x4-text);
+    text-align: center;
+    overflow-wrap: break-word;
+}
+.pb.wide .lbl { font-size: 16px; }
+
+/* states (same meaning as the main cockpit) */
+.pb.is-on {                                               /* selected: row_background_selected + table_row_highlight */
+    background: var(--x4-selected);
+    border-color: var(--x4-row-highlight);
+    color: var(--x4-text);
+    box-shadow: 0 0 6px var(--x4-row-highlight-glow);
+}
+.pb.is-blocked:not(.is-on) { border-color: var(--x4-error); }
+.pb.is-blocked:not(.is-on) .sym { opacity: 0.4; }
+.pb.is-unbound { background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); color: var(--x4-button-off-text); }
+.pb.is-unbound .lbl { color: var(--x4-button-off-text); }
+.pb.is-unbound .sym { opacity: 0.6; }
+/* finger down = the game's "click" fill (#202020); the short flash after a tap = its mouse-over highlight (#0095ff) */
+.pb.is-pressed, .pb:active {
+    background: var(--x4-button-click);
+    border-color: var(--x4-button-border);
+    color: var(--x4-text);
+    box-shadow: none;
+}
+.pb.is-tapped {
+    background: var(--x4-button-hover);
+    border-color: var(--x4-button-hover);
+    color: var(--x4-text);
+    box-shadow: 0 0 8px var(--x4-row-highlight-glow);
+}
+.pb.is-rejected { border-color: var(--x4-error); background: var(--err-dim); }
+
+.pb[data-throttle="1"] .sym { color: var(--x4-azure-bright); }      /* full ahead */
+.pb[data-throttle="-1"] .sym { color: var(--x4-warning); }    /* full back */
+.pb[data-throttle="0"] .sym { color: var(--x4-error); }       /* stop engines */
+
+/* disabled: every control needs the game (the throttle uses the game's own keys, not the helper) */
+body.game-off .gbtn,
+body.game-off .hbtn,
+body.game-off .stop {
+    opacity: 0.28;
+    filter: grayscale(0.7);
+    pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ misc */
+
+#rotate-hint {
+    display: none;
+    position: fixed; inset: 0; z-index: 10;
+    align-items: center; justify-content: center;
+    background: var(--bg);
+    color: var(--x4-text);
+    font-size: 18px; font-weight: 700;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+    #rotate-hint { display: flex; }
+}
+
+video.keepawake {
+    position: fixed; left: 0; bottom: 0;
+    width: 2px; height: 2px;
+    opacity: 0.01;
+    pointer-events: none;
+}
