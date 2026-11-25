@@ -188,6 +188,7 @@
 
     document.addEventListener("pointerdown", function (e) {
         if (e.isPrimary === false) return;
+        if (document.body.classList.contains("ck-editing")) { start = null; return; }   // layout editor open (ckshell.js)
         start = { x: e.clientX, y: e.clientY, t: Date.now(), target: e.target };
         swallowClick = false;
         // held buttons (boost, loot magnet, match speed) act on touch-down: beep right away

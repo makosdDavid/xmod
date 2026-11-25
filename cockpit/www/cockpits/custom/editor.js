@@ -70,7 +70,7 @@ export function createEditor(opts) {
     const top = h("header", "cked-top");
     const titles = h("div", "cked-titles");
     titles.append(h("div", "cked-title", { text: opts.title || `${devName} layout` }),
-        h("div", "cked-note", { text: admin ? `One layout for every ${devName.toLowerCase()} - stored by the PC helper` : "No save loaded - change the layout here. While playing it is fixed." }));
+        h("div", "cked-note", { text: admin ? `One layout for every ${devName.toLowerCase()} - stored by the PC helper` : "Cockpit buttons are off while this is open. Save applies the layout at once." }));
     const modeSeg = h("div", "cked-seg cked-mode", { role: "group", title: "What this device shows while playing" });
     const mCockpit = h("button", "", { type: "button", text: "Cockpit" });
     const mMap = h("button", "", { type: "button", text: "Map only" });

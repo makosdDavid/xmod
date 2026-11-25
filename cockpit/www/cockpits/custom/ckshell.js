@@ -1,6 +1,7 @@
 // Layout shell shared by the custom tablet cockpit (ckapp.js) and the phone page (phone/phone.js):
 //   * while NO save is loaded (game not connected / main menu / loading) the device shows the layout editor
-//     (editor.js); while playing the layout is fixed and the editor is closed.
+//     (editor.js); while playing it opens only from the "Edit layout" button in the top bar (Save reloads the page,
+//     so the new layout applies at once).
 //   * "map only" mode: while playing, the device shows only the Companion map (http://<host>:8788/) full screen.
 //   * the layouts are stored on the PC by the cockpit helper (port 8790): GET / PUT /layout?device=tablet|phone,
 //     one layout per device type (every tablet shares the tablet layout, every phone the phone layout).
@@ -131,20 +132,35 @@ export function startShell(opts) {
     let userHidden = false;
     let pill = null;
 
+    // While playing the pill sits in the page's own top bar (tablet #system-bar, phone #status) so it covers no control;
+    // in "map only" mode and with no save loaded it floats (bottom right, above the map).
     const setPill = (on) => {
         if (on && !pill) {
             pill = document.createElement("button");
             pill.type = "button";
             pill.className = "cked-pill";
             pill.textContent = "Edit layout";
-            pill.addEventListener("click", () => { userHidden = false; setPill(false); openEditor(); });
-            document.body.appendChild(pill);
+            pill.addEventListener("click", () => { userHidden = false; setPill(false); openEditor(true); });
         }
-        if (pill) pill.hidden = !on;
+        if (!pill) return;
+        const host = !off && opts.mode !== "map" && (document.getElementById("system-bar") || document.getElementById("status"));
+        if (host) {
+            const before = host.querySelector("#btn-cal") || host.firstChild;
+            if (pill.parentNode !== host) host.insertBefore(pill, before);
+            pill.classList.add("is-inline");
+        } else {
+            if (pill.parentNode !== document.body) document.body.appendChild(pill);
+            pill.classList.remove("is-inline");
+        }
+        pill.hidden = !on;
     };
 
-    async function openEditor() {
-        if (editor) { editor.show(); return; }
+    // the open editor covers the whole page (editor.css .cked: fixed, z-index 10000), so no cockpit control can be
+    // pressed behind it; body.ck-editing also stops custom.js swipes from changing the cockpit underneath
+    const editing = (on) => document.body.classList.toggle("ck-editing", !!on);
+
+    async function openEditor(explicit = false) {
+        if (editor) { editor.show(); editing(true); return; }
         if (opening) return opening;
         opening = (async () => {
             const [{ createEditor }, st] = await Promise.all([import("./editor.js"), opts.loadState()]);
@@ -152,10 +168,11 @@ export function startShell(opts) {
                 device: opts.device, catalog: st.catalog, config: st.config, helperOk: st.saved?.ok !== false,
                 variant: "device", savedText: "Saved - reloading…",
                 save: (cfg) => opts.save(cfg, st.catalog),
-                onHide: () => { userHidden = true; editor.hide(); setPill(off); },
+                onHide: () => { userHidden = true; editor.hide(); editing(false); setPill(true); },
             });
             document.body.appendChild(editor.el);
-            if (!off || userHidden) editor.hide();
+            // opened by the pill (also while playing) = stays open; opened automatically = only while no save is loaded
+            if (!explicit && (!off || userHidden)) editor.hide(); else editing(true);
         })().catch((e) => console.error("layout editor", e)).finally(() => { opening = null; });
         return opening;
     }
@@ -167,9 +184,10 @@ export function startShell(opts) {
             if (!userHidden) openEditor(); else setPill(true);
         } else {
             userHidden = false;
-            setPill(false);
             if (editor) editor.hide();
+            editing(false);
             showMap(opts.mode === "map");
+            setPill(true);                             // "Edit layout" stays available while playing (opens on tap only)
         }
     });
 

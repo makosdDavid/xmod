@@ -445,3 +445,17 @@
     cursor: pointer;
 }
 .cked-pill[hidden] { display: none !important; }
+/* while playing: a flat X4 button inside the page's top bar (tablet #system-bar, phone #status), covers no control */
+.cked-pill.is-inline {
+    position: static; flex: none;
+    height: 24px; padding: 0 10px;
+    background: var(--x4-button-bg); color: var(--x4-text);
+    border: 2px solid var(--x4-button-border); border-radius: 0;
+    box-shadow: none;
+    font-size: 11px; letter-spacing: 0; line-height: 1;
+    white-space: nowrap;
+}
+.cked-pill.is-inline:hover { border-color: var(--x4-azure-bright); }
+.cked-pill.is-inline:active { background: var(--x4-button-click); }
+#status .cked-pill.is-inline { height: 30px; font-size: 13px; margin-left: auto; }
+#status .cked-pill.is-inline + .st-cal { margin-left: 6px; }
