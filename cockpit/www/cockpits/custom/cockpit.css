@@ -486,7 +486,7 @@ body.ckmax-2 [data-id="sub_next"] { left: 1168px !important; }
 .mfd-page .mfd-suitw { border-left: 0; background: var(--x4-cell); }
 .mfd-page .mfd-suitw.is-active { background: var(--x4-selected); }
 .mfd-page .mfd-tile { border-left: 0; background: var(--x4-cell); }
-.mfd-page .mfd-tile.is-armed { box-shadow: inset 0 0 0 2px var(--x4-error); }
+.mfd-page .mfd-tile.is-armed { box-shadow: inset 0 0 0 2px var(--x4-azure-mid); }   /* armed turret group: blue (user choice 2026-11-29; was red) */
 .mfd-page .mfd-tile.is-scope { box-shadow: inset 0 0 0 2px var(--x4-row-highlight); }
 
 /* ---------- logbook (menu_playerinfo.lua 2946-2993): bold title (white / text_logbook_highlight red), text
