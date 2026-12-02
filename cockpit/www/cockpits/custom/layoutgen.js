@@ -3,6 +3,10 @@
 // A device config (stored by the PC helper: GET/PUT :8790/layout?device=tablet|phone) only names catalog items:
 //   tablet: { v: 1, device: "tablet", mode: "cockpit"|"map",
 //             columns: { l|c|r: "panel"|"throttle" },       (missing = "panel"; at most one "throttle")
+//             panels: { l|c|r: [pageId, ...] },             (info-panel pages of the column's MFD, 1..MAX_PANEL_PAGES of
+//                                                            PANEL_PAGES, first = default page; missing = DEFAULT_PANELS)
+//             thrcol: { groups: [ { name, items: [ { id, wide } ] } ] },   (the throttle column's 2-column button grid,
+//                                                            phone-page model and limits; missing = DEFAULT_THRCOL)
 //             blocks: { l|c|r: { kind: "buttons"|"throttle", groups: [ { name, row2, cells: [itemId, ...] } ] } } }
 //   phone:  { v: 2, device: "phone", mode: "cockpit"|"map",
 //             pages: [ { lever: true|false, panel: null|<PHONE_PANELS id>, groups: [ { name, items: [ { id, wide } ] } ] } ] }
@@ -20,6 +24,13 @@
 // a hidden element, so the MFD is not mounted and nothing can be tapped); a full-height frame + lever is generated.
 // The next run removes both marks first, so switching the column back restores the elements exactly. The PC helper
 // requires mfd1 / mfd_target / mfd3 / gl_l / gl_c / gl_r to exist - hiding (not deleting) keeps them.
+// Throttle column side: a phone-look 2-column button grid (config "thrcol", same markup as phone.js renderGrid) beside
+// the lever; CAL sits under the lever.
+// Info panels ("panels"): the MFDs mfd1 / mfd_target / mfd3 get the column's page list (first = start page). Equal to
+// DEFAULT_PANELS = the hand-made layout, unchanged. Otherwise the hand-made page buttons under that MFD (and, with
+// 2+ pages, everything else in that area, e.g. the target buttons of the middle column) get "hidden": true +
+// "ckpanel": <column> (removed again by the next run) and the tab buttons are generated in the same 2 x 3 geometry
+// (one page = no tab buttons).
 //
 // Bottom block geometry (canvas px, 1800 x 1200): frames at x 24 / 613 / 1203, y 846, 573 x 330; content x = frame + 26;
 // header row y 874 (caption y 878); button rows y 904 and 1034, h 96; cell columns +0 / +132 / +265 / +397, w 124.
@@ -46,6 +57,61 @@ export const MAX_PHONE_PAGES = 8;
 export const PHONE_PANELS = ["weapons", "target", "mission", "crew", "equipment", "cargo", "pilot", "ship", "turrets",
     "hangar", "logbook", "squad", "supply"];
 export const COLUMN_KINDS = ["panel", "throttle"];
+// tablet info panels: the pages a column's MFD can show (same list as the phone panels) and the hand-made defaults
+export const PANEL_PAGES = PHONE_PANELS;
+export const MAX_PANEL_PAGES = 6;
+export const DEFAULT_PANELS = {
+    l: ["weapons", "equipment", "cargo", "pilot", "turrets", "ship"],
+    c: ["target"],
+    r: ["mission", "logbook", "crew", "squad", "hangar", "supply"],
+};
+export const PANEL_MFD = { l: "mfd1", c: "mfd_target", r: "mfd3" };
+// tab buttons under an MFD (hand-made geometry: 2 rows x 3, x = MFD x + offset)
+const TAB_DX = [0, 176, 353];
+const TAB_Y = [680, 744];
+const TAB_W = 168;
+const TAB_H = 56;
+const TAB_TOP = 668;            // the area between the MFD (y 50 + 618) and the end of the info-panel frame (y 830)
+const TAB_END = 830;
+// throttle column grid (factory): Full ahead / Stop / Full back down the left column, as on the lever
+export const DEFAULT_THRCOL = {
+    groups: [{ name: "", items: ["thr_ahead", "travel", "x_stop", "seta", "thr_back", "x_boost", "scan", "longscan", "tg_match", "autopilot"].map((id) => ({ id })) }],
+};
+// throttle column grid capacity (canvas px, ckmodules.css): the grid area under the caption is 1100 - 40 - 12 = 1048 high;
+// a button row is THRCOL_ROW high, a group-name row THRCOL_HEAD, rows THRCOL_GAP apart -> 8 button rows without names
+export const THRCOL_H = 1048;
+export const THRCOL_ROW = 120;
+export const THRCOL_HEAD = 40;
+export const THRCOL_GAP = 12;
+// the rows of a 2-column list grid (phone.js renderGrid order): ["head" | "row", ...]
+export function listRows(groups, index) {
+    const rows = [];
+    let col = 0;
+    for (const g of groups || []) {
+        if (g.name) { rows.push("head"); col = 0; }
+        for (const e of g.items || []) {
+            const item = index.get(e.id);
+            if (!item) continue;
+            if (!!e.wide || item.span === 2) { rows.push("row"); col = 0; continue; }
+            if (col === 0) rows.push("row");
+            col = (col + 1) % 2;
+        }
+        col = 0;
+    }
+    return rows;
+}
+// height the throttle column grid needs, and how many more button rows fit under it
+export function thrcolHeight(groups, index) {
+    const rows = listRows(groups, index);
+    return rows.reduce((h, r) => h + (r === "head" ? THRCOL_HEAD : THRCOL_ROW), 0) + Math.max(0, rows.length - 1) * THRCOL_GAP;
+}
+export function thrcolFreeRows(groups, index) {
+    const h = thrcolHeight(groups, index);
+    return Math.max(0, Math.floor((THRCOL_H - h + (h ? 0 : THRCOL_GAP)) / (THRCOL_ROW + THRCOL_GAP)));
+}
+export const THRCOL_MAX_ROWS = Math.floor((THRCOL_H + THRCOL_GAP) / (THRCOL_ROW + THRCOL_GAP));
+// helper check_layout: at most 20000 characters of html per element
+export const MAX_HTML = 20000;
 // hand-made elements used by every column (close buttons of a maximized panel / expanded block, sound toggle,
 // loader): never hidden with a throttle column
 const COL_SHARED = new Set(["bx_sound", "bx_close", "max_close", "script_init", "ck_config"]);
@@ -69,6 +135,9 @@ export function catalogIndex(catalog) {
 
 export const spanOf = (it) => (it && it.span === 2 ? 2 : 1);
 export const forDevice = (it, device) => !!it && (!it.devices || it.devices.includes(device));
+// the throttle column's grid: every tablet button + the phone's lever buttons (Full ahead / Full back need the lever)
+export const forThrcol = (it) => forDevice(it, "tablet") || (!!it && it.throttle !== undefined && forDevice(it, "phone"));
+const sameList = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]);
 
 // Cell placement of a group's items: [{ id, item, row, col, span }], or null when they do not fit in 2 x 4
 export function flow(cells, index) {
@@ -98,6 +167,23 @@ export function normalize(config, catalog, device) {
     const c = config && typeof config === "object" ? clone(config) : base;
     const out = { v: device === "phone" ? 2 : 1, device, mode: c.mode === "map" ? "map" : "cockpit" };
     const str = (s) => (typeof s === "string" ? s.slice(0, 60) : "");
+    // groups of a 2-column list (phone page, tablet throttle column): [ { name, items: [ { id, wide } ] } ]
+    const listGroups = (src, allowed) => {
+        const groups = [];
+        for (const g of (Array.isArray(src) ? src : []).slice(0, MAX_PHONE_GROUPS)) {
+            const items = [];
+            for (const it of (Array.isArray(g?.items) ? g.items : []).slice(0, MAX_PHONE_ITEMS)) {
+                const id = typeof it === "string" ? it : it?.id;
+                if (!allowed(index.get(id))) { warnings.push(`unknown button "${id}" removed`); continue; }
+                const e = { id };
+                if (it.wide) e.wide = true;
+                items.push(e);
+            }
+            groups.push({ name: str(g?.name), items });
+        }
+        if (!groups.length) groups.push({ name: "", items: [] });
+        return groups;
+    };
     if (device === "tablet") {
         out.columns = {};
         let throttleUsed = false;
@@ -107,6 +193,32 @@ export function normalize(config, catalog, device) {
             if (kind === "throttle") throttleUsed = true;
             out.columns[b] = kind;
         }
+        // a page is in one panel only: the shown panels first (l, c, r), then the one kept under a throttle column -
+        // a page already used is dropped from the later list
+        out.panels = {};
+        const usedPages = new Set();
+        const order = [...BLOCK_IDS.filter((b) => out.columns[b] !== "throttle"), ...BLOCK_IDS.filter((b) => out.columns[b] === "throttle")];
+        for (const b of order) {
+            const src = Array.isArray(c.panels?.[b]) ? c.panels[b] : DEFAULT_PANELS[b];
+            const list = [];
+            for (const p of src) {
+                if (!PANEL_PAGES.includes(p)) warnings.push(`unknown panel page "${p}" removed`);
+                else if (usedPages.has(p) && !list.includes(p)) warnings.push(`${BLOCK_NAMES[b]} panel: "${p}" is already in another panel - removed`);
+                else if (!list.includes(p)) list.push(p);
+            }
+            if (list.length > MAX_PANEL_PAGES) warnings.push(`${BLOCK_NAMES[b]} panel: at most ${MAX_PANEL_PAGES} pages - the rest removed`);
+            let res = list.slice(0, MAX_PANEL_PAGES);
+            if (!res.length) {
+                const free = [...DEFAULT_PANELS[b], ...PANEL_PAGES].find((p) => !usedPages.has(p));
+                res = free ? [free] : [];
+                warnings.push(`${BLOCK_NAMES[b]} panel: no page left - ${free || "none"} used`);
+            }
+            res.forEach((p) => usedPages.add(p));
+            out.panels[b] = res;
+        }
+        out.panels = { l: out.panels.l, c: out.panels.c, r: out.panels.r };
+        out.thrcol = { groups: listGroups(c.thrcol && typeof c.thrcol === "object" ? c.thrcol.groups : DEFAULT_THRCOL.groups, forThrcol) };
+        if (thrcolHeight(out.thrcol.groups, index) > THRCOL_H) warnings.push("the throttle column's buttons do not fit its height - the grid scrolls");
         out.blocks = {};
         for (const b of BLOCK_IDS) {
             const src = c.blocks?.[b] || base.blocks[b];
@@ -138,20 +250,7 @@ export function normalize(config, catalog, device) {
                 if (PHONE_PANELS.includes(pg.panel)) panel = pg.panel;
                 else warnings.push(`unknown panel "${pg.panel}" removed`);
             }
-            const groups = [];
-            for (const g of (Array.isArray(pg.groups) ? pg.groups : []).slice(0, MAX_PHONE_GROUPS)) {
-                const items = [];
-                for (const it of (Array.isArray(g?.items) ? g.items : []).slice(0, MAX_PHONE_ITEMS)) {
-                    const id = typeof it === "string" ? it : it?.id;
-                    if (!forDevice(index.get(id), "phone")) { warnings.push(`unknown button "${id}" removed`); continue; }
-                    const e = { id };
-                    if (it.wide) e.wide = true;
-                    items.push(e);
-                }
-                groups.push({ name: str(g?.name), items });
-            }
-            if (!groups.length) groups.push({ name: "", items: [] });
-            out.pages.push({ lever: pg.lever !== false, panel, groups });
+            out.pages.push({ lever: pg.lever !== false, panel, groups: listGroups(pg.groups, (it) => forDevice(it, "phone")) });
         }
     }
     return { config: out, warnings };
@@ -208,18 +307,83 @@ function bxOpen(b) {
     };
 }
 
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+// One catalog item -> a phone-look button (the markup of phone/phone.js gridButton: binder data-* attributes, the
+// phone overrides "phone"); the symbol is filled in by ckapp.js (data-sym), a catalog svg is inline.
+function gridButtonHtml(item, wide, text, extra) {
+    const def = { ...(item.def || {}), ...(item.phone || {}) };
+    const throttle = item.phone?.throttle ?? item.throttle;
+    const cls = "pb " + (throttle === 0 ? "stop" : throttle !== undefined ? "hbtn" : "gbtn") + (wide ? " wide" : "") + (extra ? ` ${extra}` : "");
+    const a = [`type="button"`, `class="${cls}"`];
+    if (def.symbol && !item.svg) a.push(`data-sym="${esc(def.symbol)}"`);
+    if (throttle !== undefined) a.push(`data-throttle="${Number(throttle)}"`);
+    if (def.action) a.push(`data-action="${esc(def.action)}"`);
+    else if (def.hold) {
+        a.push(`data-hold="${esc(def.hold)}"`);
+        if (def.latch) a.push(`data-latch="${esc(def.latch)}"`);
+    }
+    if (def.state) a.push(`data-if="${esc(def.state)}"`);
+    if (def.blocked) a.push(`data-class-is-blocked="${esc(def.blocked)}"`);
+    if (def.show) a.push(`data-show="${esc(def.show)}"`);
+    for (const [k, cond] of Object.entries(def.classes || {})) a.push(`data-class-${esc(k)}="${esc(cond)}"`);
+    return `<button ${a.join(" ")}><span class="sym">${item.svg || ""}</span><span class="lbl">${esc(text ?? (item.text || item.name || item.id))}</span></button>`;
+}
+
+// The throttle column's button grid: phone/phone.js renderGrid() as static markup (2 columns; a group name = a header
+// row; wide / composite = a full row; a group starts on a new row). Rows: ckmodules.css --row / --head (fixed heights,
+// THRCOL_ROW / THRCOL_HEAD: the editor allows only as many rows as fit the column, see thrcolHeight).
+export function thrcolGridHtml(groups, index) {
+    const rows = [];
+    const out = [];
+    let col = 0;
+    for (const g of groups || []) {
+        if (g.name) {
+            out.push(`<div class="pg-head">${esc(g.name)}</div>`);
+            rows.push("var(--head)");
+            col = 0;
+        }
+        for (const e of g.items || []) {
+            const item = index.get(e.id);
+            if (!item) continue;
+            const wide = !!e.wide || item.span === 2;
+            if (wide) {
+                rows.push("var(--row)");
+                col = 0;
+                if (item.span === 2) {
+                    const parts = item.parts.map((p, k) => gridButtonHtml({ id: p.id, def: p.def }, false, String(k + 1), "mini")).join("");
+                    out.push(`<div class="pb-set wide"${item.show ? ` data-show="${esc(item.show)}"` : ""}><span class="pb-set-cap">${esc(item.text || item.name)}</span><div class="pb-set-row">${parts}</div></div>`);
+                } else out.push(gridButtonHtml(item, true));
+                continue;
+            }
+            const start = col === 0 ? ` style="grid-column-start:1"` : "";
+            if (col === 0) rows.push("var(--row)");
+            out.push(item.spacer ? `<div class="pb-gap"${start}></div>` : gridButtonHtml(item, false).replace("<button ", `<button${start} `));
+            col = (col + 1) % 2;
+        }
+        col = 0;
+    }
+    return `<div class="ckthr-grid${rows.length ? "" : " is-empty"}" style="grid-template-rows:${rows.join(" ") || "var(--row)"}">${out.join("")}</div>`;
+}
+
 // Throttle module markup: the same lever as the phone page (phone/throttle.js drives it) + CAL and full ahead / stop / back.
-// col = the full-height throttle column (ckmodules.css .ckthr-col: phone-sized lever on the tablet screen)
-export function throttleHtml(col = false) {
+// col = the full-height throttle column (ckmodules.css .ckthr-col: phone-sized lever on the tablet screen): the lever with
+// CAL under it (outside #thr - the whole #thr is the drag area) and side = the button grid (thrcolGridHtml) under a caption.
+export function throttleHtml(col = false, side = "") {
+    if (col) {
+        return [
+            `<div class="ckthr-mod ckthr-col">`,
+            `<div class="ckthr-lever">`,
+            leverHtml(),
+            `<button type="button" class="ckthr-calbtn" id="btn-cal" title="Calibrate throttle (ship moves briefly: stop, 1 step forward, reverse, stop)">CAL</button>`,
+            `</div>`,
+            `<div class="ckthr-gside"><div class="ckthr-colcap">Throttle</div>${side}</div>`,
+            `</div>`,
+        ].join("");
+    }
     return [
-        `<div class="ckthr-mod${col ? " ckthr-col" : ""}">`,
-        `<section id="thr" class="thr" aria-label="Throttle">`,
-        `<div class="thr-scale" id="thr-scale"><span class="thr-mark thr-mark-top">+MAX</span><span class="thr-mark thr-mark-mid">0</span><span class="thr-mark thr-mark-bot">&minus;MAX</span></div>`,
-        `<div class="thr-rail" id="thr-rail"><div class="thr-track"><div class="thr-fill" id="thr-fill"></div><div class="thr-zero"></div></div>`,
-        `<div class="thr-handle" id="thr-handle"><span class="thr-val" id="thr-val">0</span></div></div>`,
-        `<div class="thr-speed" id="thr-speed"><div class="spd-marker" id="spd-marker"><span class="spd-tri"></span><span class="spd-num" id="spd-num">-</span></div>`,
-        `<div class="spd-max"><span class="spd-cap">max</span><span id="spd-max">-</span></div></div>`,
-        `</section>`,
+        `<div class="ckthr-mod">`,
+        leverHtml(),
         `<div class="ckthr-side">`,
         `<div class="ckthr-cap">Throttle</div>`,
         `<button type="button" class="ckthr-btn ckthr-cal" id="btn-cal">CAL</button>`,
@@ -228,6 +392,18 @@ export function throttleHtml(col = false) {
         `<button type="button" class="ckthr-btn ckthr-back" data-throttle="-1">Full back</button>`,
         `</div>`,
         `</div>`,
+    ].join("");
+}
+
+function leverHtml() {
+    return [
+        `<section id="thr" class="thr" aria-label="Throttle">`,
+        `<div class="thr-scale" id="thr-scale"><span class="thr-mark thr-mark-top">+MAX</span><span class="thr-mark thr-mark-mid">0</span><span class="thr-mark thr-mark-bot">&minus;MAX</span></div>`,
+        `<div class="thr-rail" id="thr-rail"><div class="thr-track"><div class="thr-fill" id="thr-fill"></div><div class="thr-zero"></div></div>`,
+        `<div class="thr-handle" id="thr-handle"><span class="thr-val" id="thr-val">0</span></div></div>`,
+        `<div class="thr-speed" id="thr-speed"><div class="spd-marker" id="spd-marker"><span class="spd-tri"></span><span class="spd-num" id="spd-num">-</span></div>`,
+        `<div class="spd-max"><span class="spd-cap">max</span><span id="spd-max">-</span></div></div>`,
+        `</section>`,
     ].join("");
 }
 
@@ -294,12 +470,40 @@ function blockElements(b, block, index, uid) {
 // Throttle column: one frame over the whole column height (info panel + bottom block: y 24 .. 1176) and the lever
 // module inside it (content inset 26 like the other frames). Class b<col> + ckthr: hidden while another block is
 // expanded (cockpit.css body.bxp-*), never a swipe area (custom.js blockOf).
-function columnElements(b) {
+function columnElements(b, thrcol, index) {
     const x = FRAME_X[b];
     return [
         { id: "gl_thrcol", type: "frame", frame: "mfd", screen: true, x, y: 24, w: FRAME_W, h: 1152, class: `b${b} thrcol`, gen: 1 },
-        { id: "ck_thrcol", type: "html", x: x + 26, y: 50, w: 521, h: 1100, class: `b${b} ckthr thrcol`, gen: 1, html: throttleHtml(true) },
+        { id: "ck_thrcol", type: "html", x: x + 26, y: 50, w: 521, h: 1100, class: `b${b} ckthr thrcol`, gen: 1, html: throttleHtml(true, thrcolGridHtml(thrcol.groups, index)) },
     ];
+}
+
+// ---- info panels
+// a hand-made element in the area under a column's MFD (page buttons; the target buttons of the middle column)
+const inTabArea = (e) => e.type !== "frame" && e.type !== "mfd" && typeof e.y === "number" && e.y >= TAB_TOP && e.y < TAB_END;
+// hidden because the column's page list differs from the hand-made one (panels = normalized config.panels)
+export function panelHidden(e, panels) {
+    if (!inTabArea(e)) return false;
+    const b = columnOf(e);
+    if (!b || sameList(panels[b], DEFAULT_PANELS[b])) return false;
+    return panels[b].length > 1 || e.type === "mfdbutton";
+}
+// tab buttons of a column with a changed page list (2+ pages): same look as the hand-made ones (symbol / label / show
+// taken from the hand-made button of that page, if there is one)
+export function panelTabs(b, panels, mfd, base) {
+    const list = panels[b];
+    if (!mfd || list.length < 2 || sameList(list, DEFAULT_PANELS[b])) return [];
+    const handmade = (base?.elements || []).filter((e) => e.type === "mfdbutton" && !e.gen);
+    return list.map((page, k) => {
+        const hm = handmade.find((e) => e.page === page);
+        const e = { id: `pt_${mfd.id}_${page}`, type: "mfdbutton", skin: "screen", mfd: mfd.id, page,
+            x: mfd.x + TAB_DX[k % 3], y: TAB_Y[Math.floor(k / 3)], w: TAB_W, h: TAB_H,
+            symbol: hm?.symbol || page, label: hm?.label || `@page_${page}`, labelPos: hm?.labelPos || "inside-bottom" };
+        if (hm?.show) e.show = hm.show;
+        e.class = `ptab pt-${b} pt${k + 1}`;
+        e.gen = 1;
+        return e;
+    });
 }
 
 // base: the current layout.json (object); returns a new complete layout object
@@ -307,14 +511,23 @@ export function buildTabletLayout(config, catalog, base) {
     const index = catalogIndex(catalog);
     const { config: cfg } = normalize(config, catalog, "tablet");
     const thrCol = BLOCK_IDS.find((b) => cfg.columns[b] === "throttle") || null;
-    // hand-made elements: first the marks of an earlier throttle column removed (exactly as before), then the
-    // elements of the current throttle column hidden
+    // hand-made elements: first the marks of an earlier throttle column / panel change removed (exactly as before),
+    // then the MFDs get their page lists, the page buttons of a changed list are hidden, and the elements of the
+    // current throttle column hidden
+    const mfdCol = Object.fromEntries(BLOCK_IDS.map((b) => [PANEL_MFD[b], b]));
     const kept = (base.elements || []).filter((e) => !isGenerated(e)).map((e) => {
-        if (!e.ckcol) return e;
+        if (!e.ckcol && !e.ckpanel) return e;
         const r = { ...e };
         delete r.ckcol;
+        delete r.ckpanel;
         delete r.hidden;
         return r;
+    }).map((e) => {
+        if (e.type === "mfd" && mfdCol[e.id]) {
+            const list = cfg.panels[mfdCol[e.id]];
+            return { ...e, pages: list.slice(), page: list[0] };
+        }
+        return panelHidden(e, cfg.panels) ? { ...e, hidden: true, ckpanel: columnOf(e) } : e;
     }).map((e) => (thrCol && columnOf(e) === thrCol ? { ...e, hidden: true, ckcol: thrCol } : e));
     const used = new Set(kept.map((e) => e.id));
     const uid = (want) => {
@@ -325,7 +538,13 @@ export function buildTabletLayout(config, catalog, base) {
     };
     const perBlock = {};
     for (const b of BLOCK_IDS) {
-        perBlock[b] = b === thrCol ? columnElements(b).map((e) => ({ ...e, id: uid(e.id) })) : blockElements(b, cfg.blocks[b], index, uid);
+        perBlock[b] = b === thrCol ? columnElements(b, cfg.thrcol, index).map((e) => ({ ...e, id: uid(e.id) })) : blockElements(b, cfg.blocks[b], index, uid);
+    }
+    const tabs = {};
+    for (const b of BLOCK_IDS) {
+        if (b === thrCol) continue;
+        const mfd = kept.find((e) => e.id === PANEL_MFD[b]);
+        tabs[b] = panelTabs(b, cfg.panels, mfd, base).map((e) => ({ ...e, id: uid(e.id) }));
     }
     const counts = BLOCK_IDS.map((b) => `${b}:${b === thrCol ? "col" : cfg.blocks[b].kind === "throttle" ? "t" : cfg.blocks[b].groups.length}`).join(",");
     const ckcfg = {
@@ -337,6 +556,7 @@ export function buildTabletLayout(config, catalog, base) {
     for (const e of kept) {
         if (e.id === "script_init" && !placedCfg) { elements.push(ckcfg); placedCfg = true; }
         elements.push(e);
+        if (e.type === "mfd" && tabs[mfdCol[e.id]]) elements.push(...tabs[mfdCol[e.id]]);
         const m = / b([lcr]) /.exec(` ${e.class || ""} `);
         if (m && / bframe /.test(` ${e.class} `) && perBlock[m[1]]) {
             elements.push(...perBlock[m[1]]);
@@ -363,6 +583,9 @@ export function checkLayout(layout) {
         else if (ids.has(e.id)) errs.push(`duplicate id ${e.id}`);
         ids.add(e.id);
         if (typeof e.x !== "number" || typeof e.y !== "number") errs.push(`${e.id}: no position`);
+        if (typeof e.html === "string" && e.html.length > MAX_HTML) {
+            errs.push(e.id === "ck_thrcol" ? `the throttle column has too many buttons (${e.html.length} of ${MAX_HTML} characters)` : `${e.id}: html too long`);
+        }
     }
     for (const need of ["script_init", "mfd1", "mfd_target", "mfd3", "gl_l", "gl_c", "gl_r"]) {
         if (!ids.has(need)) errs.push(`missing ${need}`);

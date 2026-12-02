@@ -1,5 +1,5 @@
-/* custom cockpit - styles of the GENERATED bottom-block parts (layoutgen.js): page dots for 1..n groups and the
-   throttle module. Loaded by custom.js (cockpit.css stays untouched). Sizes are canvas px (1800 x 1200, scaled).
+/* custom cockpit - styles of the GENERATED parts (layoutgen.js): page dots for 1..n groups, the throttle module, the
+   throttle column (lever + CAL + its phone-look button grid) and the generated info-panel tabs. Loaded by custom.js (cockpit.css stays untouched). Sizes are canvas px (1800 x 1200, scaled).
    Colours only from assets/fonts/x4ui.css (imported by cockpit.css). No color-mix() (old iPad Safari). */
 
 /* ---------- page dots: one per group, the current one filled (custom.js sets .on) ---------- */
@@ -133,11 +133,13 @@
 body.helper-off .ckthr-cal { color: var(--x4-text-off); }
 
 /* ---------- throttle COLUMN (layoutgen.js columnElements: a whole column = one lever, canvas y 50..1150) ----------
-   The phone's lever at the phone's size: canvas px = phone CSS px / 0.655 (the canvas scale on a 1180 px wide tablet),
-   so the 300 px lever is as wide on the tablet screen as on the phone. Right side: CAL at the top, Full ahead / Stop /
-   Full back at +MAX / 0 / -MAX height. */
-.ckthr-col { --hh: 98px; gap: 20px; }
-.ckthr-col .thr { flex: 0 0 300px; grid-template-columns: 66px minmax(0, 1fr) 80px; padding: 0 6px; border-width: 2px; }
+   The phone's lever, full height, with CAL under it (outside #thr: the whole #thr is the drag area); beside it the
+   column's own button grid in the phone's look (layoutgen.js thrcolGridHtml = phone.js renderGrid markup) under a
+   "Throttle" caption. Sizes: canvas px = phone CSS px / 0.655 (the canvas scale on a 1180 px wide tablet), so the
+   lever handle, the buttons, icons and labels are as big on the tablet screen as on the phone. */
+.ckthr-col { --hh: 98px; gap: 16px; }
+.ckthr-col .ckthr-lever { flex: 0 0 236px; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.ckthr-col .thr { flex: 1 1 0; grid-template-columns: 62px minmax(0, 1fr) 76px; padding: 0 6px; border-width: 2px; }
 .ckthr-col .thr-mark { font-size: 20px; }
 .ckthr-col .thr-mark-top { top: 10px; }
 .ckthr-col .thr-mark-mid { font-size: 24px; left: 3px; }
@@ -159,10 +161,133 @@ body.helper-off .ckthr-cal { color: var(--x4-text-off); }
 .ckthr-col .spd-num { font-size: 23px; }
 .ckthr-col .spd-max { bottom: 6px; font-size: 20px; }
 .ckthr-col .spd-cap { font-size: 17px; }
-.ckthr-col .ckthr-side { gap: 12px; }
-.ckthr-col .ckthr-cap { height: 40px; padding: 0 12px; font-size: 20px; }
-.ckthr-col .ckthr-btn { flex: 0 0 150px; font-size: 22px; border-width: 3px; }
-.ckthr-col .ckthr-cal { flex-basis: 96px; }
-.ckthr-col .ckthr-stop { margin-top: auto; margin-bottom: auto; }
-/* left column: the sound button (hand-made bx_sound, normally in the left bottom block) at the end of the header row */
+/* CAL: a flat X4 button under the lever (phone: .st-cal in the header row); the text shows the calibration progress */
+.ckthr-calbtn {
+    flex: none; height: 64px; min-width: 0;
+    padding: 0 8px; margin: 0;
+    background: var(--x4-button-bg);
+    border: 3px solid var(--x4-button-border); border-radius: 0;
+    color: var(--x4-text);
+    font-family: var(--x4-font); font-size: 22px; font-weight: 700;
+    white-space: nowrap; overflow: hidden;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.ckthr-calbtn:active { background: var(--x4-button-click); }
+body.helper-off .ckthr-calbtn { color: var(--x4-text-off); }
+
+/* right side: caption row + the button grid: fixed rows from the top (--row / --head = layoutgen.js THRCOL_ROW /
+   THRCOL_HEAD; 1048 px under the caption = 8 button rows - the editor allows only what fits; scrolls if it ever does not) */
+.ckthr-gside { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.ckthr-colcap {
+    flex: none; height: 40px;
+    display: flex; align-items: center;
+    padding: 0 12px;
+    background: var(--x4-subsection-header);    /* section header (Helper.headerRowCenteredProperties): bold, mixed case */
+    color: var(--x4-text);
+    font-size: 20px; font-weight: 700;
+    white-space: nowrap; overflow: hidden;
+}
+/* left column: the sound button (hand-made bx_sound, normally in the left bottom block) at the end of the caption row */
+body.ckthrcol-l .ckthr-colcap { margin-right: 46px; }
 body.ckthrcol-l [data-id="bx_sound"] { left: 535px !important; top: 56px !important; }
+
+/* the grid: phone/phone.css .pgrid / .pb at the tablet scale (x 1.53); colours from x4ui.css */
+.ckthr-grid {
+    --row: 120px; --head: 40px;
+    flex: 1 1 auto; min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-content: start;
+    gap: 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+}
+.ckthr-grid.is-empty { display: none; }
+.ckthr-grid .pg-head {
+    grid-column: 1 / -1;
+    display: flex; align-items: center; justify-content: center;
+    min-width: 0; overflow: hidden; white-space: nowrap;
+    padding: 0 9px;
+    background: var(--x4-subsection-header);
+    color: var(--x4-text);
+    font-size: 20px; font-weight: 700;
+    text-align: center;
+}
+.ckthr-grid .pb-gap { min-height: 0; }
+.ckthr-grid .pb-set { grid-column: 1 / span 2; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.ckthr-grid .pb-set-cap { font-size: 20px; font-weight: 700; color: var(--x4-text); }
+.ckthr-grid .pb-set-row { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.ckthr-grid .pb {
+    min-width: 0; min-height: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px;                      /* icon + two label lines fit a 120 px row */
+    padding: 6px 5px;
+    margin: 0;
+    background: var(--x4-button-bg);
+    color: var(--x4-text);
+    border: 3px solid var(--x4-button-border);
+    border-radius: 0;
+    font: inherit;
+    touch-action: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.12s, border-color 0.12s, box-shadow 0.12s, opacity 0.2s;
+}
+.ckthr-grid .pb.wide { grid-column: 1 / span 2; flex-direction: row; gap: 18px; }
+.ckthr-grid .pb.mini { gap: 3px; padding: 5px 3px; }
+.ckthr-grid .pb .sym { width: 48px; height: 48px; flex: none; display: block; }
+.ckthr-grid .pb.mini .sym { width: 43px; height: 43px; }
+.ckthr-grid .pb .sym svg { width: 100%; height: 100%; display: block; }
+.ckthr-grid .pb .lbl {
+    max-width: 100%;
+    font-size: 21px; font-weight: 600; line-height: 1.2;
+    color: var(--x4-text);
+    text-align: center;
+    overflow-wrap: break-word;
+}
+.ckthr-grid .pb.wide .lbl { font-size: 24px; }
+.ckthr-grid .pb.is-on {
+    background: var(--x4-selected);
+    border-color: var(--x4-row-highlight);
+    box-shadow: 0 0 9px var(--x4-row-highlight-glow);
+}
+.ckthr-grid .pb.is-blocked:not(.is-on) { border-color: var(--x4-error); }
+.ckthr-grid .pb.is-blocked:not(.is-on) .sym { opacity: 0.4; }
+.ckthr-grid .pb.is-unbound { background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); color: var(--x4-button-off-text); }
+.ckthr-grid .pb.is-unbound .lbl { color: var(--x4-button-off-text); }
+.ckthr-grid .pb.is-unbound .sym { opacity: 0.6; }
+.ckthr-grid .pb.is-pressed, .ckthr-grid .pb:active {
+    background: var(--x4-button-click);
+    border-color: var(--x4-button-border);
+    box-shadow: none;
+}
+.ckthr-grid .pb.is-tapped {
+    background: var(--x4-button-hover);
+    border-color: var(--x4-button-hover);
+    box-shadow: 0 0 12px var(--x4-row-highlight-glow);
+}
+.ckthr-grid .pb.is-rejected { border-color: var(--x4-error); background: rgba(255, 0, 0, 0.25); }
+.ckthr-grid .pb[data-throttle="1"] .sym { color: var(--x4-azure-bright); }     /* full ahead */
+.ckthr-grid .pb[data-throttle="-1"] .sym { color: var(--x4-warning); }  /* full back */
+.ckthr-grid .pb[data-throttle="0"] .sym { color: var(--x4-error); }     /* stop engines */
+
+/* throttle column saved before the button grid (layout.json not re-saved yet: lever + CAL / Full ahead / Stop / Full back
+   directly in .ckthr-col) - the former look, until the next Save regenerates the column */
+.ckthr-col > .thr { flex: 0 0 300px; }
+.ckthr-col > .ckthr-side { gap: 12px; }
+.ckthr-col > .ckthr-side .ckthr-cap { height: 40px; padding: 0 12px; font-size: 20px; }
+.ckthr-col > .ckthr-side .ckthr-btn { flex: 0 0 150px; font-size: 22px; border-width: 3px; }
+.ckthr-col > .ckthr-side .ckthr-cal { flex-basis: 96px; }
+.ckthr-col > .ckthr-side .ckthr-stop { margin-top: auto; margin-bottom: auto; }
+
+/* ---------- generated info-panel tabs (layoutgen.js panelTabs: a column with its own page list) ----------
+   Maximized panel (body.ckmax-1/2/3): like the hand-made page buttons (cockpit.css) - one centred row at the bottom */
+body.ckmax-1 .ck2-el.pt-l, body.ckmax-2 .ck2-el.pt-c, body.ckmax-3 .ck2-el.pt-r { visibility: visible; z-index: 400; top: 1094px !important; }
+body[class*="ckmax-"] .ck2-el.ptab.pt1 { left: 376px !important; }
+body[class*="ckmax-"] .ck2-el.ptab.pt2 { left: 552px !important; }
+body[class*="ckmax-"] .ck2-el.ptab.pt3 { left: 728px !important; }
+body[class*="ckmax-"] .ck2-el.ptab.pt4 { left: 904px !important; }
+body[class*="ckmax-"] .ck2-el.ptab.pt5 { left: 1080px !important; }
+body[class*="ckmax-"] .ck2-el.ptab.pt6 { left: 1256px !important; }

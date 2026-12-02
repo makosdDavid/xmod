@@ -269,6 +269,28 @@
 .cked-thrtext { font-size: 12px; line-height: 1.4; color: var(--x4-text-low); }
 /* tablet: column switch over the block (info panel + bottom block, or one full-height throttle lever) */
 .cked-colhead { padding-bottom: 6px; border-bottom: 1px solid var(--x4-border-strong); }
+/* throttle column: short note + its button grid (phone model) */
+.cked-thrnote { flex: none; }
+.cked-thrgroups .cked-group { border-left-color: var(--x4-azure-bright); }
+.cked-thrcap { flex: none; font-size: 12px; font-weight: 600; color: var(--x4-text-low); padding: 2px 6px; border-left: 2px solid var(--x4-azure-bright); }
+.cked-thrcap.is-over { color: #ff6b6b; border-left-color: #ff6b6b; }
+.cked-psel option:disabled { color: var(--x4-text-off); }
+/* tablet info panel: its page list (chips in order, first = start page) */
+.cked-panels { flex: none; display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--x4-border-strong); }
+.cked-pchips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.cked-pchip {
+    display: flex; align-items: center; gap: 2px;
+    padding: 2px;
+    background: var(--x4-container);
+    border: 1px solid var(--x4-border-strong); border-radius: 2px;
+}
+.cked-pchip.is-first { border-color: var(--x4-azure-bright); }
+.cked-pchip .cked-mini { min-width: 26px; height: 28px; padding: 0 4px; font-size: 11px; }
+.cked-pname { padding: 0 4px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.cked-pchip.is-first .cked-pname { color: var(--x4-azure-bright); }
+.cked-pchips .cked-psel { flex: 0 1 110px; height: 32px; }
+.cked-pchips > .cked-mini { height: 32px; }
+.cked-pnote { font-size: 11px; color: var(--x4-text-off); padding: 2px 6px; border-left: 2px solid var(--x4-warning); }
 
 /* phone pages: tabs + Add / Delete, the shown page's Lever and Panel (stays on top while the groups scroll) */
 .cked-pages {
@@ -430,9 +452,6 @@
 .ckpv-tablet .cked-tile.is-sel, .ckpv-tablet .cked-tile.is-over, .ckpv-tablet .cked-slot.is-over { border-width: 4px; }
 .ckpv-thr { position: absolute; display: flex; gap: 20px; padding: 10px; border: 2px dashed rgba(77, 181, 255, 0.5); }
 .ckpv-thrside { flex: 1; white-space: pre-line; font-size: 22px; line-height: 1.8; color: var(--x4-text-low); }
-.ckpv-thrcol .ckpv-lever { flex-basis: 300px; }
-.ckpv-thrcol .ckpv-lever::after { height: 98px; margin-top: -49px; }
-.ckpv-thrcol .ckpv-thrside { font-size: 30px; line-height: 2.4; }
 .ckpv-lever {
     flex: 0 0 70px; position: relative;
     background: linear-gradient(var(--x4-azure-xdark), var(--x4-azure-xdark)) center / 10px 100% no-repeat;
@@ -484,6 +503,23 @@
 .ckpv-phead { grid-column: 1 / -1; padding: 2px 4px; font-size: 12px; font-weight: 600; color: var(--x4-text-low); }
 .ckpv-phead.is-over { color: var(--x4-azure-bright); }
 
+/* tablet preview: the throttle column (lever + CAL, caption + its 2-column grid; canvas px as ckmodules.css) */
+.ckpv-thrcol { gap: 16px; padding: 0; border: 0; }
+.ckpv-tlever { flex: 0 0 236px; display: flex; flex-direction: column; gap: 12px; pointer-events: none; }
+.ckpv-tlever .ckpv-lever { flex: 1 1 0; }
+.ckpv-thrcol .ckpv-lever::after { height: 98px; margin-top: -49px; }
+.ckpv-tcal { flex: none; height: 64px; display: flex; align-items: center; justify-content: center; border: 3px solid var(--x4-button-border); background: var(--x4-button-bg); font-size: 22px; font-weight: 700; }
+.ckpv-tside { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.ckpv-tcap { flex: none; height: 40px; display: flex; align-items: center; padding: 0 12px; background: var(--x4-subsection-header); font-size: 20px; font-weight: 700; pointer-events: none; }
+.ckpv-tgrid { flex: 0 1 auto; gap: 12px; align-content: start; min-height: 0; overflow: hidden; }
+.ckpv-tgrid .cked-slot { position: relative; }
+.ckpv-tgrid .ckpv-phead { display: flex; align-items: center; justify-content: center; font-size: 20px; padding: 0 9px; background: var(--x4-subsection-header); color: var(--x4-text); overflow: hidden; white-space: nowrap; }
+.ckpv-tgrid .cked-tile .sym { width: 48px; height: 48px; }
+.ckpv-tgrid .cked-tile .lbl { font-size: 20px; }
+.ckpv-tgrid .cked-tile.is-wide .lbl { font-size: 23px; }
+.ckpv-fix.t-mfd small { display: block; font-size: 22px; margin-top: 6px; }
+.ckpv-fix.t-mfd { flex-direction: column; }
+
 /* ---------- map only + "Edit layout" pill ---------- */
 .ck-mapview { position: fixed; inset: 0; z-index: 9000; background: #000000; }
 .ck-mapview[hidden] { display: none !important; }
@@ -512,3 +548,11 @@
 .cked-pill.is-inline:active { background: var(--x4-button-click); }
 #status .cked-pill.is-inline { height: 30px; font-size: 13px; margin-left: auto; }
 #status .cked-pill.is-inline + .st-cal { margin-left: 6px; }
+/* tablet: centred over the middle column, just above its title row (left / top set by ckshell.js) */
+.cked-pill.is-inline.at-top {
+    position: fixed; z-index: 1001;
+    right: auto; bottom: auto;                            /* the floating pill's bottom-right anchor would stretch it */
+    transform: translateX(-50%);
+    height: 26px; padding: 0 14px;
+    font-size: 12px;
+}

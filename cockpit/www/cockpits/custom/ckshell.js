@@ -133,8 +133,19 @@ export function startShell(opts) {
     let userHidden = false;
     let pill = null;
 
-    // While playing the pill sits in the page's own top bar (tablet #system-bar, phone #status) so it covers no control;
-    // in "map only" mode and with no save loaded it floats (bottom right, above the map).
+    // While playing the pill sits where it covers no control: tablet = centred over the middle column (Target), just above
+    // its title row (the screen centre stays clear of the iPad status bar's clock and battery); phone = in the #status
+    // header row. In "map only" mode and with no save loaded it floats (bottom right, above the map).
+    const placeTop = () => {
+        const cv = document.querySelector(".ck2-canvas");
+        if (!pill || !cv || !pill.classList.contains("at-top")) return;
+        const r = cv.getBoundingClientRect();
+        const frameTop = r.top + 24 * (r.width / 1800);              // the info panels' frames start at canvas y 24
+        pill.style.left = `${r.left + r.width / 2}px`;
+        pill.style.top = `${Math.max(2, frameTop - pill.offsetHeight - 3)}px`;
+    };
+    window.addEventListener("resize", placeTop);
+    window.addEventListener("orientationchange", () => setTimeout(placeTop, 300));
     const setPill = (on) => {
         if (on && !pill) {
             pill = document.createElement("button");
@@ -144,16 +155,24 @@ export function startShell(opts) {
             pill.addEventListener("click", () => { userHidden = false; setPill(false); openEditor(true); });
         }
         if (!pill) return;
-        const host = !off && opts.mode !== "map" && (document.getElementById("system-bar") || document.getElementById("status"));
-        if (host) {
+        const playing = !off && opts.mode !== "map";
+        const tablet = playing && document.querySelector(".ck2-canvas");
+        const host = playing && document.getElementById("status");
+        if (tablet) {
+            if (pill.parentNode !== document.body) document.body.appendChild(pill);
+            pill.classList.add("is-inline", "at-top");
+        } else if (host) {
             const before = host.querySelector("#btn-cal") || host.firstChild;
             if (pill.parentNode !== host) host.insertBefore(pill, before);
             pill.classList.add("is-inline");
+            pill.classList.remove("at-top");
         } else {
             if (pill.parentNode !== document.body) document.body.appendChild(pill);
-            pill.classList.remove("is-inline");
+            pill.classList.remove("is-inline", "at-top");
+            pill.style.left = pill.style.top = "";
         }
         pill.hidden = !on;
+        placeTop();
     };
 
     // the open editor covers the whole page (editor.css .cked: fixed, z-index 10000), so no cockpit control can be
@@ -191,6 +210,22 @@ export function startShell(opts) {
             setPill(true);                             // "Edit layout" stays available while playing (opens on tap only)
         }
     });
+
+    // A layout saved elsewhere (admin page, another device of the same type) applies here by itself: the helper's
+    // saved_at is polled and the page reloads when it changes - not while this device's editor is open or the page is
+    // in the background (then on the next poll after that).
+    let seenAt;                                        // undefined = not read yet
+    const watchSaved = async () => {
+        const s = await fetchSaved(opts.device, 3000);
+        if (!s.ok) return;                             // helper offline: next poll
+        const at = s.savedAt || "";
+        if (seenAt === undefined) { seenAt = at; return; }
+        if (at === seenAt || document.body.classList.contains("ck-editing") || document.visibilityState !== "visible") return;
+        console.info(`layout saved elsewhere (${at}) - reloading`);
+        location.reload();
+    };
+    watchSaved();
+    setInterval(watchSaved, 4000);
 
     window.ckLayout = { openEditor, showMap, gameOff, get editor() { return editor; } };   // for checking from the console
 }

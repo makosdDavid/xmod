@@ -16,7 +16,9 @@
 //   * Undo (40 steps, Ctrl+Z), Revert (= last saved), Defaults (factory layout), Save (shows success / failure).
 // Tablet: a group is a fixed 2 x 4 cell grid - positions are kept (an emptied cell stays empty: an "Empty cell" spacer
 // in the saved list, trailing ones are dropped). Each column (l / c / r) can be the info panel (+ its bottom block) or
-// one full-height throttle lever (at most one lever per layout: a throttle column or a throttle block).
+// one full-height throttle lever (at most one lever per layout: a throttle column or a throttle block). An info panel
+// has its page list (1..6 pages, first = start page; tabs under the panel). The throttle column has its own button
+// grid beside the lever - the phone's model (groups of an ordered list in 2 columns, ⇔ = full width), b = "t".
 // Phone: 1..8 pages (tabs above the groups: + Page / Delete page, Lever on / off, Panel = an MFD page on top); a page's
 // groups are an ordered list shown in 2 columns (⇔ = full width). The group / button actions work on the shown page.
 // The config format is the one of layoutgen.js.
@@ -24,7 +26,8 @@
 import { t, loadTexts } from "../../core/engine/i18n.js";
 import { fillSymbol } from "../../core/engine/symbols.js";
 import { BLOCK_IDS, BLOCK_NAMES, MAX_CELLS, MAX_GROUPS, MAX_PHONE_GROUPS, MAX_PHONE_ITEMS, MAX_PHONE_PAGES, PHONE_PANELS,
-    catalogIndex, columnOf, flow, forDevice, normalize, spanOf } from "./layoutgen.js";
+    PANEL_PAGES, MAX_PANEL_PAGES, DEFAULT_PANELS, PANEL_MFD, catalogIndex, columnOf, flow, forDevice, forThrcol, normalize,
+    panelHidden, panelTabs, spanOf, THRCOL_H, THRCOL_MAX_ROWS, thrcolHeight, thrcolFreeRows } from "./layoutgen.js";
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const UNDO_MAX = 40;
@@ -58,6 +61,9 @@ export function createEditor(opts) {
     const isTablet = device === "tablet";
     const devName = opts.deviceName || (isTablet ? "Tablet" : "Phone");
     const SPACER = (catalog.items || []).find((it) => it.spacer && forDevice(it, device))?.id || "";
+    // list model (ordered items in 2 columns): the phone's groups and the tablet throttle column's grid (b = "t")
+    const isList = (b) => !isTablet || b === "t";
+    const onPalette = (it) => (isTablet ? forThrcol(it) : forDevice(it, device));
     let saved = normalize(opts.config || catalog.defaults[device], catalog, device).config;
     let cfg = clone(saved);
     let sel = null;                                  // { k: "new", id } | { k: "item", b, gi, pos, id } | { k: "group", b, gi }
@@ -147,6 +153,14 @@ export function createEditor(opts) {
         try { res = fn(draft); } catch (e) { res = e.message || String(e); }
         if (typeof res === "string") { say(res, "err", 3000); return false; }
         if (res === false) return false;
+        // the throttle column's grid holds only what fits the column height (as in the cockpit, no scrolling)
+        if (isTablet && draft.thrcol && cfg.thrcol) {
+            const hN = thrcolHeight(draft.thrcol.groups, index);
+            if (hN > THRCOL_H && hN > thrcolHeight(cfg.thrcol.groups, index)) {
+                say(`The throttle column is full (${THRCOL_MAX_ROWS} rows of 2 buttons; a group name takes a third of a row) - remove something first`, "err", 3500);
+                return false;
+            }
+        }
         undo.push(JSON.stringify(cfg));
         if (undo.length > UNDO_MAX) undo.shift();
         cfg = draft;
@@ -188,7 +202,7 @@ export function createEditor(opts) {
         palCats.textContent = "";
         const q = search.value.trim().toLowerCase();
         const cats = catalog.categories || [];
-        const all = (catalog.items || []).filter((it) => forDevice(it, device));
+        const all = (catalog.items || []).filter(onPalette);
         const present = [...cats.filter((c) => all.some((it) => (it.cat || "Other") === c)),
             ...[...new Set(all.map((it) => it.cat || "Other"))].filter((c) => !cats.includes(c))];
         for (const c of ["", ...present]) {
@@ -223,7 +237,10 @@ export function createEditor(opts) {
 
     function markUsed() {
         const used = new Set();
-        if (isTablet) { for (const b of BLOCK_IDS) for (const g of cfg.blocks[b].groups) for (const id of g.cells) used.add(id); }
+        if (isTablet) {
+            for (const b of BLOCK_IDS) for (const g of cfg.blocks[b].groups) for (const id of g.cells) used.add(id);
+            if (BLOCK_IDS.some((b) => cfg.columns[b] === "throttle")) for (const g of cfg.thrcol.groups) for (const e of g.items) used.add(e.id);
+        }
         else for (const p of cfg.pages) for (const g of p.groups) for (const e of g.items) used.add(e.id);
         for (const tl of palList.querySelectorAll(".cked-ptile")) tl.classList.toggle("is-used", used.has(tl.dataset.id) && !index.get(tl.dataset.id)?.spacer);
     }
@@ -265,6 +282,7 @@ export function createEditor(opts) {
         const gD = blkD.groups[dst.gi];
         if (src.k === "new") {
             const it = index.get(src.id);
+            if (!forDevice(it, "tablet")) return `${nameOf(src.id)} works only in the throttle column's grid (beside the lever)`;
             const span = spanOf(it);
             const arr = toCells(gD.cells);
             let cell = dst.k === "into" ? firstFree(arr, span) : dst.pos;
@@ -308,7 +326,8 @@ export function createEditor(opts) {
 
     // ------------------------------------------------------------ model: phone (ordered list, 2 columns)
     function phonePlace(d, src, dst) {
-        const gD = pageOf(d).groups[dst.gi];
+        if (dst.b === "t" && !BLOCK_IDS.some((b) => d.columns[b] === "throttle")) return "No throttle column";
+        const gD = groupsIn(d, dst.b)[dst.gi];
         const onEntry = dst.k === "item";
         // insertion index of a slot (an empty cell or "+ new row"); a group card = the end of the group
         const insAt = dst.k === "slot" ? Math.max(0, Math.min(dst.pos, gD.items.length)) : gD.items.length;
@@ -326,7 +345,7 @@ export function createEditor(opts) {
             gD.items.splice(insAt, 0, { id: src.id });
             return;
         }
-        const gS = pageOf(d).groups[src.gi];
+        const gS = groupsIn(d, src.b)[src.gi];
         const a = gS.items[src.pos];
         if (!a) return false;
         if (onEntry) {
@@ -347,42 +366,54 @@ export function createEditor(opts) {
         let msg;
         if (dst.k === "item") msg = src.k === "new" ? `${nameOf(dst.id)} replaced by ${what}` : `Swapped ${what} and ${nameOf(dst.id)}`;
         else msg = src.k === "new" ? `${what} added` : `${what} moved`;
-        if (isTablet) {
+        if (isTablet && src.k === "item" && isList(src.b) !== isList(dst.b)) {
+            // between a bottom block (cells) and the throttle column's grid (list): placed as new there, removed here
+            if (dst.k === "item") return say("Swap works within the throttle column grid or within the bottom blocks - tap an empty cell to move it", "err", 3000), false;
+            return commit((d) => {
+                const r = isList(dst.b) ? phonePlace(d, { k: "new", id: src.id }, dst) : tabletPlace(d, { k: "new", id: src.id }, dst);
+                if (typeof r === "string" || r === false) return r;
+                removeIn(d, src);
+            }, msg);
+        }
+        if (!isList(dst.b)) {
             if (dst.k !== "into") view[dst.b] = dst.gi;
             return commit((d) => tabletPlace(d, src, dst), msg);
         }
         return commit((d) => phonePlace(d, src, dst), msg);
     }
 
+    function removeIn(d, loc) {
+        if (isList(loc.b)) { groupsIn(d, loc.b)[loc.gi].items.splice(loc.pos, 1); return; }
+        const g = d.blocks[loc.b].groups[loc.gi];
+        const arr = toCells(g.cells);
+        clearAt(arr, loc.pos);
+        g.cells = fromCells(arr);
+    }
+
     function removeAt(loc) {
-        return commit((d) => {
-            if (isTablet) {
-                const g = d.blocks[loc.b].groups[loc.gi];
-                const arr = toCells(g.cells);
-                clearAt(arr, loc.pos);
-                g.cells = fromCells(arr);
-            } else pageOf(d).groups[loc.gi].items.splice(loc.pos, 1);
-        }, `${nameOf(loc.id)} removed`);
+        return commit((d) => removeIn(d, loc), `${nameOf(loc.id)} removed`);
     }
 
     // ------------------------------------------------------------ groups
-    const newGroup = () => (isTablet ? { name: "", row2: "", cells: [] } : { name: "", items: [] });
-    const groupsIn = (d, b) => (isTablet ? d.blocks[b].groups : pageOf(d).groups);
-    const maxGroups = isTablet ? MAX_GROUPS : MAX_PHONE_GROUPS;
+    const newGroup = (b) => (isList(b) ? { name: "", items: [] } : { name: "", row2: "", cells: [] });
+    const groupsIn = (d, b) => (b === "t" ? d.thrcol.groups : isTablet ? d.blocks[b].groups : pageOf(d).groups);
+    const maxGroupsOf = (b) => (isList(b) ? MAX_PHONE_GROUPS : MAX_GROUPS);
     const groupLabel = (b, gi) => {
         const g = groupsIn(cfg, b)[gi];
         const n = g && g.name ? t(g.name) : "";
-        return `${isTablet ? BLOCK_NAMES[b] + " " : ""}group ${gi + 1}${n ? ` "${n}"` : ""}`;
+        const where = b === "t" ? "Throttle column " : isTablet ? BLOCK_NAMES[b] + " " : "";
+        return `${where}group ${gi + 1}${n ? ` "${n}"` : ""}`;
     };
 
     function swapGroups(a, z) {
         if (a.b === z.b && a.gi === z.gi) return false;
         return commit((d) => {
+            if (isList(a.b) !== isList(z.b)) return "The throttle column's groups swap only among themselves";
             const A = groupsIn(d, a.b), Z = groupsIn(d, z.b);
             const tmp = A[a.gi];
             A[a.gi] = Z[z.gi];
             Z[z.gi] = tmp;
-            if (isTablet) { view[a.b] = a.gi; view[z.b] = z.gi; }
+            if (isTablet && !isList(a.b)) { view[a.b] = a.gi; view[z.b] = z.gi; }
         }, "Groups swapped");
     }
 
@@ -397,34 +428,35 @@ export function createEditor(opts) {
                 if (idx > from.gi) idx--;
                 src.splice(idx, 0, g);
             } else {
+                if (isList(from.b) || isList(b)) return "The throttle column's groups move only among themselves";
                 const dst = groupsIn(d, b);
                 if (dst.length >= MAX_GROUPS) return `At most ${MAX_GROUPS} groups per block`;
                 src.splice(from.gi, 1);
-                if (!src.length) src.push(newGroup());
+                if (!src.length) src.push(newGroup(from.b));
                 dst.splice(idx, 0, g);
             }
-            if (isTablet) view[b] = idx;
+            if (isTablet && !isList(b)) view[b] = idx;
         }, "Group moved");
     }
 
     function addGroup(b) {
         return commit((d) => {
             const list = groupsIn(d, b);
-            if (list.length >= maxGroups) return `At most ${maxGroups} groups`;
-            list.push(newGroup());
-            if (isTablet) view[b] = list.length - 1;
+            if (list.length >= maxGroupsOf(b)) return `At most ${maxGroupsOf(b)} groups`;
+            list.push(newGroup(b));
+            if (!isList(b)) view[b] = list.length - 1;
         }, "Group added - tap a button, then a cell of it");
     }
 
     function deleteGroup(b, gi) {
         const g = groupsIn(cfg, b)[gi];
-        const n = (isTablet ? g.cells.filter((id) => id !== SPACER) : g.items).length;
+        const n = (isList(b) ? g.items : g.cells.filter((id) => id !== SPACER)).length;
         if (n && !window.confirm(`Delete ${groupLabel(b, gi)} with its ${n} button(s)?`)) return;
         commit((d) => {
             const list = groupsIn(d, b);
             list.splice(gi, 1);
-            if (!list.length) list.push(newGroup());
-            if (isTablet) view[b] = Math.min(view[b], list.length - 1);
+            if (!list.length) list.push(newGroup(b));
+            if (!isList(b)) view[b] = Math.min(view[b], list.length - 1);
         }, "Group deleted (Undo brings it back)");
     }
 
@@ -467,12 +499,12 @@ export function createEditor(opts) {
                 ? (phoneShort ? " tap a cell (or a button to replace)" : " - tap an empty cell to place it, or a placed button to replace it")
                 : (phoneShort ? " tap a cell = move · a button = swap" : " - tap an empty cell to move it, another button to swap")));
             if (sel.k === "item") {
-                if (!isTablet && it && it.span !== 2) {
-                    const entry = pageOf(cfg).groups[sel.gi]?.items[sel.pos];
+                if (isList(sel.b) && it && it.span !== 2) {
+                    const entry = groupsIn(cfg, sel.b)[sel.gi]?.items[sel.pos];
                     const w = add("⇔ Full width", entry?.wide ? "is-on" : "", () => {
                         const keep = sel;
-                        commit((d) => { const e = pageOf(d).groups[keep.gi].items[keep.pos]; if (e.wide) delete e.wide; else e.wide = true; }, "", true);
-                    }, "Full width on the phone");
+                        commit((d) => { const e = groupsIn(d, keep.b)[keep.gi].items[keep.pos]; if (e.wide) delete e.wide; else e.wide = true; }, "", true);
+                    }, isTablet ? "Full width in the throttle column grid" : "Full width on the phone");
                     w.setAttribute("aria-pressed", entry?.wide ? "true" : "false");
                 }
                 add("Remove", "cked-danger", () => removeAt(sel), "Remove from the layout (Delete key)");
@@ -520,7 +552,7 @@ export function createEditor(opts) {
 
     function cellsGrid(b, g, gi, cls) {
         const grid = h("div", cls);
-        if (isTablet) {
+        if (!isList(b)) {
             const arr = toCells(g.cells);
             for (let c = 0; c < MAX_CELLS; c++) {
                 const v = arr[c];
@@ -554,7 +586,7 @@ export function createEditor(opts) {
                         title: wide ? "Half width (frees the cell beside it)" : "Full width" });
                     wb.addEventListener("click", (ev) => {
                         ev.stopPropagation();
-                        commit((d) => { const en = pageOf(d).groups[gi].items[idx]; if (!en) return false; if (en.wide) delete en.wide; else en.wide = true; },
+                        commit((d) => { const en = groupsIn(d, b)[gi].items[idx]; if (!en) return false; if (en.wide) delete en.wide; else en.wide = true; },
                             wide ? `${nameOf(e.id)}: half width` : `${nameOf(e.id)}: full width`);
                     });
                     tile.append(wb);
@@ -562,6 +594,18 @@ export function createEditor(opts) {
                 grid.append(tile);
                 col = wide ? 0 : (col + 1) % 2;
             });
+            if (b === "t") {
+                // throttle column: the free cells up to the column's height (the last group shows all of them)
+                const free = thrcolFreeRows(cfg.thrcol.groups, index);
+                const last = gi === cfg.thrcol.groups.length - 1;
+                if (col === 1) grid.append(hole(g.items.length));
+                if (last) for (let k = 0; k < free * 2; k++) grid.append(hole(g.items.length));
+                else if (free > 0) {
+                    grid.append(h("div", "cked-slot cked-pslot", { "data-k": "slot", "data-b": b, "data-gi": gi, "data-pos": g.items.length,
+                        text: g.items.length ? "+ new row" : "Empty group - pick a button, then tap here" }));
+                }
+                return grid;
+            }
             if (col === 1 && g.items.length < MAX_PHONE_ITEMS) grid.append(hole(g.items.length));
             else if (g.items.length < MAX_PHONE_ITEMS) {
                 grid.append(h("div", "cked-slot cked-pslot", { "data-k": "slot", "data-b": b, "data-gi": gi, "data-pos": g.items.length,
@@ -572,7 +616,7 @@ export function createEditor(opts) {
     }
 
     function groupCard(b, g, gi, count) {
-        const card = h("div", "cked-group" + (admin && isTablet && view[b] === gi ? " is-view" : ""), { "data-gtarget": "", "data-b": b, "data-gi": gi });
+        const card = h("div", "cked-group" + (admin && !isList(b) && view[b] === gi ? " is-view" : ""), { "data-gtarget": "", "data-b": b, "data-gi": gi });
         const head = h("div", "cked-ghead");
         const grip = h("div", "cked-grip", { "data-k": "group", "data-b": b, "data-gi": gi, role: "button",
             title: "Tap, then tap another group's grip = swap · drag = reorder" });
@@ -600,8 +644,8 @@ export function createEditor(opts) {
         down.addEventListener("click", () => moveGroup({ b, gi }, b, gi + 2));
         del.addEventListener("click", () => deleteGroup(b, gi));
         head.append(grip, name, up, down, del);
-        card.append(head, cellsGrid(b, g, gi, isTablet ? "cked-grid" : "cked-pgrid"));
-        if (isTablet) {
+        card.append(head, cellsGrid(b, g, gi, isList(b) ? "cked-pgrid" : "cked-grid"));
+        if (!isList(b)) {
             const row2 = h("input", "cked-row2", { type: "text", maxlength: 60, placeholder: "Caption over row 2 (optional)", "aria-label": "Caption over row 2" });
             row2.value = t(g.row2 || "");
             let snap2 = false;
@@ -614,7 +658,7 @@ export function createEditor(opts) {
             });
             card.append(row2);
         }
-        if (admin && isTablet) card.addEventListener("pointerdown", () => { if (view[b] !== gi) { view[b] = gi; markView(); renderPreview(); applySel(); } });
+        if (admin && !isList(b)) card.addEventListener("pointerdown", () => { if (view[b] !== gi) { view[b] = gi; markView(); renderPreview(); applySel(); } });
         return card;
     }
 
@@ -640,23 +684,38 @@ export function createEditor(opts) {
                         const lostBlock = v === "throttle" && BLOCK_IDS.some((o) => cfg.blocks[o].kind === "throttle");
                         commit((d) => {
                             for (const o of BLOCK_IDS) d.columns[o] = "panel";
-                            if (v !== "throttle") return;
-                            d.columns[b] = "throttle";
-                            for (const o of BLOCK_IDS) if (d.blocks[o].kind === "throttle") d.blocks[o].kind = "buttons";   // one lever only
+                            if (v === "throttle") {
+                                d.columns[b] = "throttle";
+                                for (const o of BLOCK_IDS) if (d.blocks[o].kind === "throttle") d.blocks[o].kind = "buttons";   // one lever only
+                            }
+                            panelsShownAgain(d);
                         }, v === "throttle" ? `${BLOCK_NAMES[b]} column: throttle lever${lostBlock ? " (the throttle block is back to buttons - one lever only)" : ""}` : `${BLOCK_NAMES[b]} column: info panel`);
                     }, "cked-kind"));
                 sec.append(ch);
                 if (thrCol) {
-                    const th = h("div", "cked-thrinfo");
+                    const th = h("div", "cked-thrinfo cked-thrnote");
                     th.append(h("div", "cked-thrbar"), h("div", "cked-thrtext", {
-                        text: "Throttle column (fixed): the info panel and the bottom block of this column are replaced by one full-height lever - the phone's lever (same wheel-step control, model per ship, CAL, live speed) plus Full ahead / Stop / Full back."
+                        text: "Throttle column: one full-height lever (the phone's lever - same wheel-step control, model per ship, live speed) with CAL under it, and beside it these buttons in 2 columns, as on the phone (⇔ = full width). Any button of the palette fits here, also Full ahead / Full back (category Throttle)."
                             + (b === "c" ? " The warning lamps Attack · Missile · Locking are hidden with this column." : "")
-                            + " The panel and the button groups are kept for when you switch back.",
+                            + " The info panel and the button groups of this column are kept for when you switch back.",
                     }));
                     sec.append(th);
+                    const freeRows = thrcolFreeRows(cfg.thrcol.groups, index);
+                    const over = thrcolHeight(cfg.thrcol.groups, index) > THRCOL_H;
+                    sec.append(h("div", "cked-thrcap" + (over ? " is-over" : ""), {
+                        text: over ? "Too many rows for the column - the grid would scroll: remove a button or a group name"
+                            : `${freeRows ? `${freeRows} free row${freeRows > 1 ? "s" : ""} (${freeRows * 2} buttons)` : "Column full"} · ${THRCOL_MAX_ROWS} rows of 2 fit, a group name takes a third of a row`,
+                    }));
+                    const list = h("div", "cked-groups cked-thrgroups" + (admin ? "" : " cked-scroll"), { "data-drop": "groups", "data-b": "t", "data-sk": "gt" });
+                    cfg.thrcol.groups.forEach((g, gi) => list.append(groupCard("t", g, gi, cfg.thrcol.groups.length)));
+                    const add = btn("cked-add", "+ Group", "Add a group (a group name = a header row)");
+                    add.addEventListener("click", () => addGroup("t"));
+                    list.append(add);
+                    sec.append(list);
                     cols.append(sec);
                     continue;
                 }
+                sec.append(panelRow(b));
                 const bh = h("div", "cked-bhead");
                 bh.append(h("span", "cked-bname", { text: `${BLOCK_NAMES[b]} block` }),
                     seg([["buttons", "Buttons"], ["throttle", "Throttle"]], blk.kind, (v) => {
@@ -665,6 +724,7 @@ export function createEditor(opts) {
                             if (v === "throttle") {
                                 for (const o of BLOCK_IDS) if (o !== b && d.blocks[o].kind === "throttle") d.blocks[o].kind = "buttons";
                                 for (const o of BLOCK_IDS) d.columns[o] = "panel";                                   // one lever only
+                                panelsShownAgain(d);
                             }
                             d.blocks[b].kind = v;
                         }, v === "throttle" ? `${BLOCK_NAMES[b]} block: throttle module${lostCol ? " (the throttle column is back to its info panel - one lever only)" : ""}` : `${BLOCK_NAMES[b]} block: buttons`);
@@ -698,6 +758,71 @@ export function createEditor(opts) {
             list.append(add);
             cards.append(list);
         }
+    }
+
+    // ------------------------------------------------------------ tablet info panels: the page list of a column's MFD
+    // a page is in one shown panel only (layoutgen.js normalize): the other shown column that has it, or null
+    function pageOwner(d, page, b) {
+        return BLOCK_IDS.find((o) => o !== b && d.columns[o] !== "throttle" && d.panels[o].includes(page)) || null;
+    }
+    // a panel shown again (its column back from the throttle lever): pages now in another shown panel are dropped
+    function panelsShownAgain(d) {
+        for (const o of BLOCK_IDS) {
+            if (cfg.columns[o] !== "throttle" || d.columns[o] === "throttle") continue;
+            const keep = d.panels[o].filter((p) => !pageOwner(d, p, o));
+            d.panels[o] = keep.length ? keep : [PANEL_PAGES.find((p) => !pageOwner(d, p, o))];
+        }
+    }
+    function panelRow(b) {
+        const row = h("div", "cked-panels", { title: "Pages of this info panel - the first is shown at start; one page = no tab buttons" });
+        const list = cfg.panels[b];
+        const isDef = list.length === DEFAULT_PANELS[b].length && list.every((p, i) => p === DEFAULT_PANELS[b][i]);
+        row.append(h("span", "cked-plbl", { text: `Info panel${isDef ? "" : " •"}` }));
+        const chips = h("div", "cked-pchips", { role: "list", "aria-label": `${BLOCK_NAMES[b]} info panel pages` });
+        const set = (fn, msg) => commit((d) => fn(d.panels[b]), msg);
+        list.forEach((p, i) => {
+            const chip = h("div", "cked-pchip" + (i === 0 ? " is-first" : ""), { role: "listitem", title: i === 0 ? "Start page" : "" });
+            const left = btn("cked-mini", "◀", "Earlier (the first is the start page)");
+            const right = btn("cked-mini", "▶", "Later");
+            const del = btn("cked-mini cked-danger", "✕", "Remove this page");
+            left.disabled = i === 0;
+            right.disabled = i === list.length - 1;
+            del.disabled = list.length <= 1;
+            left.addEventListener("click", () => set((l) => { l.splice(i - 1, 0, l.splice(i, 1)[0]); }, `${BLOCK_NAMES[b]} panel: ${panelName(p)} moved`));
+            right.addEventListener("click", () => set((l) => { l.splice(i + 1, 0, l.splice(i, 1)[0]); }, `${BLOCK_NAMES[b]} panel: ${panelName(p)} moved`));
+            del.addEventListener("click", () => set((l) => { if (l.length <= 1) return "An info panel needs at least one page"; l.splice(i, 1); }, `${BLOCK_NAMES[b]} panel: ${panelName(p)} removed`));
+            chip.append(left, h("span", "cked-pname", { text: panelName(p) }), right, del);
+            chips.append(chip);
+        });
+        const addSel = h("select", "cked-psel", { "aria-label": "Add a page", title: `Add a page (at most ${MAX_PANEL_PAGES}; a page is in one panel only)` });
+        addSel.append(h("option", "", { value: "", text: list.length >= MAX_PANEL_PAGES ? `max ${MAX_PANEL_PAGES}` : "+ Page" }));
+        for (const p of PANEL_PAGES) {
+            if (list.includes(p)) continue;
+            const where = pageOwner(cfg, p, b);
+            addSel.append(h("option", "", { value: p, text: where ? `${panelName(p)} (in ${BLOCK_NAMES[where]})` : panelName(p), disabled: !!where }));
+        }
+        addSel.disabled = list.length >= MAX_PANEL_PAGES;
+        addSel.addEventListener("change", () => {
+            const v = addSel.value;
+            if (!v) return;
+            const where = pageOwner(cfg, v, b);
+            if (where) { say(`${panelName(v)} is already in the ${BLOCK_NAMES[where]} panel - a page is in one panel only`, "err", 3000); render(); return; }
+            set((l) => { if (l.length >= MAX_PANEL_PAGES) return `At most ${MAX_PANEL_PAGES} pages`; if (!l.includes(v)) l.push(v); }, `${BLOCK_NAMES[b]} panel: ${panelName(v)} added`);
+        });
+        const reset = btn("cked-mini", "↺", "Back to this panel's original pages");
+        reset.disabled = isDef;
+        reset.addEventListener("click", () => {
+            const taken = DEFAULT_PANELS[b].filter((p) => pageOwner(cfg, p, b));
+            set((l) => {
+                const keep = DEFAULT_PANELS[b].filter((p) => !taken.includes(p));
+                if (!keep.length) return "Those pages are all in other panels now";
+                l.splice(0, l.length, ...keep);
+            }, `${BLOCK_NAMES[b]} panel: original pages${taken.length ? ` (without ${taken.map(panelName).join(", ")} - in another panel)` : ""}`);
+        });
+        chips.append(addSel, reset);
+        row.append(chips);
+        if (b === "c" && list.length > 1) row.append(h("div", "cked-pnote", { text: "With 2+ pages the page tabs take the place of the target buttons under this panel (Scan object, Match speed, Prev / Next surface)." }));
+        return row;
     }
 
     // ------------------------------------------------------------ phone pages
@@ -784,14 +909,26 @@ export function createEditor(opts) {
         const cv = h("div", "ckpv ckpv-tablet");
         Object.assign(cv.style, { width: `${TAB.w}px`, height: `${TAB.h}px` });
         const shown = { frame: 1, mfd: 1, mfdbutton: 1, button: 1, lamp: 1 };
+        const mfdCol = Object.fromEntries(BLOCK_IDS.map((b) => [PANEL_MFD[b], b]));
         for (const e of opts.base?.elements || []) {
             if (e.gen || !shown[e.type] || / bframe /.test(` ${e.class || ""} `)) continue;
             if (cfg.columns[columnOf(e)] === "throttle") continue;              // replaced by the throttle column
+            if (panelHidden(e, cfg.panels)) continue;                           // replaced by the column's own tabs
             const box = h("div", `ckpv-fix t-${e.type}`);
             px(box, e.x, e.y, e.w, e.h);
-            if (e.type === "mfd") box.textContent = e.id === "mfd_target" ? "Target MFD" : "MFD";
-            else if (e.type !== "frame") box.textContent = e.label ? t(e.label) : e.text ? t(e.text) : e.id.replace(/^b_mfd\d_|^lp_/, "");
+            if (e.type === "mfd") {
+                const list = cfg.panels[mfdCol[e.id]] || [];
+                box.textContent = list.length ? panelName(list[0]) : "MFD";
+                if (list.length > 1) box.append(h("small", "", { text: `${list.length} pages` }));
+            } else if (e.type !== "frame") box.textContent = e.label ? t(e.label) : e.text ? t(e.text) : e.id.replace(/^b_mfd\d_|^lp_/, "");
             cv.append(box);
+            if (e.type === "mfd" && cfg.columns[mfdCol[e.id]] !== "throttle") {
+                for (const tb of panelTabs(mfdCol[e.id], cfg.panels, e, opts.base)) {
+                    const tab = h("div", "ckpv-fix t-mfdbutton", { text: panelName(tb.page) });
+                    px(tab, tb.x, tb.y, tb.w, tb.h);
+                    cv.append(tab);
+                }
+            }
         }
         if (!opts.base) cv.append(Object.assign(h("div", "ckpv-fixnote", { text: "Info panels (fixed)" }), { style: "left:24px;top:24px;width:1752px;height:806px" }));
         for (const b of BLOCK_IDS) {
@@ -800,7 +937,13 @@ export function createEditor(opts) {
                 px(frame, TAB.frameX[b], 24, TAB.frameW, 1152);
                 const thr = h("div", "ckpv-thr ckpv-thrcol");
                 px(thr, TAB.frameX[b] + 26, 50, 521, 1100);
-                thr.append(h("div", "ckpv-lever"), h("div", "ckpv-thrside", { text: "THROTTLE COLUMN\nCAL\nFull ahead\n\nStop\n\nFull back" }));
+                const lever = h("div", "ckpv-tlever");
+                lever.append(h("div", "ckpv-lever"), h("div", "ckpv-tcal", { text: "CAL" }));
+                const side = h("div", "ckpv-tside");
+                const grid = previewGrid(cfg.thrcol.groups, "t");
+                grid.classList.add("ckpv-tgrid");
+                side.append(h("div", "ckpv-tcap", { text: "Throttle" }), grid);
+                thr.append(lever, side);
                 cv.append(frame, thr);
                 continue;
             }
@@ -857,6 +1000,54 @@ export function createEditor(opts) {
         return cv;
     }
 
+    // a 2-column list grid (phone page / tablet throttle column) - same row logic as phone.js renderGrid()
+    function previewGrid(groups, b) {
+        const grid = h("div", "ckpv-pgrid");
+        const rows = [];
+        const row = b === "t" ? "120px" : "minmax(64px, 1fr)";
+        let col = 0;
+        groups.forEach((g, gi) => {
+            if (g.name) {
+                grid.append(h("div", "ckpv-phead", { text: t(g.name), "data-gtarget": "", "data-b": b, "data-gi": gi }));
+                rows.push(b === "t" ? "40px" : "auto");
+                col = 0;
+            }
+            g.items.forEach((e, idx) => {
+                const it = index.get(e.id);
+                if (!it) return;
+                const wide = !!e.wide || it.span === 2;
+                const tile = tileAt(it, b, gi, idx);
+                if (wide && col === 1) {                                // the empty cell left before a full-width button
+                    grid.append(h("div", "cked-slot cked-phole", { "data-k": "slot", "data-b": b, "data-gi": gi, "data-pos": idx, title: "Empty cell" }));
+                    col = 0;
+                }
+                if (wide) {
+                    tile.classList.add("is-wide");
+                    rows.push(row);
+                    col = 0;
+                    grid.append(tile);
+                    return;
+                }
+                if (col === 0) { rows.push(row); tile.style.gridColumnStart = "1"; }
+                grid.append(tile);
+                col = (col + 1) % 2;
+            });
+            if (col === 1) grid.append(h("div", "cked-slot cked-phole", { "data-k": "slot", "data-b": b, "data-gi": gi, "data-pos": g.items.length, title: "Empty cell" }));
+            col = 0;
+        });
+        if (b === "t") {                                              // the free cells down to the bottom of the column
+            const gi = groups.length - 1;
+            const free = thrcolFreeRows(groups, index);
+            for (let k = 0; k < free * 2; k++) {
+                const slot = h("div", "cked-slot cked-phole", { "data-k": "slot", "data-b": b, "data-gi": gi, "data-pos": groups[gi].items.length, title: "Empty cell" });
+                if (k % 2 === 0) { rows.push(row); slot.style.gridColumnStart = "1"; }
+                grid.append(slot);
+            }
+        }
+        grid.style.gridTemplateRows = rows.join(" ") || row;
+        return grid;
+    }
+
     function previewPhone() {
         const ph = h("div", "ckpv ckpv-phone");
         Object.assign(ph.style, { width: `${PHONE.w}px`, height: `${PHONE.h}px` });
@@ -868,40 +1059,7 @@ export function createEditor(opts) {
         if (!page.lever) ph.classList.add("no-lever");
         const panel = h("div", "ckpv-ppanel" + (page.panel ? " has-panel" : ""));
         if (page.panel) panel.append(h("div", "ckpv-pmfd", { text: panelName(page.panel) }));
-        const grid = h("div", "ckpv-pgrid");
-        const rows = [];
-        let col = 0;
-        page.groups.forEach((g, gi) => {
-            if (g.name) {                                             // same row logic as phone.js renderGrid()
-                grid.append(h("div", "ckpv-phead", { text: t(g.name), "data-gtarget": "", "data-b": "p", "data-gi": gi }));
-                rows.push("auto");
-                col = 0;
-            }
-            g.items.forEach((e, idx) => {
-                const it = index.get(e.id);
-                if (!it) return;
-                const wide = !!e.wide || it.span === 2;
-                const tile = tileAt(it, "p", gi, idx);
-                if (wide && col === 1) {                                // the empty cell left before a full-width button
-                    grid.append(h("div", "cked-slot cked-phole", { "data-k": "slot", "data-b": "p", "data-gi": gi, "data-pos": idx, title: "Empty cell" }));
-                    col = 0;
-                }
-                if (wide) {
-                    tile.classList.add("is-wide");
-                    rows.push("minmax(64px, 1fr)");
-                    col = 0;
-                    grid.append(tile);
-                    return;
-                }
-                if (col === 0) { rows.push("minmax(64px, 1fr)"); tile.style.gridColumnStart = "1"; }
-                grid.append(tile);
-                col = (col + 1) % 2;
-            });
-            if (col === 1) grid.append(h("div", "cked-slot cked-phole", { "data-k": "slot", "data-b": "p", "data-gi": gi, "data-pos": g.items.length, title: "Empty cell" }));
-            col = 0;
-        });
-        grid.style.gridTemplateRows = rows.join(" ") || "minmax(64px, 1fr)";
-        panel.append(grid);
+        panel.append(previewGrid(page.groups, "p"));
         if (cfg.pages.length > 1) {                                   // page dots, as on the phone
             const dots = h("div", "ckpv-pdots");
             cfg.pages.forEach((_, i) => {

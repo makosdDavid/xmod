@@ -1,12 +1,15 @@
 // custom tablet cockpit - ES module part (loaded by custom.js after the cockpit is drawn):
 //   * throttle module (when a bottom block or a whole column holds it): the phone's lever, phone/throttle.js, driving the game's
-//     mouse-wheel throttle through the PC helper; the "Stop engines" buttons of the groups also reset the lever
+//     mouse-wheel throttle through the PC helper; the "Stop engines" buttons of the groups also reset the lever; the
+//     throttle column's button grid gets its symbols here
 //   * layout editor while no save is loaded, "map only" mode while playing (ckshell.js)
 //   * Save: builds the complete layout.json (layoutgen.js) from the editor config, the catalog and the current
 //     layout.json, the helper stores both (PUT /layout?device=tablet), the page reloads.
 
 import { startShell, fetchCatalog, fetchSaved, putLayout } from "./ckshell.js";
 import { buildTabletLayout, checkLayout } from "./layoutgen.js";
+import { fillSymbol } from "../../core/engine/symbols.js";
+import { t, loadTexts } from "../../core/engine/i18n.js";
 
 const cfgEl = document.querySelector("[data-ck-mode]");
 const mode = cfgEl?.dataset.ckMode === "map" ? "map" : "cockpit";
@@ -21,6 +24,15 @@ async function initThrottleModule() {
     thr.initThrottle({ feedback: () => { if (window.ckBeep) window.ckBeep(); } });
     thr.bindThrottleButtons(mod);
     thr.scheduleHealth();
+    // throttle column: the phone-look button grid (layoutgen.js thrcolGridHtml) - symbols as on the phone (phone.js
+    // renderGrid), group names given as text keys ("@grp_...") translated; the binder already bound the buttons
+    const grid = mod.querySelector(".ckthr-grid");
+    if (grid) {
+        for (const el of grid.querySelectorAll("[data-sym]")) fillSymbol(el.querySelector(".sym"), el.dataset.sym);
+        loadTexts().then(() => {
+            for (const head of grid.querySelectorAll(".pg-head")) if (head.textContent.startsWith("@")) head.textContent = t(head.textContent);
+        }).catch(() => {});
+    }
     // a "Stop engines" button in a group: the binder presses the key, the lever goes to 0 (as the phone's Stop)
     document.addEventListener("click", (e) => {
         const b = e.target.closest?.('.ck2-el[data-action="INPUT_ACTION_STOP"]');

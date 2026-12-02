@@ -266,6 +266,8 @@ body.helper-off .st-cal, body.game-off .st-cal { color: var(--x4-text-off); opac
     border-radius: var(--radius);
 }
 .pp-panel > .pp-mfd { transform-origin: 0 0; }
+/* the panel's own scroll boxes (MFD lists) also keep the horizontal page swipe */
+.pp-panel, .pp-panel * { touch-action: pan-y; }
 .pp-panel.is-error { display: flex; align-items: center; justify-content: center; padding: 8px; color: var(--x4-error); font-size: 13px; text-align: center; }
 /* buttons under a panel: their own height (rows of --row-min), at most a bit more than half, scrolling beyond */
 .ppage.has-panel .pgrid { flex: 0 1 auto; max-height: 58%; }
@@ -298,6 +300,7 @@ body.helper-off .st-cal, body.game-off .st-cal { color: var(--x4-text-off); opac
     gap: var(--gap);
     overflow-y: auto;
     overscroll-behavior: contain;
+    touch-action: pan-y;          /* a scroll box starts a new touch-action scope: keep the horizontal page swipe here */
 }
 /* group name (phone layout editor) */
 .pg-head {

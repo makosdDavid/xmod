@@ -194,6 +194,8 @@
         // held buttons (boost, loot magnet, match speed) act on touch-down: beep right away
         var p = pressable(e.target);
         if (p && p.closest && p.closest(".ck2-el[data-hold]")) beep();
+        // throttle column grid (phone-look buttons): every press beeps on touch-down, as on the phone
+        else if (p && p.closest && p.closest(".ckthr-grid .pb") && !p.classList.contains("is-unbound")) beep();
     }, true);
 
     document.addEventListener("pointerup", function (e) {
@@ -225,7 +227,7 @@
         if (!p) return;
         if (p.classList.contains("ck-sound")) return;          // the toggle beeps itself
         if (p.classList.contains("is-unbound")) return;        // no key in the game - nothing happens
-        if (p.closest(".ck2-el[data-hold]")) return;            // already beeped on touch-down
+        if (p.closest(".ck2-el[data-hold], .ckthr-grid .pb")) return;   // already beeped on touch-down
         if (p.closest(".cked, .ck-mapview")) return;            // layout editor / map overlay: no beep
         beep();
     }, true);
