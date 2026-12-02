@@ -320,6 +320,7 @@
     "distance": "Distance from you",
     "destination": "Destination",
     "unknown_sector": "? (unknown sector)",
+    "gate_inactive": "– (inactive gate)",
     "radar": "Radar range",
     "mission_target": "mission target",
     "own": "own",

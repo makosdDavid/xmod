@@ -16,7 +16,7 @@
 import { loadSettings, saveSettings, factionColor } from "./util.js";
 import { clampScale, wheelFactor, applyBias, zoomAt, fitScale, pinchFactor } from "./camera.js";
 import { iconEl } from "./icons.js";
-import { objColor, holo, rgb, iconFor, iconSize, isShip, drawIcon, hexCellsInRange, radarCell, route,
+import { objColor, holo, rgb, INACTIVE_GATE, iconFor, iconSize, isShip, drawIcon, hexCellsInRange, radarCell, route,
          headingFromYaw, galaxyGeometry, staticClusterIndex, insideHex, overlayModes, sectorMarkerSpots, isOwnerlessShip, OWNERLESS_COLOR, sectorHexApothem, hexRadiusOfApothem, hexPoints, RESOURCE_COLOR, resourceCategory, CLUSTER_R,
          guidanceModel, guidanceRuns } from "./mapstyle.js";
 import { withFallback } from "./map-strings.js";
@@ -1030,6 +1030,15 @@ export class MapView {
     }
     return { sid, sc, objs };
   }
+  // a jump gate that is switched off (the game's "isactive" = false). The gate list carries the flag (a),
+  // the sector scan does not, so a scanned gate is looked up in the gate list of its sector.
+  gateInactive(o, sid) {
+    if (!o || (o.c !== "gate" && o.c !== "highwayentrygate")) return false;
+    if (o.a === false) return true;
+    if (o.a === true) return false;
+    const g = ((this.S.gatesBySector && this.S.gatesBySector.get(String(sid))) || []).find((x) => String(x.id) === String(o.id));
+    return !!g && g.a === false;
+  }
   colorOf(o) {
     const S = this.S;
     const cur = S.player && S.player.object ? S.player.object.id : null;
@@ -1286,6 +1295,7 @@ export class MapView {
     const sorted = objs.filter((o) => o.x !== null && o.x !== undefined)
       .map((o, i) => [o, drawLayer(o), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
     this.hit = [];
+    this.lastInactiveGates = 0;
     const labels = [];
     let nNpc = 0, nOwn = 0, nHostile = 0, nOwnerless = 0;
     const many = sorted.length > 250;
@@ -1302,8 +1312,10 @@ export class MapView {
       if (x < -40 || y < -40 || x > this.w + 40 || y > this.h + 40) continue;
       if (ship) { if (o.pl) nOwn++; else nNpc++; if (o.h) nHostile++; }
       if (ownerless) nOwnerless++;
-      // inactive gates greyed like the game map (v1.2 bridge sends them, a=false)
-      const col = (o.c === "gate" || o.c === "highwayentrygate") && o.a === false ? { r: 128, g: 136, b: 148 } : this.colorOf(o);
+      // inactive jump gates in the game map's own inactive colour (holomap_inactivejumpgate)
+      const gateOff = this.gateInactive(o, sid);
+      if (gateOff) this.lastInactiveGates++;
+      const col = gateOff ? INACTIVE_GATE : this.colorOf(o);
       const size = iconSize(o, scale);
       const rot = this.cfg.rotate && ship && typeof o.yaw === "number" ? this.heading(o.yaw) : 0;
       drawIcon(g, iconFor(o), x, y, size, col, rot);
@@ -1326,14 +1338,17 @@ export class MapView {
       if (mark) {
         labels.push({ o: o.id, x, y, isz: size + 14, always: true, ownerless: true, col: OWNERLESS_COLOR, pri: important ? 0 : 1,
                       text: o.n || this.className(o.c) || T("map.unknown") });
-      } else if (o.c === "gate" || o.c === "highwayentrygate") {
-        // M8: jump gate / accelerator / superhighway names (= destination sector) at every zoom level
+      } else if ((o.c === "gate" || o.c === "highwayentrygate") && !gateOff) {
+        // M8: jump gate / accelerator / superhighway names (= destination sector) at every zoom level;
+        // an inactive gate has no destination: it is named like any other object (below), never "Unknown sector"
         const dn = o.ds ? this.sectorName(o.ds) : null;
         labels.push({ o: o.id, x, y, isz: size, always: true, gate: true, col, pri: important ? 0 : 1.1,
                       text: dn && dn !== T("map.unknown") && dn !== "?" ? dn : T("map.gate.unknownDest") });
       } else if (lblMode !== "off" || important) {
         const txt = o.n || this.className(o.c) || "";
-        if (txt) labels.push({ o: o.id, x, y, isz: size, col, text: txt, important,
+        // an inactive gate's name: the game's inactive text colour (the icon's grey_32 is too dark to read)
+        const lcol = gateOff ? ((th && th.ui && th.ui.text_inactive) || { r: 128, g: 128, b: 128 }) : col;
+        if (txt) labels.push({ o: o.id, x, y, isz: size, col: lcol, text: txt, important,
                                pri: important ? 0 : o.pl ? 2 : o.mt ? 3 : o.c === "station" ? 4 : ship ? 5 : 6 });
       }
     }
@@ -1552,25 +1567,33 @@ export class MapView {
     }
   }
 
-  // The sector's hexagon border. With the v1.2 bridge: the game's own sector core (MD sector.coresize =
-  // core diameter, sector.coreposition = its centre): flat-top hexagon centred on the core, apothem =
-  // coresize / 2 (assumption: the game frames the core). Without it (old bridge, watched sectors): the
-  // approximation of mapstyle.sectorHexApothem around the origin, which only grows. The shown hexagon
-  // eases towards the target (size and centre) and holds still while the user drags.
+  // The sector's hexagon border: the approximation of mapstyle.sectorHexApothem around the sector origin,
+  // circumscribing every known object, the player, own radar circles and the resource areas (with a
+  // margin), which only grows. Hotfix 1.31: the bridge's MD sector.coresize / coreposition is NOT the
+  // frame the game draws (live data: objects up to 200 km outside that hexagon), so it is not used for
+  // the border any more; only its "contested" flag is. The shown hexagon eases towards the target and
+  // holds still while the user drags.
   sectorHexTarget(sid, objs, inPlayer) {
     this.secHex = this.secHex || new Map();
     const st = this.secHex.get(sid) || { target: 0, shown: 0, cx: 0, cz: 0, scx: 0, scz: 0, source: "approx" };
     const si = this.S.sectorInfo && this.S.sectorInfo[sid];
-    if (si && si.core > 0) {
-      st.target = si.core / 2; st.cx = si.cx || 0; st.cz = si.cz || 0; st.source = "core"; st.contested = !!si.contested;
-    } else {
-      const pts = objs.filter((o) => o.x !== null && o.x !== undefined).map((o) => ({ x: +o.x, z: +o.z }));
-      const p = this.S.player && this.S.player.object;
-      if (inPlayer && p && p.x !== null && p.x !== undefined) pts.push({ x: +p.x, z: +p.z });
-      const a = sectorHexApothem(pts, this.radarSources(objs, inPlayer));
-      st.target = st.source === "approx" ? Math.max(st.target, a) : a;
-      st.cx = 0; st.cz = 0; st.source = "approx"; st.contested = false;
+    const pts = objs.filter((o) => o.x !== null && o.x !== undefined).map((o) => ({ x: +o.x, z: +o.z }));
+    const p = this.S.player && this.S.player.object;
+    if (inPlayer && p && p.x !== null && p.x !== undefined) pts.push({ x: +p.x, z: +p.z });
+    const R = this.S.resources && this.S.resources[sid];
+    if (st.resOf !== R) {           // resource cells (centre +- half a cell), recomputed only when they change
+      st.resOf = R; st.resA = 0;
+      const half = R ? (R.cell || 10000) / 2 : 0, rp = [];
+      for (const ar of (R && R.areas) || []) {
+        const q = ar.pts || [];
+        for (let i = 0; i + 1 < q.length; i += 3) rp.push({ x: q[i] * 1000 + Math.sign(q[i]) * half, z: q[i + 1] * 1000 + Math.sign(q[i + 1]) * half });
+      }
+      if (rp.length) st.resA = sectorHexApothem(rp, [], 0);
     }
+    const a = Math.max(sectorHexApothem(pts, this.radarSources(objs, inPlayer)), st.resA || 0);
+    st.target = st.source === "approx" ? Math.max(st.target, a) : a;
+    st.cx = 0; st.cz = 0; st.source = "approx";
+    st.contested = !!(si && si.contested);
     if (!st.shown) { st.shown = st.target; st.scx = st.cx; st.scz = st.cz; }
     this.secHex.set(sid, st);
     return st;

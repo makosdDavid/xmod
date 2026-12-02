@@ -205,7 +205,11 @@ export function buildInfo(ctx: InfoCtx, sel: Any | null, det: Any | null | undef
     push(m.rows, "distance", t("info.distance"), txt(f.dist(Math.hypot(ox - px, oz - pz))));
   }
   if (o.ds) push(m.rows, "destination", t("info.destination"), txt(sectorName(o.ds)));
-  else if (o.du) push(m.rows, "destination", t("info.destination"), txt(t("info.unknown_sector")));
+  else if (o.du) {
+    // an inactive gate (flag a of the gate list; the sector scan does not carry it) leads nowhere: not "unknown sector"
+    const gateOff = o.a === false || (o.a !== true && ((S.gatesBySector.get(String(sid)) || []) as Any[]).some((g) => String(g.id) === String(o.id) && g.a === false));
+    push(m.rows, "destination", t("info.destination"), txt(t(gateOff ? "info.gate_inactive" : "info.unknown_sector")));
+  }
   const rr = toNum(o.rr) || (det ? toNum(det.rr) : null);
   if (rr) push(m.rows, "radar", t("info.radar"), txt(f.dist(rr)));
   if (o.mt) push(m.rows, "mission", t("info.mission"), txt(t("info.mission_target")));

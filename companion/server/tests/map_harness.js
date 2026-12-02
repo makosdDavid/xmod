@@ -4,6 +4,7 @@ import { MapView } from "../web/map.js";
 import { galaxyIndex, insideHex, hexPoints, takeSectorExtras } from "../web/mapstyle.js";
 import { LIMITS } from "../web/camera.js";
 import { createTranslator } from "../web/map-strings.js";
+import { BORDER_FIXTURES } from "./fixtures/border_live.js";
 
 const results = [];
 const check = (ok, what) => results.push({ ok: !!ok, what });
@@ -134,6 +135,29 @@ async function run() {
     Object.assign(m.view, { cx: 50000, cz: 0, scale: 0.02 });
     frame(m);
     check((m.lastLabels || []).some((l) => l.gate), "M8: gate label kept next to the player's label");
+    m.destroy(); b.remove();
+  }
+
+  // ---------------- inactive jump gate: the game's own inactive colour, never "Unknown sector"
+  {
+    try { localStorage.clear(); } catch (e) { /* */ }
+    const S = makeS(), bus = makeBus();
+    // like the live bridge: the gate list carries the active flag (a), the sector scan does not
+    S.gates = S.gates.concat([{ id: "g9", s: "s1", du: true, a: false, x: -50000, z: 40000 }, { id: "g8", s: "s1", du: true, a: true, x: 0, z: 60000 }]);
+    S.scans.s1.objs = S.scans.s1.objs.concat([{ id: "g9", c: "gate", n: "Gate", x: -50000, z: 40000, du: true }, { id: "g8", c: "gate", n: "Gate", x: 0, z: 60000, du: true }]);
+    Object.assign(S, galaxyIndex(S.liveGalaxy, S.gates, S.scans, []));
+    const b = box(1100, 700);
+    const m = new MapView(b, { S, bus });
+    m.toManual(); m.manualUntil = Infinity;
+    m.cfg.labels = "all";
+    Object.assign(m.view, { cx: 0, cz: 20000, scale: 0.004 });
+    frame(m);
+    const L = m.lastLabels || [];
+    const off = L.find((l) => l.id === "g9"), on = L.find((l) => l.id === "g8");
+    check(on && on.full === "Unknown sector", `inactive gate: an ACTIVE gate into an unknown sector keeps "Unknown sector" ("${on && on.full}")`);
+    check(!off || off.full !== "Unknown sector", `inactive gate: no "Unknown sector" at an inactive gate ("${off && off.full}")`);
+    check(m.lastInactiveGates === 1, `inactive gate: drawn in the game's inactive gate colour (${m.lastInactiveGates} of 3 gates)`);
+    check(S.stubs.length === 1, `inactive gate: no "?" stub in the galaxy view, the active one keeps it (${S.stubs.length} stub)`);
     m.destroy(); b.remove();
   }
 
@@ -303,8 +327,11 @@ async function run() {
     bus.emit("scan", "s1");
     for (let i = 0; i < 90; i++) frame(m);
     const hx = m.lastSectorHex;
-    check(hx.source === "core" && Math.abs(hx.apothem - 150000) < 2 && Math.abs(hx.cx - 20000) < 2 && hx.contested,
-          `true sector size: hexagon apothem = coresize/2 around the core centre (${Math.round(hx.apothem / 1000)} km at ${Math.round(hx.cx / 1000)} km), contested shown`);
+    // hotfix 1.31: coresize / coreposition is not the game's frame -> the border stays the origin-centred
+    // approximation (also around the resource cells: ore up to 70 km east), only "contested" is used
+    const hn = (x, z) => Math.max(Math.abs(z), (Math.sqrt(3) * Math.abs(x) + Math.abs(z)) / 2);
+    check(hx.source === "approx" && hx.cx === 0 && hx.cz === 0 && hx.apothem >= hn(75000, 46000) && hx.contested,
+          `sector info: border stays the origin-centred approximation around objects + resource cells (${Math.round(hx.apothem / 1000)} km), contested shown`);
     check(m.lastResources === 50, `resource areas drawn (${m.lastResources} cells)`);
     const [sx, sy] = m.toScreen(40000, 20000), cr = m.canvas.getBoundingClientRect();
     m.canvas.dispatchEvent(new PointerEvent("pointermove", { clientX: cr.left + sx, clientY: cr.top + sy, pointerId: 9, bubbles: true }));
@@ -314,6 +341,27 @@ async function run() {
     m.chips.resources.click();
     m.cfg.legend = true; m.renderLegend();
     check(/Minerals/.test(m.legendBox.innerText) && /Scrap/.test(m.legendBox.innerText), "legend lists the resource colours");
+    m.destroy(); b.remove();
+    try { localStorage.clear(); } catch (e) { /* */ }
+  }
+
+  // ---------------- hotfix 1.31 regression: on three live sectors (with the bridge's sector info, which
+  // is not the game's frame) every object lies inside the drawn border
+  {
+    try { localStorage.clear(); } catch (e) { /* */ }
+    const S = makeS(), bus = makeBus();
+    const b = box(1100, 700);
+    const m = new MapView(b, { S, bus });
+    const hn = (x, z) => Math.max(Math.abs(z), (Math.sqrt(3) * Math.abs(x) + Math.abs(z)) / 2);
+    for (const fx of BORDER_FIXTURES) {
+      S.scans[fx.sid] = { sid: fx.sid, n: fx.objs.length, objs: fx.objs.map(([id, x, z]) => ({ id, c: "ship_s", o: "argon", x, z })) };
+      S.sectorInfo = S.sectorInfo || {}; S.sectorInfo[fx.sid] = fx.sectorinfo;
+      m.showSector(fx.sid);
+      for (let i = 0; i < 120; i++) frame(m);
+      const h = m.lastSectorHex;
+      const out = fx.objs.filter(([, x, z]) => hn(x - h.cx, z - h.cz) > h.apothem);
+      check(h.sid === fx.sid && !out.length, `live sector ${fx.sid}: all ${fx.objs.length} objects inside the drawn border (apothem ${Math.round(h.apothem / 1000)} km at ${Math.round(h.cx / 1000)},${Math.round(h.cz / 1000)} km; outside: ${out.length})`);
+    }
     m.destroy(); b.remove();
     try { localStorage.clear(); } catch (e) { /* */ }
   }

@@ -199,7 +199,8 @@ function renderInfo(box, ctx, sel) {
       o.fl ? ["Flotta", o.fl] : null, o.cmd ? ["Parancsnok", (S.property.get(o.cmd) || {}).n || o.cmd] : null,
       cls === "station" && own ? ["Modulok", num(o.mods)] : null, o.money !== undefined && own ? ["Számla", money(o.money)] : null,
       o.wfc ? ["Munkaerő", `${num(o.wf)} / ${num(o.wfc)}`] : null, d !== null ? ["Távolság tőled", dist(d)] : null,
-      o.ds ? ["Cél", sectorName(o.ds)] : (o.du ? ["Cél", "? (ismeretlen szektor)"] : null),
+      // an inactive gate (flag a of the gate list) leads nowhere: not an "unknown sector"
+      o.ds ? ["Cél", sectorName(o.ds)] : (o.du ? ["Cél", (o.a === false || [...S.gatesBySector.values()].some((l) => l.some((g) => String(g.id) === String(o.id) && g.a === false))) ? "– (inaktív kapu)" : "? (ismeretlen szektor)"] : null),
       o.rr ? ["Radar hatótáv", dist(o.rr)] : (det && det.rr ? ["Radar hatótáv", dist(det.rr)] : null),
       o.mt ? ["Küldetés", "küldetés célpontja"] : null,
     ]),

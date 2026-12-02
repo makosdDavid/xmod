@@ -320,6 +320,7 @@
     "distance": "Távolság tőled",
     "destination": "Cél",
     "unknown_sector": "? (ismeretlen szektor)",
+    "gate_inactive": "– (inaktív kapu)",
     "radar": "Radar hatótáv",
     "mission_target": "küldetés célpontja",
     "own": "saját",

@@ -147,8 +147,10 @@ returns their rectangles (tests use it).
 * v1.2 bridge extras ride along with the player's sector scan as pseudo objects `x4c_sectorinfo`
   (MD `coresize` / `coreposition` / `iscontested`) and `x4c_resarea` (`{w, cell, pts:[x_km, z_km, amount…]}`):
   hosts call `takeSectorExtras(S, scan)` (mapstyle.js) before storing a scan; it fills `S.sectorInfo` /
-  `S.resources`. With them the border is the core hexagon (apothem = coresize / 2 around coreposition,
-  contested dashed); resource areas are drawn under everything (layer `resources`, default on).
+  `S.resources`. Hotfix 1.31: `coresize` / `coreposition` is NOT the frame the game draws (live data had
+  objects up to 200 km outside it), so the border is always the origin-centred approximation around every
+  object, the player, own radar circles and the resource cells; only `contested` (dashed) is used.
+  Resource areas are drawn under everything (layer `resources`, default on).
 * Ship icons rotate only with the "Ship heading" layer (`headingOf`, default `headingFromYaw`: yaw in
   radians, clockwise from north/+z; verified against live movement, see `tests/test_mapstyle.mjs`).
 * Mission guidance (v1.3, layer `lines` "Routes and orders"): the route the game's path finder returned

@@ -92,6 +92,25 @@ async def canvas_center(p):
     return await p.center_of(f"{MAP}.canvas")
 
 
+# hotfix 1.31 regression fixture: three live sectors (ids + positions + the bridge's sector info)
+_FX = (HERE / "fixtures" / "border_live.js").read_text(encoding="utf-8")
+BORDER_FIXTURES = json.loads(_FX[_FX.index("=", _FX.index("BORDER_FIXTURES")) + 1:].strip().rstrip(";"))
+
+
+async def border_fixtures(p):
+    """every object of each live fixture sector lies inside the drawn border (with the bridge's sector info)"""
+    for fx in BORDER_FIXTURES:
+        await p.eval(f"""(() => {{ const m = {MAP}, S = m.S, fx = {json.dumps(fx)};
+            S.scans[fx.sid] = {{ sid: fx.sid, n: fx.objs.length, objs: fx.objs.map(([id, x, z]) => ({{ id, c: 'ship_s', o: 'argon', x, z }})) }};
+            S.sectorInfo = S.sectorInfo || {{}}; S.sectorInfo[fx.sid] = fx.sectorinfo; m.setMode('sector'); m.showSector(fx.sid); return true; }})()""")
+        await asyncio.sleep(2.0)
+        r = await p.eval(f"""(() => {{ const m = {MAP}, h = m.lastSectorHex, fx = {json.dumps(fx)}, hn = (x, z) => Math.max(Math.abs(z), (Math.sqrt(3) * Math.abs(x) + Math.abs(z)) / 2);
+            return [h.sid, Math.round(h.apothem), fx.objs.filter(([, x, z]) => hn(x - h.cx, z - h.cz) > h.apothem).length]; }})()""")
+        check(r and r[0] == fx["sid"] and r[2] == 0, f"live sector {fx['sid']}: all {len(fx['objs'])} objects inside the drawn border ({r})")
+    await p.eval(f"(() => {{ {MAP}.showSector(null); return true; }})()")
+    await asyncio.sleep(0.5)
+
+
 async def set_follow(p, val):
     await p.eval(f"(() => {{ const s = {MAP}.selRet; s.value = '{val}'; s.dispatchEvent(new Event('change', {{ bubbles: true }})); return s.value; }})()")
 
@@ -320,6 +339,7 @@ async def run_core(b, minimal: bool) -> int:
             return [sec && gal, nsec, ngal, (m.S.player && m.S.player.gd && (m.S.player.gd.r || []).length) || 0]; }})()""")
         check(st and st[0], f"guidance polylines never revisit a point (sector vertices {st[1]}, galaxy {st[2]}, route points sent {st[3]})")
         if minimal:
+            await border_fixtures(p)
             return 0
 
         # ---- wheel zoom-out continues into the galaxy, zoom-in enters a sector
@@ -457,9 +477,13 @@ async def run_core(b, minimal: bool) -> int:
         await p.click_el(f"{MAP}.chips.resources"); await asyncio.sleep(0.5)
         r2 = await p.eval(f"{MAP}.lastResources")
         check(r0 > 0 and r1 == [0, False] and r2 == r0, f"'Resource areas' layer: drawn ({r0} cells), toggle hides them and persists ({r1}), back on ({r2})")
-        hx = await p.eval(f"""(() => {{ const m = {MAP}, h = m.lastSectorHex, si = m.S.sectorInfo && m.S.sectorInfo[m.currentSid()];
-            return [h.source, Math.round(h.target), si ? Math.round(si.core / 2) : null]; }})()""")
-        check(hx[0] == "core" and hx[1] == hx[2], f"sector border from the true sector size when the bridge sends it ({hx})")
+        # hotfix 1.31: the bridge's MD core size / position is not the game's frame - the border is the
+        # origin-centred approximation around everything known, in the player's sector and on live fixtures
+        hx = await p.eval(f"""(() => {{ const m = {MAP}, h = m.lastSectorHex, hn = (x, z) => Math.max(Math.abs(z), (Math.sqrt(3) * Math.abs(x) + Math.abs(z)) / 2);
+            const out = m.objects().objs.filter(o => o.x != null && hn(o.x - h.cx, o.z - h.cz) > h.apothem).length;
+            return [h.source, h.cx, h.cz, out, !!(m.S.sectorInfo || {{}})[m.currentSid()]]; }})()""")
+        check(hx[:4] == ["approx", 0, 0, 0], f"sector border: origin-centred approximation enclosing every object, also with the bridge's sector info ({hx})")
+        await border_fixtures(p)
         other = await p.eval(f"""(() => {{ const m = {MAP}, ps = m.S.player.sector.id; const s = [...m.S.sectors.keys()].find(k => k !== ps && !(m.S.sectorInfo || {{}})[k]);
             if (!s) return null; m.showSector(s); return s; }})()""")
         await asyncio.sleep(1.2)
@@ -610,6 +634,11 @@ async def main() -> int:
         print("SKIP no Chromium-based browser")
         return 2
     print("dist:", dist)
+    import socket
+    with socket.socket() as so:      # never test against someone else's server on this port
+        if so.connect_ex(("127.0.0.1", PORT)) == 0:
+            print(f"ABORT port {PORT} is in use by another program; set X4C_SMOKE_PORT to a free port")
+            return 3
     state = tempfile.mkdtemp(prefix="x4c-smoke-", dir=TMPDIR)
     srv, sim = start_world(dist.resolve(), state, a.replay)
     try:

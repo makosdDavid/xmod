@@ -32,6 +32,9 @@ export const FALLBACK_HOLO = {
 };
 // colors.xml text_normal (:267 -> white): the object list's colour for everything without a relation colour
 export const TEXT_NORMAL = { r: 255, g: 255, b: 255 };
+// colors.xml holomap_inactivejumpgate (:826 -> grey_32_glow): the game map's colour of a jump gate that is
+// switched off (parameters.xml :802). The bridge does not send it, so it is fixed here.
+export const INACTIVE_GATE = { r: 32, g: 32, b: 32 };
 
 export function rgb(c, a = 1) {
   if (!c) return `rgba(200,210,220,${a})`;
@@ -349,7 +352,7 @@ export function galaxyIndex(liveGalaxy, gates = [], scans = {}, hwlinks = [], st
   };
   for (const g of gates || []) {
     if (g.ds) add(String(g.s), String(g.ds), g.hw ? "hw" : "gate");
-    else if (g.du && !g.hw) stubs.push({ s: String(g.s), x: g.x || 0, z: g.z || 0 });
+    else if (g.du && !g.hw && g.a !== false) stubs.push({ s: String(g.s), x: g.x || 0, z: g.z || 0 });   // an inactive gate leads nowhere: no "?"
     if (!gatesBySector.has(String(g.s))) gatesBySector.set(String(g.s), []);
     gatesBySector.get(String(g.s)).push(g);
   }
@@ -419,8 +422,8 @@ export const resourceCategory = (w) => RESOURCE_CATEGORY[w] || "mineral";
 
 // ---------------------------------------------------------------- sector border (sector view)
 // The game frames a sector with a flat-top hexagon around its explored area. The 9.00 UI Lua exposes
-// no sector extent (the holomap draws it natively; MD has sector.coresize/coreposition, which the
-// bridge does not send), so this is an APPROXIMATION: the hexagon centred on the sector origin whose
+// no sector extent (the holomap draws it natively; MD sector.coresize/coreposition, which bridge 1.31
+// sends, is not that frame - see map.js sectorHexTarget), so this is an APPROXIMATION: the hexagon centred on the sector origin whose
 // apothem circumscribes every known object and own radar circle with a margin, never below a minimum.
 export const SECTOR_HEX_MIN = 60000;           // m, apothem
 export const SECTOR_HEX_MARGIN = 1.06;
