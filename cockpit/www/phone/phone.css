@@ -181,7 +181,11 @@ body.game-off .thr { pointer-events: none; cursor: default; }
 #panel {
     min-height: 0; min-width: 0;
     display: flex; flex-direction: column;
+    touch-action: pan-y;          /* horizontal = page swipe (phone.js), vertical = scrolling */
 }
+/* a page without the lever: the page area takes the whole width */
+body.no-lever #thr { display: none; }
+body.no-lever #panel { grid-column: 1 / span 2; }
 
 #status {
     grid-column: 1 / span 2;
@@ -242,11 +246,55 @@ body.helper-off .st-cal, body.game-off .st-cal { color: var(--x4-text-off); opac
 
 /* ------------------------------------------------------------------ buttons */
 
-#grid {
+/* ------------------------------------------------------------------ pages */
+
+#pages { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ppage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.ppage[hidden] { display: none; }
+.ppage.slide-l { animation: pp-in-l 0.16s ease-out; }
+.ppage.slide-r { animation: pp-in-r 0.16s ease-out; }
+@keyframes pp-in-l { from { transform: translateX(28px); opacity: 0.35; } to { transform: none; opacity: 1; } }
+@keyframes pp-in-r { from { transform: translateX(-28px); opacity: 0.35; } to { transform: none; opacity: 1; } }
+
+/* MFD panel on top of a page: the tablet's info panel (core/engine/mfd.js), scaled to the width by phone.js */
+.pp-panel {
+    position: relative;
+    flex: 1 1 0; min-height: 0;
+    overflow: hidden;
+    background: var(--x4-panel);
+    border: 1px solid var(--x4-border-strong);
+    border-radius: var(--radius);
+}
+.pp-panel > .pp-mfd { transform-origin: 0 0; }
+.pp-panel.is-error { display: flex; align-items: center; justify-content: center; padding: 8px; color: var(--x4-error); font-size: 13px; text-align: center; }
+/* buttons under a panel: their own height (rows of --row-min), at most a bit more than half, scrolling beyond */
+.ppage.has-panel .pgrid { flex: 0 1 auto; max-height: 58%; }
+.ppage.has-panel .pgrid.is-empty { display: none; }
+
+/* page dots (only with 2+ pages): the current page filled */
+#pdots {
+    flex: none;
+    display: flex; justify-content: center; align-items: center; gap: 4px;
+    height: 22px; margin-bottom: -4px;
+}
+#pdots[hidden] { display: none; }
+.pdot {
+    width: 22px; height: 22px; padding: 0; margin: 0;
+    background: transparent; border: 0;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+}
+.pdot::before {
+    content: ""; width: 8px; height: 8px; border-radius: 50%;
+    border: 1.5px solid var(--x4-text-low);
+}
+.pdot.is-on::before { background: var(--x4-text); border-color: var(--x4-text); }
+
+.pgrid {
     flex: 1; min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: repeat(6, minmax(0, 1fr));     /* phone.js sets the rows of the saved layout */
+    grid-template-rows: repeat(6, minmax(0, 1fr));     /* phone.js sets the rows of the page's layout */
     gap: var(--gap);
     overflow-y: auto;
     overscroll-behavior: contain;

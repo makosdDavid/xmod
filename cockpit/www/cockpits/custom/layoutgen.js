@@ -2,12 +2,24 @@
 //
 // A device config (stored by the PC helper: GET/PUT :8790/layout?device=tablet|phone) only names catalog items:
 //   tablet: { v: 1, device: "tablet", mode: "cockpit"|"map",
+//             columns: { l|c|r: "panel"|"throttle" },       (missing = "panel"; at most one "throttle")
 //             blocks: { l|c|r: { kind: "buttons"|"throttle", groups: [ { name, row2, cells: [itemId, ...] } ] } } }
-//   phone:  { v: 1, device: "phone", mode: "cockpit"|"map", groups: [ { name, items: [ { id, wide } ] } ] }
+//   phone:  { v: 2, device: "phone", mode: "cockpit"|"map",
+//             pages: [ { lever: true|false, panel: null|<PHONE_PANELS id>, groups: [ { name, items: [ { id, wide } ] } ] } ] }
+//           1..MAX_PHONE_PAGES pages; lever = the throttle lever on the left half; panel = an MFD page over the buttons.
+//           The former v1 phone config { v: 1, ..., groups } is read as one page (lever on, no panel).
+//           STORED (helper PUT) as storedConfig(): v 1 + "groups" (= page 1) + "pages", because the PC helper's
+//           check_config accepts only v 1 with a groups list - it ignores the extra "pages" key.
+// Only ONE throttle lever per tablet layout (ids thr, thr-rail, btn-cal ...): a throttle column OR a throttle block.
 // buildTabletLayout() turns a tablet config + catalog.json + the current layout.json into a complete layout.json:
 // everything outside the three bottom blocks (info panels, maximize, close, sound, lamps, frames, script_init) is kept
 // as it is on disk; the block contents (groups, captions, page dots, expand buttons, throttle module) are generated.
 // Generated elements carry "gen": 1 so the next run can replace them.
+// Throttle column: the hand-made elements of that column (info panel frame + MFD + page buttons + maximize, bottom
+// frame, lamps) stay in layout.json but get "hidden": true + "ckcol": <column> (core/engine/engine.js does not build
+// a hidden element, so the MFD is not mounted and nothing can be tapped); a full-height frame + lever is generated.
+// The next run removes both marks first, so switching the column back restores the elements exactly. The PC helper
+// requires mfd1 / mfd_target / mfd3 / gl_l / gl_c / gl_r to exist - hiding (not deleting) keeps them.
 //
 // Bottom block geometry (canvas px, 1800 x 1200): frames at x 24 / 613 / 1203, y 846, 573 x 330; content x = frame + 26;
 // header row y 874 (caption y 878); button rows y 904 and 1034, h 96; cell columns +0 / +132 / +265 / +397, w 124.
@@ -29,6 +41,15 @@ export const MAX_CELLS = 8;
 export const MAX_GROUPS = 12;
 export const MAX_PHONE_GROUPS = 20;
 export const MAX_PHONE_ITEMS = 40;
+export const MAX_PHONE_PAGES = 8;
+// MFD pages a phone page can show on top (the tablet's info-panel pages; core/mfd/*.html + cockpits/custom/mfd)
+export const PHONE_PANELS = ["weapons", "target", "mission", "crew", "equipment", "cargo", "pilot", "ship", "turrets",
+    "hangar", "logbook", "squad", "supply"];
+export const COLUMN_KINDS = ["panel", "throttle"];
+// hand-made elements used by every column (close buttons of a maximized panel / expanded block, sound toggle,
+// loader): never hidden with a throttle column
+const COL_SHARED = new Set(["bx_sound", "bx_close", "max_close", "script_init", "ck_config"]);
+const FRAME_W = 573;
 const ID_RE = /^[a-z0-9_]{1,40}$/;
 
 const ICO = (d) => `<svg class='ck-ico' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='square' stroke-linejoin='miter'><path d='${d}'/></svg>`;
@@ -75,11 +96,18 @@ export function normalize(config, catalog, device) {
     const warnings = [];
     const base = clone(catalog.defaults[device]);
     const c = config && typeof config === "object" ? clone(config) : base;
-    const out = { v: 1, device, mode: c.mode === "map" ? "map" : "cockpit" };
+    const out = { v: device === "phone" ? 2 : 1, device, mode: c.mode === "map" ? "map" : "cockpit" };
     const str = (s) => (typeof s === "string" ? s.slice(0, 60) : "");
     if (device === "tablet") {
-        out.blocks = {};
+        out.columns = {};
         let throttleUsed = false;
+        for (const b of BLOCK_IDS) {
+            let kind = c.columns?.[b] === "throttle" ? "throttle" : "panel";
+            if (kind === "throttle" && throttleUsed) { kind = "panel"; warnings.push(`only one throttle: ${BLOCK_NAMES[b]} column set back to the info panel`); }
+            if (kind === "throttle") throttleUsed = true;
+            out.columns[b] = kind;
+        }
+        out.blocks = {};
         for (const b of BLOCK_IDS) {
             const src = c.blocks?.[b] || base.blocks[b];
             let kind = src.kind === "throttle" ? "throttle" : "buttons";
@@ -99,21 +127,50 @@ export function normalize(config, catalog, device) {
             out.blocks[b] = { kind, groups };
         }
     } else {
-        out.groups = [];
-        for (const g of (Array.isArray(c.groups) ? c.groups : []).slice(0, MAX_PHONE_GROUPS)) {
-            const items = [];
-            for (const it of (Array.isArray(g.items) ? g.items : []).slice(0, MAX_PHONE_ITEMS)) {
-                const id = typeof it === "string" ? it : it?.id;
-                if (!forDevice(index.get(id), "phone")) { warnings.push(`unknown button "${id}" removed`); continue; }
-                const e = { id };
-                if (it.wide) e.wide = true;
-                items.push(e);
+        // v2 "pages"; a v1 config (only "groups") = one page with the lever and no panel
+        const src = Array.isArray(c.pages) && c.pages.length ? c.pages : [{ lever: true, panel: null, groups: c.groups }];
+        if (src.length > MAX_PHONE_PAGES) warnings.push(`at most ${MAX_PHONE_PAGES} pages - the rest removed`);
+        out.pages = [];
+        for (const p of src.slice(0, MAX_PHONE_PAGES)) {
+            const pg = p && typeof p === "object" ? p : {};
+            let panel = null;
+            if (pg.panel !== null && pg.panel !== undefined && pg.panel !== "") {
+                if (PHONE_PANELS.includes(pg.panel)) panel = pg.panel;
+                else warnings.push(`unknown panel "${pg.panel}" removed`);
             }
-            out.groups.push({ name: str(g.name), items });
+            const groups = [];
+            for (const g of (Array.isArray(pg.groups) ? pg.groups : []).slice(0, MAX_PHONE_GROUPS)) {
+                const items = [];
+                for (const it of (Array.isArray(g?.items) ? g.items : []).slice(0, MAX_PHONE_ITEMS)) {
+                    const id = typeof it === "string" ? it : it?.id;
+                    if (!forDevice(index.get(id), "phone")) { warnings.push(`unknown button "${id}" removed`); continue; }
+                    const e = { id };
+                    if (it.wide) e.wide = true;
+                    items.push(e);
+                }
+                groups.push({ name: str(g?.name), items });
+            }
+            if (!groups.length) groups.push({ name: "", items: [] });
+            out.pages.push({ lever: pg.lever !== false, panel, groups });
         }
-        if (!out.groups.length) out.groups.push({ name: "", items: [] });
     }
     return { config: out, warnings };
+}
+
+// The config as the PC helper stores it (PUT body "config"). Phone: the helper's check_config accepts only
+// { v: 1, groups: [...] } - so it gets v 1, page 1's groups as "groups" (also what an older phone page shows) and
+// every page in "pages" (normalize() reads "pages" first). Tablet: unchanged.
+export function storedConfig(config) {
+    if (config?.device !== "phone") return config;
+    return { v: 1, device: "phone", mode: config.mode, groups: clone(config.pages[0].groups), pages: clone(config.pages) };
+}
+
+// Column (l / c / r) a hand-made tablet element belongs to: its centre inside the column's frame width; null = shared
+export function columnOf(e) {
+    if (!e || COL_SHARED.has(e.id) || typeof e.x !== "number") return null;
+    const cx = e.x + (typeof e.w === "number" ? e.w : 0) / 2;
+    for (const b of BLOCK_IDS) if (cx >= FRAME_X[b] && cx < FRAME_X[b] + FRAME_W) return b;
+    return null;
 }
 
 // Elements produced by the generator (or the hand-made block contents of the first layout): replaced on every run
@@ -151,10 +208,11 @@ function bxOpen(b) {
     };
 }
 
-// Throttle module markup: the same lever as the phone page (phone/throttle.js drives it) + CAL and full ahead / stop / back
-export function throttleHtml() {
+// Throttle module markup: the same lever as the phone page (phone/throttle.js drives it) + CAL and full ahead / stop / back.
+// col = the full-height throttle column (ckmodules.css .ckthr-col: phone-sized lever on the tablet screen)
+export function throttleHtml(col = false) {
     return [
-        `<div class="ckthr-mod">`,
+        `<div class="ckthr-mod${col ? " ckthr-col" : ""}">`,
         `<section id="thr" class="thr" aria-label="Throttle">`,
         `<div class="thr-scale" id="thr-scale"><span class="thr-mark thr-mark-top">+MAX</span><span class="thr-mark thr-mark-mid">0</span><span class="thr-mark thr-mark-bot">&minus;MAX</span></div>`,
         `<div class="thr-rail" id="thr-rail"><div class="thr-track"><div class="thr-fill" id="thr-fill"></div><div class="thr-zero"></div></div>`,
@@ -233,11 +291,31 @@ function blockElements(b, block, index, uid) {
     return out;
 }
 
+// Throttle column: one frame over the whole column height (info panel + bottom block: y 24 .. 1176) and the lever
+// module inside it (content inset 26 like the other frames). Class b<col> + ckthr: hidden while another block is
+// expanded (cockpit.css body.bxp-*), never a swipe area (custom.js blockOf).
+function columnElements(b) {
+    const x = FRAME_X[b];
+    return [
+        { id: "gl_thrcol", type: "frame", frame: "mfd", screen: true, x, y: 24, w: FRAME_W, h: 1152, class: `b${b} thrcol`, gen: 1 },
+        { id: "ck_thrcol", type: "html", x: x + 26, y: 50, w: 521, h: 1100, class: `b${b} ckthr thrcol`, gen: 1, html: throttleHtml(true) },
+    ];
+}
+
 // base: the current layout.json (object); returns a new complete layout object
 export function buildTabletLayout(config, catalog, base) {
     const index = catalogIndex(catalog);
     const { config: cfg } = normalize(config, catalog, "tablet");
-    const kept = (base.elements || []).filter((e) => !isGenerated(e));
+    const thrCol = BLOCK_IDS.find((b) => cfg.columns[b] === "throttle") || null;
+    // hand-made elements: first the marks of an earlier throttle column removed (exactly as before), then the
+    // elements of the current throttle column hidden
+    const kept = (base.elements || []).filter((e) => !isGenerated(e)).map((e) => {
+        if (!e.ckcol) return e;
+        const r = { ...e };
+        delete r.ckcol;
+        delete r.hidden;
+        return r;
+    }).map((e) => (thrCol && columnOf(e) === thrCol ? { ...e, hidden: true, ckcol: thrCol } : e));
     const used = new Set(kept.map((e) => e.id));
     const uid = (want) => {
         let id = want, k = 2;
@@ -246,11 +324,13 @@ export function buildTabletLayout(config, catalog, base) {
         return id;
     };
     const perBlock = {};
-    for (const b of BLOCK_IDS) perBlock[b] = blockElements(b, cfg.blocks[b], index, uid);
-    const counts = BLOCK_IDS.map((b) => `${b}:${cfg.blocks[b].kind === "throttle" ? "t" : cfg.blocks[b].groups.length}`).join(",");
+    for (const b of BLOCK_IDS) {
+        perBlock[b] = b === thrCol ? columnElements(b).map((e) => ({ ...e, id: uid(e.id) })) : blockElements(b, cfg.blocks[b], index, uid);
+    }
+    const counts = BLOCK_IDS.map((b) => `${b}:${b === thrCol ? "col" : cfg.blocks[b].kind === "throttle" ? "t" : cfg.blocks[b].groups.length}`).join(",");
     const ckcfg = {
         id: "ck_config", type: "html", x: 0, y: 0, w: 1, h: 1, gen: 1,
-        html: `<i hidden data-ck-mode="${cfg.mode}" data-ck-blocks="${counts}"></i>`,
+        html: `<i hidden data-ck-mode="${cfg.mode}" data-ck-blocks="${counts}"${thrCol ? ` data-ck-thrcol="${thrCol}"` : ""}></i>`,
     };
     const elements = [];
     let placedCfg = false;
@@ -287,6 +367,9 @@ export function checkLayout(layout) {
     for (const need of ["script_init", "mfd1", "mfd_target", "mfd3", "gl_l", "gl_c", "gl_r"]) {
         if (!ids.has(need)) errs.push(`missing ${need}`);
     }
+    // the lever ids (thr, thr-rail, btn-cal ...) are unique: one throttle lever per layout
+    const levers = layout.elements.filter((e) => !e.hidden && typeof e.html === "string" && /\bid=["']thr["']/.test(e.html)).length;
+    if (levers > 1) errs.push(`${levers} throttle levers (only one allowed)`);
     return errs;
 }
 

@@ -1,5 +1,5 @@
 // custom tablet cockpit - ES module part (loaded by custom.js after the cockpit is drawn):
-//   * throttle module (when a bottom block holds it): the phone's lever, phone/throttle.js, driving the game's
+//   * throttle module (when a bottom block or a whole column holds it): the phone's lever, phone/throttle.js, driving the game's
 //     mouse-wheel throttle through the PC helper; the "Stop engines" buttons of the groups also reset the lever
 //   * layout editor while no save is loaded, "map only" mode while playing (ckshell.js)
 //   * Save: builds the complete layout.json (layoutgen.js) from the editor config, the catalog and the current
@@ -10,6 +10,9 @@ import { buildTabletLayout, checkLayout } from "./layoutgen.js";
 
 const cfgEl = document.querySelector("[data-ck-mode]");
 const mode = cfgEl?.dataset.ckMode === "map" ? "map" : "cockpit";
+// throttle column (layoutgen.js): body.ckthrcol-<col> - ckmodules.css moves the sound button into its header row
+const thrCol = cfgEl?.dataset.ckThrcol;
+if (thrCol === "l" || thrCol === "c" || thrCol === "r") document.body.classList.add(`ckthrcol-${thrCol}`);
 
 async function initThrottleModule() {
     const mod = document.querySelector(".ckthr-mod");

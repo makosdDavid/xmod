@@ -29,7 +29,7 @@
             </button>
         </header>
 
-        <!-- Left half: throttle lever (v = -1..1) -> PC helper /throttle -->
+        <!-- Left half: throttle lever (v = -1..1) -> PC helper /throttle; hidden on a page without the lever -->
         <section id="thr" class="thr" aria-label="Throttle">
             <div class="thr-scale" id="thr-scale">
                 <span class="thr-mark thr-mark-top">+MAX</span>
@@ -52,11 +52,13 @@
             </div>
         </section>
 
-        <!-- Right half: buttons (layout editable on the phone while no save is loaded) -->
+        <!-- Right half (whole width on a page without the lever): pages of an optional MFD panel + buttons,
+             swipe left / right = next / previous page (layout editable on the phone while no save is loaded) -->
         <section id="panel">
 
             <!-- built by phone/phone.js from the saved phone layout (on-device editor; catalog cockpits/custom/catalog.json) -->
-            <div id="grid"></div>
+            <div id="pages"></div>
+            <div id="pdots" hidden></div>
         </section>
     </main>
 

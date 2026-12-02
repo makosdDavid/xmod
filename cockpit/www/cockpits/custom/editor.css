@@ -267,6 +267,37 @@
 .cked-thrinfo { flex: 1 1 auto; display: flex; gap: 10px; padding: 8px; border: 1px dashed var(--x4-azure-bright); }
 .cked-thrbar { flex: 0 0 28px; background: linear-gradient(var(--x4-azure-bright), var(--x4-azure-xdark) 50%, var(--x4-warning)); border-radius: 2px; }
 .cked-thrtext { font-size: 12px; line-height: 1.4; color: var(--x4-text-low); }
+/* tablet: column switch over the block (info panel + bottom block, or one full-height throttle lever) */
+.cked-colhead { padding-bottom: 6px; border-bottom: 1px solid var(--x4-border-strong); }
+
+/* phone pages: tabs + Add / Delete, the shown page's Lever and Panel (stays on top while the groups scroll) */
+.cked-pages {
+    flex: none; position: sticky; top: 0; z-index: 2;
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 6px;
+    background: var(--x4-panel);
+    border: 1px solid var(--x4-border-strong); border-radius: 2px;
+}
+.cked[data-device="phone"] .cked-pages { width: 100%; max-width: 460px; margin-left: auto; margin-right: auto; }
+.cked-prow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cked-plbl { flex: none; font-size: 12px; font-weight: 700; color: var(--x4-text-low); }
+.cked-ptabs { display: flex; gap: 2px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
+.cked-ptab {
+    height: 34px; min-width: 34px; padding: 0 8px; margin: 0;
+    background: var(--x4-button-bg); color: var(--x4-text);
+    border: 2px solid var(--x4-button-border); border-radius: 0;
+    font: inherit; font-size: 14px; font-weight: 700;
+    cursor: pointer; touch-action: manipulation;
+}
+.cked-ptab.is-on { background: var(--x4-selected); border-color: var(--x4-azure-bright); box-shadow: 0 0 8px var(--x4-glow); }
+.cked-ptab:active { background: var(--x4-button-click); }
+.cked-psel {
+    flex: 1 1 120px; min-width: 0; height: 34px; padding: 0 6px;
+    background: var(--x4-editbox-bg); color: var(--x4-text);
+    border: 1px solid var(--x4-editbox-border); border-radius: 0;
+    font: inherit; font-size: 13px; font-weight: 600;
+}
+.cked-psel:focus { outline: 2px solid var(--x4-row-highlight); outline-offset: -1px; }
 
 /* phone group grid (editor card): 2 columns, wide = full row - the phone page's own order */
 .cked-pgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 60px; gap: 5px; }
@@ -336,6 +367,10 @@
 .cked[data-device="phone"][data-variant="device"] .cked-gname { height: 42px; }
 .cked[data-device="phone"][data-variant="device"] .cked-mini { min-width: 42px; height: 42px; }
 .cked[data-device="phone"][data-variant="device"] .cked-add { height: 44px; align-self: stretch; }
+.cked[data-device="phone"][data-variant="device"] .cked-ptab { height: 42px; min-width: 40px; }
+.cked[data-device="phone"][data-variant="device"] .cked-pages .cked-mini,
+.cked[data-device="phone"][data-variant="device"] .cked-pages .cked-kind > button,
+.cked[data-device="phone"][data-variant="device"] .cked-psel { height: 42px; }
 @media (max-width: 370px) {
     .cked[data-device="phone"][data-variant="device"] .cked-palgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .cked[data-device="phone"][data-variant="device"] .cked-title { font-size: 13px; }
@@ -395,6 +430,9 @@
 .ckpv-tablet .cked-tile.is-sel, .ckpv-tablet .cked-tile.is-over, .ckpv-tablet .cked-slot.is-over { border-width: 4px; }
 .ckpv-thr { position: absolute; display: flex; gap: 20px; padding: 10px; border: 2px dashed rgba(77, 181, 255, 0.5); }
 .ckpv-thrside { flex: 1; white-space: pre-line; font-size: 22px; line-height: 1.8; color: var(--x4-text-low); }
+.ckpv-thrcol .ckpv-lever { flex-basis: 300px; }
+.ckpv-thrcol .ckpv-lever::after { height: 98px; margin-top: -49px; }
+.ckpv-thrcol .ckpv-thrside { font-size: 30px; line-height: 2.4; }
 .ckpv-lever {
     flex: 0 0 70px; position: relative;
     background: linear-gradient(var(--x4-azure-xdark), var(--x4-azure-xdark)) center / 10px 100% no-repeat;
@@ -421,8 +459,23 @@
 .ckpv-pthr .ckpv-lever { flex: none; }
 .ckpv-pscale, .ckpv-pspeed { white-space: pre-line; font-size: 12px; color: var(--x4-text-off); display: flex; flex-direction: column; justify-content: space-between; }
 .ckpv-pscale { text-align: center; }
-.ckpv-ppanel { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-.ckpv-pgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; min-height: 100%; }
+.ckpv-ppanel { min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 6px; }
+.ckpv-pgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; flex: 1 0 auto; }
+.ckpv-phone.no-lever .ckpv-ppanel { grid-column: 1 / -1; }
+/* a page with a panel: the MFD placeholder on top, the buttons at their own height under it (as phone.css) */
+.ckpv-ppanel.has-panel { overflow: hidden; }
+.ckpv-ppanel.has-panel .ckpv-pgrid { flex: 0 1 auto; max-height: 58%; min-height: 0; overflow-y: auto; }
+.ckpv-pmfd {
+    flex: 1 1 0; min-height: 0;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--x4-border-strong); background: rgba(0, 30, 51, 0.55);
+    color: var(--x4-text-low); font-size: 22px; font-weight: 700;
+    pointer-events: none;
+}
+.ckpv-pdots { flex: none; display: flex; justify-content: center; gap: 4px; }
+.ckpv-pdot { width: 20px; height: 20px; padding: 0; margin: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.ckpv-pdot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--x4-text-low); }
+.ckpv-pdot.is-on::before { background: var(--x4-text); border-color: var(--x4-text); }
 .ckpv-pgrid .cked-tile { position: relative; gap: 6px; }
 .ckpv-pgrid .cked-tile .sym { width: 36px; height: 36px; }
 .ckpv-pgrid .cked-tile .lbl { font-size: 12px; }

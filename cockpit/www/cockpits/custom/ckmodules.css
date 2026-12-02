@@ -131,3 +131,38 @@
 .ckthr-stop { color: var(--x4-error); }
 .ckthr-btn.is-unbound { color: var(--x4-button-off-text); background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); }
 body.helper-off .ckthr-cal { color: var(--x4-text-off); }
+
+/* ---------- throttle COLUMN (layoutgen.js columnElements: a whole column = one lever, canvas y 50..1150) ----------
+   The phone's lever at the phone's size: canvas px = phone CSS px / 0.655 (the canvas scale on a 1180 px wide tablet),
+   so the 300 px lever is as wide on the tablet screen as on the phone. Right side: CAL at the top, Full ahead / Stop /
+   Full back at +MAX / 0 / -MAX height. */
+.ckthr-col { --hh: 98px; gap: 20px; }
+.ckthr-col .thr { flex: 0 0 300px; grid-template-columns: 66px minmax(0, 1fr) 80px; padding: 0 6px; border-width: 2px; }
+.ckthr-col .thr-mark { font-size: 20px; }
+.ckthr-col .thr-mark-top { top: 10px; }
+.ckthr-col .thr-mark-mid { font-size: 24px; left: 3px; }
+.ckthr-col .thr-mark-bot { bottom: 10px; }
+.ckthr-col .thr-tick { width: 12px; height: 2px; }
+.ckthr-col .thr-tick.major { width: 21px; height: 3px; }
+.ckthr-col .thr-tick.zero { width: calc(100% - 27px); height: 3px; }
+.ckthr-col .thr-rail { margin: 0 6px; }
+.ckthr-col .thr-track { width: 18px; margin-left: -9px; border-width: 2px; }
+.ckthr-col .thr-fill { box-shadow: 0 0 12px var(--x4-glow); }
+.ckthr-col .thr-zero { left: -60px; right: -60px; height: 3px; margin-top: -1.5px; }
+.ckthr-col .thr-handle { border-width: 2px; box-shadow: 0 0 15px var(--x4-glow); }
+.ckthr-col .thr-handle::before, .ckthr-col .thr-handle::after { left: 18px; right: 18px; height: 2px; }
+.ckthr-col .thr-handle::before { top: 12px; }
+.ckthr-col .thr-handle::after { bottom: 12px; }
+.ckthr-col .thr-val { font-size: 32px; }
+.ckthr-col .spd-marker { gap: 5px; }
+.ckthr-col .spd-tri { border-top-width: 11px; border-bottom-width: 11px; border-right-width: 15px; }
+.ckthr-col .spd-num { font-size: 23px; }
+.ckthr-col .spd-max { bottom: 6px; font-size: 20px; }
+.ckthr-col .spd-cap { font-size: 17px; }
+.ckthr-col .ckthr-side { gap: 12px; }
+.ckthr-col .ckthr-cap { height: 40px; padding: 0 12px; font-size: 20px; }
+.ckthr-col .ckthr-btn { flex: 0 0 150px; font-size: 22px; border-width: 3px; }
+.ckthr-col .ckthr-cal { flex-basis: 96px; }
+.ckthr-col .ckthr-stop { margin-top: auto; margin-bottom: auto; }
+/* left column: the sound button (hand-made bx_sound, normally in the left bottom block) at the end of the header row */
+body.ckthrcol-l [data-id="bx_sound"] { left: 535px !important; top: 56px !important; }

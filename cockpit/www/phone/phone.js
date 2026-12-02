@@ -3,9 +3,13 @@
 // Game buttons go through the server like the main cockpit (core/binder.js data-action / data-hold / data-if).
 // The throttle lever (left half) is the shared module phone/throttle.js (also used by the custom tablet cockpit):
 // the game's mouse-wheel throttle through the PC helper, per-ship step model, CAL.
-// The button grid (right half) is built from the phone layout saved with the on-device editor (PC helper
-// GET /layout?device=phone; catalog cockpits/custom/catalog.json); while no save is loaded the page shows the
-// layout editor, in "map only" mode it shows only the Companion map while playing (cockpits/custom/ckshell.js).
+// The pages (1..8; right half, or the whole width on a page without the lever) are built from the phone layout saved
+// with the on-device editor (PC helper GET /layout?device=phone; catalog cockpits/custom/catalog.json; format:
+// cockpits/custom/layoutgen.js): each page = an optional MFD panel on top (the tablet's info-panel pages, same engine:
+// core/engine/mfd.js, custom overrides cockpits/custom/mfd/) + its button groups. Swipe left / right on the page area =
+// next / previous page (the lever is never a swipe area); the dots show the page; the page is remembered on the phone.
+// While no save is loaded the page shows the layout editor, in "map only" mode it shows only the Companion map while
+// playing (cockpits/custom/ckshell.js).
 // Every press's click sound goes to the separate PC helper on port 8790:
 //   GET /beep                 click sound on the PC
 //   GET /health               polled every 5 s - "helper offline" indicator
@@ -17,8 +21,8 @@ import * as input from "../core/input.js";
 import { bind } from "../core/binder.js";
 import { fillSymbol } from "../core/engine/symbols.js";
 import { HELPER, helperGet, scheduleHealth, initThrottle, bindThrottleButtons, setThrottle, getValue } from "./throttle.js";
-import { startShell, fetchCatalog, fetchSaved, putLayout } from "../cockpits/custom/ckshell.js";
-import { catalogIndex, normalize } from "../cockpits/custom/layoutgen.js";
+import { startShell, fetchCatalog, fetchSaved, putLayout, cssOnce } from "../cockpits/custom/ckshell.js";
+import { catalogIndex, normalize, storedConfig } from "../cockpits/custom/layoutgen.js";
 
 const body = document.body;
 
@@ -30,10 +34,13 @@ function feedback() {
     try { if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(10); } catch { /* not supported */ }
 }
 
-// ------------------------------------------------------------------ button grid (saved layout)
+// ------------------------------------------------------------------ pages (saved layout)
 
 const LAYOUT_KEY = "x4phone.layout";          // last layout from the helper (used while the helper is offline)
-const grid = document.getElementById("grid");
+const PAGE_KEY = "x4phone.page";              // page shown last on this phone
+const pagesEl = document.getElementById("pages");
+const dotsEl = document.getElementById("pdots");
+const panelEl = document.getElementById("panel");
 
 function cachedLayout() {
     try { return JSON.parse(localStorage.getItem(LAYOUT_KEY) || "null"); } catch { return null; }
@@ -86,12 +93,12 @@ function gridSet(item) {
     return set;
 }
 
-function renderGrid(cfg, catalog) {
-    const index = catalogIndex(catalog);
+// one page's button groups -> its grid (2 columns; a group name = a header row; wide = a full row)
+function renderGrid(grid, groups, index) {
     grid.textContent = "";
     const rows = [];
     let col = 0;
-    for (const g of cfg.groups) {
+    for (const g of groups) {
         if (g.name) {
             const head = document.createElement("div");
             head.className = "pg-head";
@@ -121,10 +128,167 @@ function renderGrid(cfg, catalog) {
         col = 0;                                       // the next group starts on a new row
     }
     grid.style.gridTemplateRows = rows.join(" ") || "minmax(var(--row-min), 1fr)";
+    grid.classList.toggle("is-empty", !rows.length);
     for (const el of grid.querySelectorAll("[data-sym]")) {
         fillSymbol(el.querySelector(".sym"), el.dataset.sym);
     }
 }
+
+// ---- MFD panel of a page: the tablet's info-panel engine (core/engine/mfd.js), mounted only while its page is shown
+// (a hidden page binds nothing; the logbook counts as read only while it is on screen). The panel is laid out at the
+// tablet's MFD width (521 canvas px) and scaled to the phone like the tablet canvas, so it looks the same.
+const MFD_W = 521;
+const MFD_CSS = ["core/engine/engine.css", "core/mfd/mfd.css", "styles/ven/style.css", "cockpits/custom/cockpit.css"];
+let mfdDeps = null;
+function loadMfdDeps() {
+    if (!mfdDeps) {
+        MFD_CSS.forEach(cssOnce);                      // cockpit.css last: the custom cockpit's X4 look over the race style
+        mfdDeps = Promise.all([import("../core/engine/mfd.js"), import("../core/engine/kit.js"), import("../core/engine/i18n.js")])
+            .then(async ([mfd, kitMod, i18n]) => {
+                const [kit] = await Promise.all([kitMod.loadKit("ven"), i18n.loadTexts()]);
+                return { createMfd: mfd.createMfd, kit };
+            });
+        mfdDeps.catch(() => { mfdDeps = null; });      // a failed load is retried on the next page change
+    }
+    return mfdDeps;
+}
+
+let shownMfd = null;                                   // { m, owner: the page it is on, ro }
+function unmountPanel() {
+    if (!shownMfd) return;
+    shownMfd.ro?.disconnect();
+    try { shownMfd.m.destroy(); } catch (e) { console.error("phone panel", e); }
+    shownMfd.m.el.remove();
+    shownMfd = null;
+}
+
+async function mountPanel(page) {
+    unmountPanel();
+    if (!page.cfg.panel) return;
+    const host = page.panelHost;
+    host.textContent = "";
+    let deps;
+    try {
+        deps = await loadMfdDeps();
+    } catch (e) {
+        console.error("phone panel: MFD engine not loaded", e);
+        host.textContent = `Panel not loaded: ${e.message || e}`;
+        host.classList.add("is-error");
+        return;
+    }
+    if (pages[cur] !== page || shownMfd) return;      // another page was chosen meanwhile
+    host.classList.remove("is-error");
+    const def = { id: `phone_p${page.i + 1}`, type: "mfd", x: 0, y: 0, w: MFD_W, h: 618, pages: [page.cfg.panel], page: page.cfg.panel, title: true, frame: "none" };
+    const m = deps.createMfd(def, deps.kit, { cockpit: "custom", style: "ven", root: page.el });
+    m.el.classList.add("pp-mfd");
+    const face = m.el.querySelector(".ck2-face");
+    const fit = () => {
+        const w = host.clientWidth, hh = host.clientHeight;
+        if (!w || !hh) return;
+        const k = Math.min(1.25, Math.max(0.6, w / MFD_W));       // tablet look; never tiny on a narrow half
+        Object.assign(m.el.style, { left: "0px", top: "0px", width: `${w / k}px`, height: `${hh / k}px`, transform: `scale(${k})` });
+        if (face) Object.assign(face.style, { width: "100%", height: "100%" });
+    };
+    host.append(m.el);
+    fit();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
+    ro?.observe(host);
+    shownMfd = { m, owner: page, ro };
+    m.start();
+}
+
+// ---- pages
+let pages = [];                                        // [{ i, cfg, el, panelHost, grid }]
+let cur = 0;
+let unbinds = [];
+
+function buildPages(cfg, catalog) {
+    unmountPanel();
+    unbinds.forEach((fn) => fn());
+    unbinds = [];
+    const index = catalogIndex(catalog);
+    pagesEl.textContent = "";
+    pages = cfg.pages.map((pc, i) => {
+        const el = document.createElement("div");
+        el.className = "ppage" + (pc.panel ? " has-panel" : "");
+        el.dataset.page = String(i + 1);
+        el.hidden = true;
+        let panelHost = null;
+        if (pc.panel) {
+            panelHost = document.createElement("div");
+            panelHost.className = "pp-panel";
+            el.append(panelHost);
+        }
+        const grid = document.createElement("div");
+        grid.className = "pgrid";
+        el.append(grid);
+        renderGrid(grid, pc.groups, index);
+        pagesEl.append(el);
+        unbinds.push(bind(grid));
+        bindThrottleButtons(grid);
+        // Every control press -> click sound on the PC (the throttle does it on drag start)
+        for (const b of grid.querySelectorAll(".pb")) b.addEventListener("pointerdown", feedback);
+        return { i, cfg: pc, el, panelHost, grid };
+    });
+    dotsEl.textContent = "";
+    pages.forEach((p, i) => {
+        const d = document.createElement("button");
+        d.type = "button";
+        d.className = "pdot";
+        d.setAttribute("aria-label", `Page ${i + 1}`);
+        d.addEventListener("click", () => showPage(i));
+        dotsEl.append(d);
+    });
+    dotsEl.hidden = pages.length < 2;
+    let start = 0;
+    try { start = Number(localStorage.getItem(PAGE_KEY)) || 0; } catch { /* private mode */ }
+    showPage(Math.min(Math.max(0, start), pages.length - 1), 0);
+}
+
+// dir: +1 came from the right (swipe left), -1 from the left, 0 no animation
+function showPage(i, dir = 0) {
+    if (!pages.length) return;
+    const n = pages.length;
+    i = ((i % n) + n) % n;
+    cur = i;
+    pages.forEach((p, k) => {
+        p.el.hidden = k !== i;
+        p.el.classList.remove("slide-l", "slide-r");
+    });
+    const page = pages[i];
+    if (dir) { void page.el.offsetWidth; page.el.classList.add(dir > 0 ? "slide-l" : "slide-r"); }
+    body.classList.toggle("no-lever", page.cfg.lever === false);
+    [...dotsEl.children].forEach((d, k) => { d.classList.toggle("is-on", k === i); d.setAttribute("aria-current", k === i ? "page" : "false"); });
+    try { localStorage.setItem(PAGE_KEY, String(i)); } catch { /* private mode */ }
+    if (shownMfd?.owner !== page) mountPanel(page).catch((e) => console.error("phone panel", e));
+}
+
+// swipe left / right on the page area (never on the lever: #thr is outside #panel); the click after a swipe is swallowed
+let swipe = null;
+let swallowClick = false;
+panelEl.addEventListener("pointerdown", (e) => {
+    if (e.isPrimary === false || body.classList.contains("ck-editing")) { swipe = null; return; }
+    swipe = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
+    swallowClick = false;
+}, true);
+panelEl.addEventListener("pointercancel", () => { swipe = null; }, true);
+document.addEventListener("pointerup", (e) => {
+    if (!swipe || e.pointerId !== swipe.id) return;
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, dt = Date.now() - swipe.t;
+    swipe = null;
+    if (pages.length < 2 || Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5 || dt > 800) return;
+    swallowClick = true;
+    setTimeout(() => { swallowClick = false; }, 400);
+    const dir = dx < 0 ? 1 : -1;                       // swipe left = next page
+    showPage(cur + dir, dir);
+    feedback();
+}, true);
+document.addEventListener("click", (e) => {
+    if (!swallowClick) return;
+    swallowClick = false;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+}, true);
 
 
 // ------------------------------------------------------------------ connection state
@@ -209,12 +373,18 @@ if (standalone()) lockPortrait();
 connect({ pauseWhenHidden: true });
 scheduleHealth();
 
+// button pages: saved phone layout (helper) -> last known layout (this phone) -> factory layout (catalog)
+let catalog = null;
+let layoutCfg = null;
+function applyLayout(raw) {
+    layoutCfg = normalize(raw || catalog.defaults.phone, catalog, "phone").config;
+    buildPages(layoutCfg, catalog);
+    return layoutCfg;
+}
+
 // for debugging from the console
 window.x4phone = { setThrottle, get value() { return getValue(); }, helper: HELPER, input };
 
-// button grid: saved phone layout (helper) -> last known layout (this phone) -> factory layout (catalog)
-let catalog = null;
-let layoutCfg = null;
 try {
     catalog = await fetchCatalog();
     const saved = await fetchSaved("phone");
@@ -224,16 +394,9 @@ try {
     } else {
         raw = cachedLayout();
     }
-    layoutCfg = normalize(raw || catalog.defaults.phone, catalog, "phone").config;
-    renderGrid(layoutCfg, catalog);
+    applyLayout(raw);
 } catch (e) {
     console.error("phone layout", e);
-}
-bind(grid);
-bindThrottleButtons(grid);
-// Every control press -> click sound on the PC (the throttle does it on drag start)
-for (const el of grid.querySelectorAll(".pb")) {
-    el.addEventListener("pointerdown", feedback);
 }
 
 if (catalog) {
@@ -245,8 +408,9 @@ if (catalog) {
             return { catalog, config: saved.ok ? saved.config : layoutCfg, saved };
         },
         async save(config) {
-            await putLayout("phone", { config });
-            try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(config)); } catch { /* private mode */ }
+            const stored = storedConfig(config);
+            await putLayout("phone", { config: stored });
+            try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(stored)); } catch { /* private mode */ }
             setTimeout(() => location.reload(), 700);
         },
     });
