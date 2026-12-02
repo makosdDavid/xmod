@@ -97,3 +97,13 @@ WP7 (later pass, game running) — play surfaces onto the kit: `.pb`, CAL, full 
 - The PC helper on :8790 is live: stub every PUT /layout and /wheel /beep /throttle /lever call in tests.
 - `phone/throttle.js` carries another session's diagnostic `reportLever()` — keep it byte-identical unless a WP needs
   the HELPER constant change; then change only that line.
+
+## Added 2026-12-02: phone landscape layout (user approved; build after WP1 + WP6)
+Today the phone page is portrait only (manifest orientation portrait, screen.orientation.lock in phone.js, #rotate-hint
+covers the page in landscape). Build a real landscape layout:
+- lever stays on the left, full height, narrower;
+- buttons in 4 columns instead of 2 (a wide item spans 2 columns); same pages, same swipe, same saved layout (no
+  separate landscape config);
+- a page with a panel: panel beside the buttons instead of above them;
+- remove the portrait lock and the rotate hint (manifest orientation "any");
+- editor on a landscape phone: palette at the side instead of below.
