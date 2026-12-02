@@ -1,5 +1,5 @@
 /* custom cockpit - styles of the GENERATED parts (layoutgen.js): page dots for 1..n groups, the throttle module, the
-   throttle column (lever + CAL + its phone-look button grid) and the generated info-panel tabs. Loaded by custom.js (cockpit.css stays untouched). Sizes are canvas px (1800 x 1200, scaled).
+   throttle column (lever + CAL + its phone-look button grid) and the generated info-panel tabs. Loaded by custom.js (cockpit.css stays untouched). Sizes are canvas px (1800 x 1200, scaled; wider on a screen wider than 3:2 - ckwide.js).
    Colours only from assets/fonts/x4ui.css (imported by cockpit.css). No color-mix() (old iPad Safari). */
 
 /* ---------- page dots: one per group, the current one filled (custom.js sets .on) ---------- */
@@ -190,7 +190,7 @@ body.helper-off .ckthr-calbtn { color: var(--x4-text-off); }
 }
 /* left column: the sound button (hand-made bx_sound, normally in the left bottom block) at the end of the caption row */
 body.ckthrcol-l .ckthr-colcap { margin-right: 46px; }
-body.ckthrcol-l [data-id="bx_sound"] { left: 535px !important; top: 56px !important; }
+body.ckthrcol-l [data-id="bx_sound"] { left: calc(535px + var(--ck-dc, 0px)) !important; top: 56px !important; }   /* --ck-dc: wider canvas (ckwide.js) */
 
 /* the grid: phone/phone.css .pgrid / .pb at the tablet scale (x 1.53); colours from x4ui.css */
 .ckthr-grid {
@@ -285,9 +285,10 @@ body.ckthrcol-l [data-id="bx_sound"] { left: 535px !important; top: 56px !import
 /* ---------- generated info-panel tabs (layoutgen.js panelTabs: a column with its own page list) ----------
    Maximized panel (body.ckmax-1/2/3): like the hand-made page buttons (cockpit.css) - one centred row at the bottom */
 body.ckmax-1 .ck2-el.pt-l, body.ckmax-2 .ck2-el.pt-c, body.ckmax-3 .ck2-el.pt-r { visibility: visible; z-index: 400; top: 1094px !important; }
-body[class*="ckmax-"] .ck2-el.ptab.pt1 { left: 376px !important; }
-body[class*="ckmax-"] .ck2-el.ptab.pt2 { left: 552px !important; }
-body[class*="ckmax-"] .ck2-el.ptab.pt3 { left: 728px !important; }
-body[class*="ckmax-"] .ck2-el.ptab.pt4 { left: 904px !important; }
-body[class*="ckmax-"] .ck2-el.ptab.pt5 { left: 1080px !important; }
-body[class*="ckmax-"] .ck2-el.ptab.pt6 { left: 1256px !important; }
+/* first left / step: --ck-tab-l0 / --ck-tab-step on a wider canvas (ckwide.js); fallbacks = the 1800 px canvas */
+body[class*="ckmax-"] .ck2-el.ptab.pt1 { left: var(--ck-tab-l0, 376px) !important; }
+body[class*="ckmax-"] .ck2-el.ptab.pt2 { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px)) !important; }
+body[class*="ckmax-"] .ck2-el.ptab.pt3 { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px) * 2) !important; }
+body[class*="ckmax-"] .ck2-el.ptab.pt4 { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px) * 3) !important; }
+body[class*="ckmax-"] .ck2-el.ptab.pt5 { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px) * 4) !important; }
+body[class*="ckmax-"] .ck2-el.ptab.pt6 { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px) * 5) !important; }

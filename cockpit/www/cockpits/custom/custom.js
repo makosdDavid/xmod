@@ -115,7 +115,8 @@
                     var sel = "body.bxp-" + b + " .ck2-el.b" + b + ".g" + g + ":not([hidden])";
                     var slot = win.indexOf(g);
                     if (slot < 0) css.push(sel + " { display: none !important; }");
-                    else css.push(sel + " { display: block !important; transform: translateX(" + (SLOT_COLS[b][slot] - COLS[b]) * 589 + "px) !important; }");
+                    // one column = 589 canvas px, more on a wider canvas (ckwide.js sets --ck-pitch)
+                    else css.push(sel + " { display: block !important; transform: translateX(calc(var(--ck-pitch, 589px) * " + (SLOT_COLS[b][slot] - COLS[b]) + ")) !important; }");
                 }
             }
         });

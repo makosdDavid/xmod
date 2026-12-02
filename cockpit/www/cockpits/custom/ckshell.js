@@ -140,11 +140,13 @@ export function startShell(opts) {
         const cv = document.querySelector(".ck2-canvas");
         if (!pill || !cv || !pill.classList.contains("at-top")) return;
         const r = cv.getBoundingClientRect();
-        const frameTop = r.top + 24 * (r.width / 1800);              // the info panels' frames start at canvas y 24
+        // the info panels' frames start at canvas y 24; scale by the height (1200): the canvas may be wider than 1800 (ckwide.js)
+        const frameTop = r.top + 24 * (r.height / 1200);
         pill.style.left = `${r.left + r.width / 2}px`;
         pill.style.top = `${Math.max(2, frameTop - pill.offsetHeight - 3)}px`;
     };
     window.addEventListener("resize", placeTop);
+    window.addEventListener("ck-canvas-width", placeTop);          // the canvas changed width (ckwide.js)
     window.addEventListener("orientationchange", () => setTimeout(placeTop, 300));
     const setPill = (on) => {
         if (on && !pill) {

@@ -3,6 +3,7 @@
 //     mouse-wheel throttle through the PC helper; the "Stop engines" buttons of the groups also reset the lever; the
 //     throttle column's button grid gets its symbols here
 //   * layout editor while no save is loaded, "map only" mode while playing (ckshell.js)
+//   * "wider canvas" on screens wider than 3:2 (ckwide.js: the columns spread over the full width, no side bands)
 //   * Save: builds the complete layout.json (layoutgen.js) from the editor config, the catalog and the current
 //     layout.json, the helper stores both (PUT /layout?device=tablet), the page reloads.
 
@@ -10,6 +11,7 @@ import { startShell, fetchCatalog, fetchSaved, putLayout } from "./ckshell.js";
 import { buildTabletLayout, checkLayout } from "./layoutgen.js";
 import { fillSymbol } from "../../core/engine/symbols.js";
 import { t, loadTexts } from "../../core/engine/i18n.js";
+import { initWideCanvas } from "./ckwide.js";
 
 const cfgEl = document.querySelector("[data-ck-mode]");
 const mode = cfgEl?.dataset.ckMode === "map" ? "map" : "cockpit";
@@ -52,6 +54,7 @@ async function saveTablet(config, catalog) {
     setTimeout(() => location.reload(), 700);
 }
 
+try { initWideCanvas(); } catch (e) { console.error("wide canvas", e); }
 initThrottleModule().catch((e) => console.error("throttle module", e));
 
 startShell({

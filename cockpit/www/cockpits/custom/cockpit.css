@@ -169,7 +169,9 @@ body.ck-muted .ck-sound .off { display: inline; }
 /* ---------- bottom blocks: 2 groups of 2x4 buttons (classes g1 / g2) ----------
    Collapsed: one group at a time - body.pg-l2 / pg-c2 / pg-r2 shows group 2 (swipe or the dots, custom.js).
    Expanded (body.bxp-l/c/r, ⛶ / ✕): the frame spans the whole bottom row and both groups stand side by side
-   (group 2 shifted by one column = 589 px); the other two blocks are hidden. */
+   (group 2 shifted by one column = 589 px); the other two blocks are hidden.
+   Wider canvas (ckwide.js, screens wider than 3:2): the canvas positions below read --ck-* variables; the fallbacks are
+   the 1800 px values. */
 .ck-pg { font-size: 13px; letter-spacing: 1px; }
 .ck-pg .p2 { display: none; }
 body.pg-l2 [data-id="pager_l"] .p1, body.pg-c2 [data-id="pager_c"] .p1, body.pg-r2 [data-id="pager_r"] .p1 { display: none; }
@@ -182,10 +184,10 @@ body.pg-l2 .ck2-el.bl.g2, body.pg-c2 .ck2-el.bc.g2, body.pg-r2 .ck2-el.br.g2 { d
 body.bxp-l .ck2-el.bl.g1, body.bxp-l .ck2-el.bl.g2,
 body.bxp-c .ck2-el.bc.g1, body.bxp-c .ck2-el.bc.g2,
 body.bxp-r .ck2-el.br.g1, body.bxp-r .ck2-el.br.g2 { display: block; }
-body.bxp-l .ck2-el.bl.g2 { transform: translateX(589px); }
-body.bxp-c .ck2-el.bc.g2 { transform: translateX(-589px); }
-body.bxp-r .ck2-el.br.g2 { transform: translateX(-589px); }
-body.bxp-l [data-id="bx_sound"] { left: 1654px !important; }     /* next to the ✕ */
+body.bxp-l .ck2-el.bl.g2 { transform: translateX(var(--ck-pitch, 589px)); }
+body.bxp-c .ck2-el.bc.g2 { transform: translateX(calc(var(--ck-pitch, 589px) * -1)); }
+body.bxp-r .ck2-el.br.g2 { transform: translateX(calc(var(--ck-pitch, 589px) * -1)); }
+body.bxp-l [data-id="bx_sound"] { left: calc(1654px + var(--ck-dw, 0px)) !important; }     /* next to the ✕ */
 body[class*="bxp-"] .ck2-el.pager { display: none; }
 
 body.bxp-l .ck2-el.bc, body.bxp-l .ck2-el.br,
@@ -193,7 +195,7 @@ body.bxp-c .ck2-el.bl, body.bxp-c .ck2-el.br,
 body.bxp-r .ck2-el.bl, body.bxp-r .ck2-el.bc { visibility: hidden; }
 
 body.bxp-l [data-id="gl_l"], body.bxp-c [data-id="gl_c"], body.bxp-r [data-id="gl_r"] {
-    left: 24px !important; width: 1752px !important;
+    left: 24px !important; width: var(--ck-full-w, 1752px) !important;
 }
 body.bxp-l [data-id="gl_l"] > .ck2-face, body.bxp-c [data-id="gl_c"] > .ck2-face, body.bxp-r [data-id="gl_r"] > .ck2-face {
     width: 100% !important;
@@ -213,10 +215,10 @@ body.ckmax-3 [data-id="gl_p3"], body.ckmax-3 [data-id="mfd3"], body.ckmax-3 [dat
 
 /* frame and screen: the whole cockpit */
 body.ckmax-1 [data-id="gl_p1"], body.ckmax-2 [data-id="gl_p2"], body.ckmax-3 [data-id="gl_p3"] {
-    left: 24px !important; top: 24px !important; width: 1752px !important; height: 1152px !important;
+    left: 24px !important; top: 24px !important; width: var(--ck-full-w, 1752px) !important; height: 1152px !important;
 }
 body.ckmax-1 [data-id="mfd1"], body.ckmax-2 [data-id="mfd_target"], body.ckmax-3 [data-id="mfd3"] {
-    left: 50px !important; top: 50px !important; width: 1700px !important; height: 1032px !important;
+    left: 50px !important; top: 50px !important; width: var(--ck-maxmfd-w, 1700px) !important; height: 1032px !important;
     z-index: 410;
 }
 body.ckmax-1 [data-id="gl_p1"] > .ck2-face, body.ckmax-2 [data-id="gl_p2"] > .ck2-face, body.ckmax-3 [data-id="gl_p3"] > .ck2-face,
@@ -228,7 +230,7 @@ body.ckmax-1 [data-id="mfd1"] > .ck2-face, body.ckmax-2 [data-id="mfd_target"] >
 body.ckmax-1 [data-id="mfd1"] .ck2-mfd-screen,
 body.ckmax-2 [data-id="mfd_target"] .ck2-mfd-screen,
 body.ckmax-3 [data-id="mfd3"] .ck2-mfd-screen { font-size: 34px; }
-/* rows narrowed to a centred column (the maximized screen is 1700 px wide) so names and values stay close */
+/* rows narrowed to a centred column (the maximized screen is 1700 px wide, more on a wider canvas) so names and values stay close */
 body.ckmax-1 [data-id="mfd1"] .mfd-page,
 body.ckmax-2 [data-id="mfd_target"] .mfd-page,
 body.ckmax-3 [data-id="mfd3"] .mfd-page {
@@ -237,20 +239,20 @@ body.ckmax-3 [data-id="mfd3"] .mfd-page {
     margin-left: -600px;
 }
 
-/* page buttons: one centred row at the bottom (same size, only moved) */
+/* page buttons: one centred row at the bottom (same size, only moved; first left / step: --ck-tab-* / --ck-tg-*) */
 body[class*="ckmax-"] [data-id^="b_mfd1_"], body[class*="ckmax-"] [data-id^="b_mfd3_"],
 body[class*="ckmax-"] [data-id="sub_prev"], body[class*="ckmax-"] [data-id="sub_next"],
 body[class*="ckmax-"] [data-id="tg_scan"], body[class*="ckmax-"] [data-id="tg_match"] { top: 1094px !important; }
-body.ckmax-1 [data-id="b_mfd1_weapons"],   body.ckmax-3 [data-id="b_mfd3_mission"] { left: 376px !important; }
-body.ckmax-1 [data-id="b_mfd1_equipment"], body.ckmax-3 [data-id="b_mfd3_logbook"] { left: 552px !important; }
-body.ckmax-1 [data-id="b_mfd1_cargo"],     body.ckmax-3 [data-id="b_mfd3_crew"]    { left: 728px !important; }
-body.ckmax-1 [data-id="b_mfd1_pilot"],     body.ckmax-3 [data-id="b_mfd3_squad"]   { left: 904px !important; }
-body.ckmax-1 [data-id="b_mfd1_turrets"],   body.ckmax-3 [data-id="b_mfd3_hangar"]  { left: 1080px !important; }
-body.ckmax-1 [data-id="b_mfd1_ship"],      body.ckmax-3 [data-id="b_mfd3_supply"]  { left: 1256px !important; }
-body.ckmax-2 [data-id="tg_scan"]  { left: 376px !important; }
-body.ckmax-2 [data-id="tg_match"] { left: 640px !important; }
-body.ckmax-2 [data-id="sub_prev"] { left: 904px !important; }
-body.ckmax-2 [data-id="sub_next"] { left: 1168px !important; }
+body.ckmax-1 [data-id="b_mfd1_weapons"],   body.ckmax-3 [data-id="b_mfd3_mission"] { left: var(--ck-tab-l0, 376px) !important; }
+body.ckmax-1 [data-id="b_mfd1_equipment"], body.ckmax-3 [data-id="b_mfd3_logbook"] { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px)) !important; }
+body.ckmax-1 [data-id="b_mfd1_cargo"],     body.ckmax-3 [data-id="b_mfd3_crew"]    { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px) * 2) !important; }
+body.ckmax-1 [data-id="b_mfd1_pilot"],     body.ckmax-3 [data-id="b_mfd3_squad"]   { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px) * 3) !important; }
+body.ckmax-1 [data-id="b_mfd1_turrets"],   body.ckmax-3 [data-id="b_mfd3_hangar"]  { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px) * 4) !important; }
+body.ckmax-1 [data-id="b_mfd1_ship"],      body.ckmax-3 [data-id="b_mfd3_supply"]  { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px) * 5) !important; }
+body.ckmax-2 [data-id="tg_scan"]  { left: var(--ck-tg-l0, 376px) !important; }
+body.ckmax-2 [data-id="tg_match"] { left: calc(var(--ck-tg-l0, 376px) + var(--ck-tg-step, 264px)) !important; }
+body.ckmax-2 [data-id="sub_prev"] { left: calc(var(--ck-tg-l0, 376px) + var(--ck-tg-step, 264px) * 2) !important; }
+body.ckmax-2 [data-id="sub_next"] { left: calc(var(--ck-tg-l0, 376px) + var(--ck-tg-step, 264px) * 3) !important; }
 
 /* line icons for the ⛶ / ✕ / speaker / page-dot controls (inline SVG in layout.json; no font glyphs) */
 .ck-max .ck-ico { width: 60%; height: 60%; max-width: 22px; max-height: 22px; display: inline-block; vertical-align: middle; }
