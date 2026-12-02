@@ -17,7 +17,7 @@ const body = document.body;
 
 // ------------------------------------------------------------------ PC helper
 
-const HELPER = `${location.protocol === "https:" ? "https:" : "http:"}//${location.hostname}:8790`;
+import { HELPER } from "../cockpits/custom/helper.js";
 const HEALTH_MS = 5000;
 const HEALTH_TIMEOUT_MS = 2500;
 const THROTTLE_MIN_MS = 50;          // <= 20 Hz while dragging

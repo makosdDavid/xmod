@@ -4,11 +4,10 @@
 //     throttle column's button grid gets its symbols here
 //   * layout editor while no save is loaded, "map only" mode while playing (ckshell.js)
 //   * "wider canvas" on screens wider than 3:2 (ckwide.js: the columns spread over the full width, no side bands)
-//   * Save: builds the complete layout.json (layoutgen.js) from the editor config, the catalog and the current
-//     layout.json, the helper stores both (PUT /layout?device=tablet), the page reloads.
+//   * Save: ckshell.js saveLayout() builds the complete layout.json (layoutgen.js) from the editor config, the catalog
+//     and the current layout.json, the helper stores both (PUT /layout?device=tablet), the page reloads.
 
-import { startShell, fetchCatalog, fetchSaved, putLayout } from "./ckshell.js";
-import { buildTabletLayout, checkLayout } from "./layoutgen.js";
+import { startShell, fetchCatalog, fetchSaved, saveLayout } from "./ckshell.js";
 import { fillSymbol } from "../../core/engine/symbols.js";
 import { t, loadTexts } from "../../core/engine/i18n.js";
 import { initWideCanvas } from "./ckwide.js";
@@ -44,13 +43,7 @@ async function initThrottleModule() {
 }
 
 async function saveTablet(config, catalog) {
-    const r = await fetch("cockpits/custom/layout.json", { cache: "no-store" });
-    if (!r.ok) throw new Error(`layout.json: HTTP ${r.status}`);
-    const base = await r.json();
-    const layout = buildTabletLayout(config, catalog, base);
-    const errs = checkLayout(layout);
-    if (errs.length) throw new Error(errs.slice(0, 3).join("; "));
-    await putLayout("tablet", { config, layout });
+    await saveLayout("tablet", config, catalog);
     setTimeout(() => location.reload(), 700);
 }
 

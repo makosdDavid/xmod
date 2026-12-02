@@ -83,20 +83,43 @@ export const THRCOL_H = 1048;
 export const THRCOL_ROW = 120;
 export const THRCOL_HEAD = 40;
 export const THRCOL_GAP = 12;
-// the rows of a 2-column list grid (phone.js renderGrid order): ["head" | "row", ...]
+// The 2-column list flow of the phone page and the throttle column grid - the ONE place its rules live (phone/grid.js,
+// thrcolGridHtml, listRows, the editor's group cards and preview use it): a group name = a header row; a full-width
+// button (wide, or a composite with span 2) = a row of its own; the others fill 2 columns; every group starts on a new
+// row. Unknown items are skipped. Returns the grid cells in order:
+//   { k: "head", gi, g }                            the group-name row
+//   { k: "item", gi, pos, e, item, wide, row0 }     a button (pos = index in g.items; row0 = it starts a new row)
+//   { k: "hole", gi, pos }                          an empty half cell: before a full-width button that follows a half
+//                                                   row, or at the end of a group that ends half-way (pos = the list
+//                                                   index a button dropped there is inserted at) - only the editor shows it
+export function listFlow(groups, index) {
+    const out = [];
+    (groups || []).forEach((g, gi) => {
+        if (g.name) out.push({ k: "head", gi, g });
+        let col = 0;
+        (g.items || []).forEach((e, pos) => {
+            const item = index.get(e.id);
+            if (!item) return;
+            const wide = !!e.wide || item.span === 2;
+            if (wide) {
+                if (col === 1) out.push({ k: "hole", gi, pos });
+                out.push({ k: "item", gi, pos, e, item, wide, row0: true });
+                col = 0;
+                return;
+            }
+            out.push({ k: "item", gi, pos, e, item, wide, row0: col === 0 });
+            col = (col + 1) % 2;
+        });
+        if (col === 1) out.push({ k: "hole", gi, pos: (g.items || []).length });
+    });
+    return out;
+}
+// the rows of a 2-column list grid: ["head" | "row", ...]
 export function listRows(groups, index) {
     const rows = [];
-    let col = 0;
-    for (const g of groups || []) {
-        if (g.name) { rows.push("head"); col = 0; }
-        for (const e of g.items || []) {
-            const item = index.get(e.id);
-            if (!item) continue;
-            if (!!e.wide || item.span === 2) { rows.push("row"); col = 0; continue; }
-            if (col === 0) rows.push("row");
-            col = (col + 1) % 2;
-        }
-        col = 0;
+    for (const f of listFlow(groups, index)) {
+        if (f.k === "head") rows.push("head");
+        else if (f.k === "item" && f.row0) rows.push("row");
     }
     return rows;
 }
@@ -116,15 +139,23 @@ export const MAX_HTML = 20000;
 // loader): never hidden with a throttle column
 const COL_SHARED = new Set(["bx_sound", "bx_close", "max_close", "script_init", "ck_config"]);
 const FRAME_W = 573;
+const HEAD_Y = 874;             // header row of a bottom block (caption y 878)
+const ROW2_CAP_Y = 1008;        // caption over the second button row
+const BOTTOM_Y = 1130;          // end of the bottom block content
+// the tablet canvas geometry of the bottom blocks (the editor's preview draws with these numbers)
+export const TABLET = {
+    w: 1800, h: 1200, frameX: FRAME_X, frameY: 846, frameW: FRAME_W, frameH: 330,
+    head: HEAD_Y, cellX: CELL_X, cellW: CELL_W, rowY: ROW_Y, rowH: ROW_H, row2Y: ROW2_CAP_Y, bottom: BOTTOM_Y,
+};
 const ID_RE = /^[a-z0-9_]{1,40}$/;
 
 const ICO = (d) => `<svg class='ck-ico' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='square' stroke-linejoin='miter'><path d='${d}'/></svg>`;
 const EXPAND_ICON = ICO("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5");
-// the ⛶ buttons of the blocks (same markup as the hand-made layout of 2026-11-23)
+// the ⛶ buttons of the blocks (positions of the hand-made layout of 2026-11-23)
 const BX_OPEN = {
-    l: { x: 535, y: 872, others: "'bxp-c','bxp-r'" },
-    c: { x: 1124, y: 874, others: "'bxp-l','bxp-r'" },
-    r: { x: 1714, y: 872, others: "'bxp-l','bxp-c'" },
+    l: { x: 535, y: 872 },
+    c: { x: 1124, y: 874 },
+    r: { x: 1714, y: 872 },
 };
 
 export function catalogIndex(catalog) {
@@ -291,7 +322,8 @@ function pagerHtml(b, n) {
     } else {
         inner = `<span class='ckpg-num'>1/${n}</span>`;
     }
-    return `<button type="button" class="ck-max ck-pg ckpg" data-n="${n}" onclick="window.ckPage&&window.ckPage('${b}')">${inner}</button>`;
+    // a tap = the next group: custom.js (delegated click on [data-ck-page])
+    return `<button type="button" class="ck-max ck-pg ckpg" data-n="${n}" data-ck-page="${b}">${inner}</button>`;
 }
 
 function pagerWidth(b, n) {
@@ -303,31 +335,38 @@ function bxOpen(b) {
     const o = BX_OPEN[b];
     return {
         id: `bx_open_${b}`, type: "html", x: o.x, y: o.y, w: 36, h: 28, class: `b${b} bxopen`, gen: 1,
-        html: `<button type="button" class="ck-max ck-sm" onclick="var c=document.body.classList;c.remove(${o.others},'ckmax-1','ckmax-2','ckmax-3');c.add('bxp-${b}')">${EXPAND_ICON}</button>`,
+        // a tap = expand this block: custom.js (delegated click on [data-ck-bxopen])
+        html: `<button type="button" class="ck-max ck-sm" data-ck-bxopen="${b}">${EXPAND_ICON}</button>`,
     };
 }
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-// One catalog item -> a phone-look button (the markup of phone/phone.js gridButton: binder data-* attributes, the
-// phone overrides "phone"); the symbol is filled in by ckapp.js (data-sym), a catalog svg is inline.
-function gridButtonHtml(item, wide, text, extra) {
+// One catalog item -> a phone-look button: the ONE description of its markup (binder data-* attributes, the phone
+// overrides "phone"), rendered as HTML here (gridButtonHtml: the throttle column) and as DOM by phone/grid.js (the
+// phone page). attrs = [[name, value], ...] in markup order; svg = a catalog svg for the .sym span (else the symbol
+// is filled in from data-sym: ckapp.js / phone/grid.js); label = the .lbl text.
+export function gridButtonSpec(item, wide, text, extra) {
     const def = { ...(item.def || {}), ...(item.phone || {}) };
     const throttle = item.phone?.throttle ?? item.throttle;
     const cls = "pb " + (throttle === 0 ? "stop" : throttle !== undefined ? "hbtn" : "gbtn") + (wide ? " wide" : "") + (extra ? ` ${extra}` : "");
-    const a = [`type="button"`, `class="${cls}"`];
-    if (def.symbol && !item.svg) a.push(`data-sym="${esc(def.symbol)}"`);
-    if (throttle !== undefined) a.push(`data-throttle="${Number(throttle)}"`);
-    if (def.action) a.push(`data-action="${esc(def.action)}"`);
+    const attrs = [["type", "button"], ["class", cls]];
+    if (def.symbol && !item.svg) attrs.push(["data-sym", def.symbol]);
+    if (throttle !== undefined) attrs.push(["data-throttle", String(Number(throttle))]);
+    if (def.action) attrs.push(["data-action", def.action]);
     else if (def.hold) {
-        a.push(`data-hold="${esc(def.hold)}"`);
-        if (def.latch) a.push(`data-latch="${esc(def.latch)}"`);
+        attrs.push(["data-hold", def.hold]);
+        if (def.latch) attrs.push(["data-latch", def.latch]);
     }
-    if (def.state) a.push(`data-if="${esc(def.state)}"`);
-    if (def.blocked) a.push(`data-class-is-blocked="${esc(def.blocked)}"`);
-    if (def.show) a.push(`data-show="${esc(def.show)}"`);
-    for (const [k, cond] of Object.entries(def.classes || {})) a.push(`data-class-${esc(k)}="${esc(cond)}"`);
-    return `<button ${a.join(" ")}><span class="sym">${item.svg || ""}</span><span class="lbl">${esc(text ?? (item.text || item.name || item.id))}</span></button>`;
+    if (def.state) attrs.push(["data-if", def.state]);
+    if (def.blocked) attrs.push(["data-class-is-blocked", def.blocked]);
+    if (def.show) attrs.push(["data-show", def.show]);
+    for (const [k, cond] of Object.entries(def.classes || {})) attrs.push([`data-class-${k}`, cond]);
+    return { attrs, svg: item.svg || "", label: text ?? (item.text || item.name || item.id) };
+}
+function gridButtonHtml(item, wide, text, extra) {
+    const s = gridButtonSpec(item, wide, text, extra);
+    return `<button ${s.attrs.map(([k, v]) => `${esc(k)}="${esc(v)}"`).join(" ")}><span class="sym">${s.svg}</span><span class="lbl">${esc(s.label)}</span></button>`;
 }
 
 // The throttle column's button grid: phone/phone.js renderGrid() as static markup (2 columns; a group name = a header
@@ -336,32 +375,25 @@ function gridButtonHtml(item, wide, text, extra) {
 export function thrcolGridHtml(groups, index) {
     const rows = [];
     const out = [];
-    let col = 0;
-    for (const g of groups || []) {
-        if (g.name) {
-            out.push(`<div class="pg-head">${esc(g.name)}</div>`);
+    for (const f of listFlow(groups, index)) {
+        if (f.k === "head") {
+            out.push(`<div class="pg-head">${esc(f.g.name)}</div>`);
             rows.push("var(--head)");
-            col = 0;
+            continue;
         }
-        for (const e of g.items || []) {
-            const item = index.get(e.id);
-            if (!item) continue;
-            const wide = !!e.wide || item.span === 2;
-            if (wide) {
-                rows.push("var(--row)");
-                col = 0;
-                if (item.span === 2) {
-                    const parts = item.parts.map((p, k) => gridButtonHtml({ id: p.id, def: p.def }, false, String(k + 1), "mini")).join("");
-                    out.push(`<div class="pb-set wide"${item.show ? ` data-show="${esc(item.show)}"` : ""}><span class="pb-set-cap">${esc(item.text || item.name)}</span><div class="pb-set-row">${parts}</div></div>`);
-                } else out.push(gridButtonHtml(item, true));
-                continue;
-            }
-            const start = col === 0 ? ` style="grid-column-start:1"` : "";
-            if (col === 0) rows.push("var(--row)");
-            out.push(item.spacer ? `<div class="pb-gap"${start}></div>` : gridButtonHtml(item, false).replace("<button ", `<button${start} `));
-            col = (col + 1) % 2;
+        if (f.k !== "item") continue;
+        const item = f.item;
+        if (f.wide) {
+            rows.push("var(--row)");
+            if (item.span === 2) {
+                const parts = item.parts.map((p, k) => gridButtonHtml({ id: p.id, def: p.def }, false, String(k + 1), "mini")).join("");
+                out.push(`<div class="pb-set wide"${item.show ? ` data-show="${esc(item.show)}"` : ""}><span class="pb-set-cap">${esc(item.text || item.name)}</span><div class="pb-set-row">${parts}</div></div>`);
+            } else out.push(gridButtonHtml(item, true));
+            continue;
         }
-        col = 0;
+        const start = f.row0 ? ` style="grid-column-start:1"` : "";
+        if (f.row0) rows.push("var(--row)");
+        out.push(item.spacer ? `<div class="pb-gap"${start}></div>` : gridButtonHtml(item, false).replace("<button ", `<button${start} `));
     }
     return `<div class="ckthr-grid${rows.length ? "" : " is-empty"}" style="grid-template-rows:${rows.join(" ") || "var(--row)"}">${out.join("")}</div>`;
 }
@@ -395,7 +427,9 @@ export function throttleHtml(col = false, side = "") {
     ].join("");
 }
 
-function leverHtml() {
+// The throttle lever markup (ids as phone/throttle.js expects them): the phone page (phone.js puts it into phone.html)
+// and the tablet throttle module / column; styles: phone/throttle.css
+export function leverHtml() {
     return [
         `<section id="thr" class="thr" aria-label="Throttle">`,
         `<div class="thr-scale" id="thr-scale"><span class="thr-mark thr-mark-top">+MAX</span><span class="thr-mark thr-mark-mid">0</span><span class="thr-mark thr-mark-bot">&minus;MAX</span></div>`,
@@ -420,14 +454,14 @@ function blockElements(b, block, index, uid) {
     const out = [];
     const x0 = FRAME_X[b] + 26;
     if (block.kind === "throttle") {
-        const top = b === "c" ? 904 : 874;
-        out.push({ id: "ck_throttle", type: "html", x: x0, y: top, w: 521, h: 1130 - top, class: `b${b} ckthr`, gen: 1, html: throttleHtml() });
+        const top = b === "c" ? ROW_Y[0] : HEAD_Y;
+        out.push({ id: "ck_throttle", type: "html", x: x0, y: top, w: 521, h: BOTTOM_Y - top, class: `b${b} ckthr`, gen: 1, html: throttleHtml() });
         return out;
     }
     const groups = block.groups;
     const n = groups.length;
     if (n > 1) {
-        out.push({ id: `pager_${b}`, type: "html", x: x0, y: 874, w: pagerWidth(b, n), h: 28, class: `b${b} pager`, gen: 1, html: pagerHtml(b, n) });
+        out.push({ id: `pager_${b}`, type: "html", x: x0, y: HEAD_Y, w: pagerWidth(b, n), h: 28, class: `b${b} pager`, gen: 1, html: pagerHtml(b, n) });
     }
     groups.forEach((g, gi) => {
         const cls = `b${b} g${gi + 1}`;
@@ -437,7 +471,7 @@ function blockElements(b, block, index, uid) {
         const placed = flow(g.cells, index) || [];
         const row2Composites = placed.filter((p) => p.row === 1 && p.span === 2);
         if (g.row2 && !row2Composites.length) {
-            out.push({ id: uid(b === "c" ? `cap_c${gi + 1}` : `cap_${b}${gi + 1}_r2`), type: "caption", x: x0, y: 1008, w: 521, h: 20, text: g.row2, tone: "screen", fontSize: 11, class: cls, gen: 1 });
+            out.push({ id: uid(b === "c" ? `cap_c${gi + 1}` : `cap_${b}${gi + 1}_r2`), type: "caption", x: x0, y: ROW2_CAP_Y, w: 521, h: 20, text: g.row2, tone: "screen", fontSize: 11, class: cls, gen: 1 });
         }
         for (const p of placed) {
             const it = p.item;
@@ -449,7 +483,7 @@ function blockElements(b, block, index, uid) {
                 const total = (it.parts.length - 1) * PART_STEP + PART_W;
                 const start = p.col === 0 ? sx : p.col + 2 === 4 ? sx + sw - total : sx + Math.round((sw - total) / 2);
                 if (p.row === 1 && it.caption) {
-                    const cap = { id: uid(it.captionId || `cap_${it.id}`), type: "caption", x: start, y: 1008, w: total, h: 20, text: it.caption, tone: "screen", fontSize: 11 };
+                    const cap = { id: uid(it.captionId || `cap_${it.id}`), type: "caption", x: start, y: ROW2_CAP_Y, w: total, h: 20, text: it.caption, tone: "screen", fontSize: 11 };
                     if (it.show) cap.show = it.show;
                     cap.class = cls;
                     cap.gen = 1;

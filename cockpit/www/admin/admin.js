@@ -47,7 +47,7 @@ function tabs() {
     for (const p of PROFILES) {
         const b = document.createElement("button");
         b.type = "button";
-        b.className = "adm-dev" + (p === current ? " is-on" : "");
+        b.className = "x4-btn x4-btn--lg adm-dev" + (p === current ? " is-on" : "");
         b.setAttribute("role", "tab");
         b.setAttribute("aria-selected", p === current ? "true" : "false");
         b.innerHTML = `<b></b><small></small>`;

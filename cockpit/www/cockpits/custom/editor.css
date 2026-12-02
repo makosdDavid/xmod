@@ -1,12 +1,14 @@
 @import url("../../assets/fonts/x4ui.css");
+@import url("../../assets/ui/x4kit.css");
 /* Layout editor (editor.js): on-device (tablet cockpit, phone page) and the browser admin page (admin.html, with
-   the device preview) + map-only view + "Edit layout" pill. Screen px. X4 game-menu look from assets/fonts/x4ui.css.
-   No color-mix() (old Safari). */
+   the device preview) + map-only view + "Edit layout" pill. Screen px. X4 game-menu look from assets/fonts/x4ui.css;
+   the controls (buttons, segmented controls, chips, fields, tiles, icons) are the shared kit assets/ui/x4kit.css -
+   this file only places and sizes them. No color-mix() (old Safari); :has() only inside @supports. */
 
 .cked {
     position: fixed; inset: 0; z-index: 10000;
     display: flex; flex-direction: column;
-    background: #020305;
+    background: var(--x4-page-bg);
     color: var(--x4-text);
     font-family: var(--x4-font);
     font-size: 14px;
@@ -19,7 +21,6 @@
 .cked * { box-sizing: border-box; }
 .cked input { -webkit-user-select: text; user-select: text; }
 
-/* ---------- header ---------- */
 /* ---------- header (game look: black, 3px title line under it) ---------- */
 .cked-top {
     position: relative; z-index: 3;
@@ -37,35 +38,13 @@
     font-size: 13px; font-weight: 600; color: var(--x4-text-low);
     text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.cked-status.is-err { color: #ff6b6b; }
+.cked-status.is-err { color: var(--x4-danger-text); }
 .cked-status.is-ok { color: var(--x4-positive); }
 .cked-status.is-busy { color: var(--x4-azure-bright); }
 .cked-tools { display: flex; align-items: center; gap: 6px; flex: none; }
-
-/* game buttons: azure_very_dark fill, 2px border, square corners; hover azure, pressed grey; inactive = grey (not opacity) */
-.cked-btn, .cked-seg > button, .cked-chip {
-    margin: 0;
-    background: var(--x4-button-bg);
-    color: var(--x4-text);
-    border: 2px solid var(--x4-button-border); border-radius: 0;
-    font: inherit; font-weight: 600;
-    white-space: nowrap;
-    cursor: pointer;
-    touch-action: manipulation;
-}
-.cked-btn { height: 36px; min-width: 44px; padding: 0 12px; font-size: 14px; }
-@media (hover: hover) {
-    .cked-btn:hover:not(:disabled), .cked-seg > button:hover, .cked-chip:hover { background: var(--x4-button-hover); }
-}
-.cked-btn:active:not(:disabled), .cked-seg > button:active, .cked-chip:active { background: var(--x4-button-click); }
-.cked-btn:disabled { background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); color: var(--x4-button-off-text); cursor: default; }
-.cked-btn.is-on, .cked-primary, .cked-seg > button.is-on, .cked-chip.is-on { background: var(--x4-selected); border-color: var(--x4-azure-bright); color: var(--x4-text); }
-.cked-primary.is-dirty { box-shadow: 0 0 10px var(--x4-glow); }
-.cked-danger { color: #ff6b6b; }
-.cked-mini { height: 34px; min-width: 34px; padding: 0 6px; font-size: 13px; }
-
-.cked-seg { display: inline-flex; gap: 2px; flex: none; }
-.cked-seg > button { height: 34px; padding: 0 12px; font-size: 13px; }
+/* Save with unsaved changes: glow + a square dot */
+.x4-btn--primary.is-dirty { box-shadow: 0 0 10px var(--x4-glow); }
+.cked-dirtydot { width: 10px; height: 10px; }
 
 /* ---------- selection bar ---------- */
 .cked-bar {
@@ -101,15 +80,8 @@
     border: 1px solid var(--x4-border-strong);
     padding: 6px;
 }
-/* edit boxes: editbox_background_default + azure border */
-.cked-search, .cked-gname, .cked-row2 {
-    background: var(--x4-editbox-bg); color: var(--x4-text);
-    border: 1px solid var(--x4-editbox-border); border-radius: 0;
-    font: inherit;
-}
-.cked-search { flex: none; height: 36px; width: 100%; padding: 0 8px; font-size: 14px; }
+.cked-search { flex: none; height: 36px; width: 100%; padding: 0 8px; }
 .cked-palcats { flex: none; display: flex; flex-wrap: wrap; gap: 4px; }
-.cked-chip { height: 28px; padding: 0 8px; font-size: 12px; }
 .cked-pal-list { flex: 1 1 auto; min-height: 0; padding-right: 2px; }
 /* section header: bold, centred, on azure_dark_alpha_26 */
 .cked-cat {
@@ -124,28 +96,23 @@
 .cked-trash {
     display: none;
     position: absolute; inset: 0; z-index: 2;
-    align-items: center; justify-content: center; text-align: center;
+    flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center;
     padding: 16px;
-    background: rgba(40, 0, 0, 0.82);
-    border: 2px dashed #ff6b6b; border-radius: 2px;
-    color: #ff9a9a; font-size: 15px; font-weight: 700;
+    background: var(--x4-danger-bg);
+    border: 2px dashed var(--x4-danger-text);
+    color: var(--x4-danger-text); font-size: 15px; font-weight: 700;
     pointer-events: none;
 }
+.cked-trash .x4-ico { width: 28px; height: 28px; }
 .cked.drag-item .cked-trash { display: flex; }
-.cked-pal.is-over .cked-trash { background: rgba(120, 0, 0, 0.9); color: #ffffff; border-style: solid; }
+.cked-pal.is-over .cked-trash { background: var(--x4-danger-bg-strong); color: var(--x4-text); border-style: solid; }
 
-/* ---------- tiles (palette + placed) ---------- */
+/* ---------- tiles (palette + placed): x4kit .x4-tile + the layout here ---------- */
 .cked-tile {
-    position: relative;
-    min-width: 0; min-height: 60px;
+    min-height: 60px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
     padding: 5px 3px;
-    background: var(--x4-azure-xdark);
-    color: var(--x4-text-low);
-    border: 1px solid var(--x4-border-strong); border-radius: 2px;
     touch-action: pan-y;
-    cursor: pointer;
-    transition: transform 0.25s ease, border-color 0.15s, background-color 0.15s;
 }
 .cked-tile .sym { width: 26px; height: 26px; flex: none; display: block; }
 .cked-tile .sym svg { width: 100%; height: 100%; display: block; }
@@ -158,22 +125,10 @@
 .cked-tile.is-spacer { border-style: dashed; background: transparent; }
 .cked-tile.is-spacer .lbl { color: var(--x4-text-off); }
 .cked-tile.is-thr .sym { color: var(--x4-azure-bright); }
-.cked-tile:hover { border-color: rgba(77, 181, 255, 0.6); }
-.cked-ptile.is-used::after {
-    content: "✓"; position: absolute; top: 2px; right: 4px;
-    font-size: 11px; font-weight: 700; color: var(--x4-azure-bright);
-}
-.cked-tile.is-press { transform: scale(0.94); border-color: var(--x4-azure-bright); }
-/* selected = the game's 2px table_row_highlight outline */
-.cked-tile.is-sel {
-    background: var(--x4-azure-dark);
-    outline: 2px solid var(--x4-row-highlight); outline-offset: -1px;
-    box-shadow: 0 0 10px var(--x4-row-highlight-glow);
-    color: var(--x4-text);
-}
-.cked-tile.is-src { opacity: 0.3; }
-.cked-tile.is-over { background: var(--x4-azure); border: 2px solid #ffffff; box-shadow: 0 0 14px var(--x4-glow); }
-.cked.sel-item .cked-gtile:not(.is-sel), .cked.sel-new .cked-gtile { border-color: rgba(77, 181, 255, 0.45); }
+/* a catalog button the layout already uses: check mark in the corner */
+.cked-used { display: none; position: absolute; top: 3px; right: 3px; width: 14px; height: 14px; color: var(--x4-azure-bright); }
+.cked-ptile.is-used .cked-used { display: block; }
+.cked.sel-item .cked-gtile:not(.is-sel), .cked.sel-new .cked-gtile { border-color: var(--x4-tint-45); }
 .cked-ghost {
     position: fixed; left: 0; top: 0; z-index: 10010;
     pointer-events: none;
@@ -186,22 +141,23 @@
 }
 .cked-gghost {
     height: 40px; padding: 0 14px;
-    display: flex; align-items: center;
+    display: flex; align-items: center; gap: 8px;
     color: var(--x4-text); font-size: 13px; font-weight: 700; white-space: nowrap;
 }
+.cked-gghost .x4-ico { color: var(--x4-text-off); }
 .cked.is-dragging, .cked.is-dragging * { cursor: grabbing !important; }
 
 /* ---------- slots (empty cells) ---------- */
 .cked-slot {
     min-height: 0;
-    border: 1px dashed var(--x4-border-strong); border-radius: 2px;
+    border: 1px dashed var(--x4-border-strong);
     touch-action: pan-y;
     cursor: pointer;
 }
 .cked.sel-new .cked-slot, .cked.sel-item .cked-slot, .cked.drag-new .cked-slot, .cked.drag-item .cked-slot {
-    border-color: var(--x4-azure-bright); background: rgba(77, 181, 255, 0.08);
+    border-color: var(--x4-azure-bright); background: var(--x4-tint-08);
 }
-.cked-slot.is-over { background: var(--x4-selected) !important; border: 2px solid #ffffff; }
+.cked-slot.is-over { background: var(--x4-selected) !important; border: 2px solid var(--x4-text); }
 
 /* ---------- layout side ---------- */
 .cked-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -216,12 +172,11 @@
     min-width: 0; min-height: 0;
     display: flex; flex-direction: column; gap: 6px;
     background: var(--x4-panel);
-    border: 1px solid var(--x4-border-strong); border-radius: 2px;
+    border: 1px solid var(--x4-border-strong);
     padding: 6px;
 }
 .cked-bhead { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .cked-bname { font-size: 13px; font-weight: 700; }
-.cked-kind > button { height: 30px; padding: 0 8px; font-size: 11px; }
 .cked-lamps { flex: none; font-size: 11px; color: var(--x4-text-off); padding: 2px 6px; border-left: 2px solid var(--x4-warning); }
 .cked-groups { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 2px; }
 .cked-groups.ins-end { box-shadow: inset 0 -4px 0 var(--x4-azure-bright); }
@@ -230,32 +185,34 @@
     display: flex; flex-direction: column; gap: 5px;
     padding: 5px;
     background: var(--x4-container);
-    border: 1px solid var(--x4-border-strong); border-left: 3px solid var(--x4-border-strong); border-radius: 2px;
+    border: 1px solid var(--x4-border-strong); border-left: 3px solid var(--x4-border-strong);
 }
-.cked-group.is-view { border-left-color: var(--x4-azure-bright); background: rgba(0, 105, 179, 0.16); }
+.cked-group.is-view { border-left-color: var(--x4-azure-bright); background: var(--x4-tint-dark-16); }
 .cked-group.is-over { border-color: var(--x4-azure-bright); }
 .cked-group.ins-before { box-shadow: 0 -4px 0 var(--x4-azure-bright); }
 .cked-ghead { display: flex; align-items: center; gap: 4px; }
+/* the group's handle: grip icon + number (tap = pick for a swap, drag = reorder) */
 .cked-grip {
-    flex: none; height: 34px; min-width: 48px; padding: 0 6px;
+    flex: none; height: 32px; min-width: 48px; padding: 0 6px;
     display: flex; align-items: center; justify-content: center; gap: 4px;
     background: var(--x4-panel);
-    border: 1px solid var(--x4-border-strong); border-radius: 2px;
+    border: 1px solid var(--x4-border-strong);
     touch-action: none; cursor: grab;
 }
-.cked-grip:hover { border-color: var(--x4-azure-bright); }
-.cked-dots { color: var(--x4-text-off); font-size: 15px; }
+@media (hover: hover) {
+    .cked-grip:hover { border-color: var(--x4-azure-bright); }
+}
+.cked-dots { width: 18px; height: 18px; color: var(--x4-text-off); }
 .cked-gnum { font-size: 13px; font-weight: 700; color: var(--x4-azure-bright); }
-.cked.sel-group .cked-grip { border-color: rgba(77, 181, 255, 0.6); }
+.cked.sel-group .cked-grip { border-color: var(--x4-tint-60); }
 .cked-grip.is-sel { background: var(--x4-azure-dark); outline: 2px solid var(--x4-row-highlight); outline-offset: -1px; box-shadow: 0 0 10px var(--x4-row-highlight-glow); }
-.cked-grip.is-sel .cked-dots, .cked-grip.is-sel .cked-gnum { color: #ffffff; }
-.cked-group:has(> .cked-ghead .cked-grip.is-sel) { border-color: var(--x4-azure-bright); }
+.cked-grip.is-sel .cked-dots, .cked-grip.is-sel .cked-gnum { color: var(--x4-text); }
+@supports selector(:has(a)) {
+    .cked-group:has(> .cked-ghead .cked-grip.is-sel) { border-color: var(--x4-azure-bright); }
+}
 .cked-group.is-src { opacity: 0.35; }
-.cked-gname, .cked-row2 { min-width: 0; height: 34px; padding: 0 8px; font-size: 14px; font-weight: 600; }
-.cked-gname:focus, .cked-row2:focus, .cked-search:focus { outline: 2px solid var(--x4-row-highlight); outline-offset: -1px; }
-.cked-gname { flex: 1 1 auto; }
-.cked-row2 { width: 100%; height: 30px; font-size: 12px; font-weight: 400; }
-.cked-gname::placeholder, .cked-row2::placeholder { color: var(--x4-text-off); text-transform: none; font-weight: 400; }
+.cked-gname { flex: 1 1 auto; height: 32px; padding: 0 8px; }
+.cked-row2 { width: 100%; height: 30px; padding: 0 8px; font-size: 12px; font-weight: 400; }
 .cked-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -265,7 +222,7 @@
 .cked-grid .cked-tile { min-height: 0; }
 .cked-add { flex: none; align-self: flex-start; }
 .cked-thrinfo { flex: 1 1 auto; display: flex; gap: 10px; padding: 8px; border: 1px dashed var(--x4-azure-bright); }
-.cked-thrbar { flex: 0 0 28px; background: linear-gradient(var(--x4-azure-bright), var(--x4-azure-xdark) 50%, var(--x4-warning)); border-radius: 2px; }
+.cked-thrbar { flex: 0 0 28px; background: linear-gradient(var(--x4-azure-bright), var(--x4-azure-xdark) 50%, var(--x4-warning)); }
 .cked-thrtext { font-size: 12px; line-height: 1.4; color: var(--x4-text-low); }
 /* tablet: column switch over the block (info panel + bottom block, or one full-height throttle lever) */
 .cked-colhead { padding-bottom: 6px; border-bottom: 1px solid var(--x4-border-strong); }
@@ -273,8 +230,7 @@
 .cked-thrnote { flex: none; }
 .cked-thrgroups .cked-group { border-left-color: var(--x4-azure-bright); }
 .cked-thrcap { flex: none; font-size: 12px; font-weight: 600; color: var(--x4-text-low); padding: 2px 6px; border-left: 2px solid var(--x4-azure-bright); }
-.cked-thrcap.is-over { color: #ff6b6b; border-left-color: #ff6b6b; }
-.cked-psel option:disabled { color: var(--x4-text-off); }
+.cked-thrcap.is-over { color: var(--x4-danger-text); border-left-color: var(--x4-danger-text); }
 /* tablet info panel: its page list (chips in order, first = start page) */
 .cked-panels { flex: none; display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--x4-border-strong); }
 .cked-pchips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -282,15 +238,15 @@
     display: flex; align-items: center; gap: 2px;
     padding: 2px;
     background: var(--x4-container);
-    border: 1px solid var(--x4-border-strong); border-radius: 2px;
+    border: 1px solid var(--x4-border-strong);
 }
 .cked-pchip.is-first { border-color: var(--x4-azure-bright); }
-.cked-pchip .cked-mini { min-width: 26px; height: 28px; padding: 0 4px; font-size: 11px; }
 .cked-pname { padding: 0 4px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .cked-pchip.is-first .cked-pname { color: var(--x4-azure-bright); }
 .cked-pchips .cked-psel { flex: 0 1 110px; height: 32px; }
-.cked-pchips > .cked-mini { height: 32px; }
 .cked-pnote { font-size: 11px; color: var(--x4-text-off); padding: 2px 6px; border-left: 2px solid var(--x4-warning); }
+/* "Info panel" + a dot when the pages differ from the original ones */
+.cked-plbl .cked-changed { width: 8px; height: 8px; margin-left: 4px; color: var(--x4-azure-bright); vertical-align: baseline; }
 
 /* phone pages: tabs + Add / Delete, the shown page's Lever and Panel (stays on top while the groups scroll) */
 .cked-pages {
@@ -298,28 +254,15 @@
     display: flex; flex-direction: column; gap: 6px;
     padding: 6px;
     background: var(--x4-panel);
-    border: 1px solid var(--x4-border-strong); border-radius: 2px;
+    border: 1px solid var(--x4-border-strong);
 }
 .cked[data-device="phone"] .cked-pages { width: 100%; max-width: 460px; margin-left: auto; margin-right: auto; }
 .cked-prow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .cked-plbl { flex: none; font-size: 12px; font-weight: 700; color: var(--x4-text-low); }
 .cked-ptabs { display: flex; gap: 2px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
-.cked-ptab {
-    height: 34px; min-width: 34px; padding: 0 8px; margin: 0;
-    background: var(--x4-button-bg); color: var(--x4-text);
-    border: 2px solid var(--x4-button-border); border-radius: 0;
-    font: inherit; font-size: 14px; font-weight: 700;
-    cursor: pointer; touch-action: manipulation;
-}
-.cked-ptab.is-on { background: var(--x4-selected); border-color: var(--x4-azure-bright); box-shadow: 0 0 8px var(--x4-glow); }
-.cked-ptab:active { background: var(--x4-button-click); }
-.cked-psel {
-    flex: 1 1 120px; min-width: 0; height: 34px; padding: 0 6px;
-    background: var(--x4-editbox-bg); color: var(--x4-text);
-    border: 1px solid var(--x4-editbox-border); border-radius: 0;
-    font: inherit; font-size: 13px; font-weight: 600;
-}
-.cked-psel:focus { outline: 2px solid var(--x4-row-highlight); outline-offset: -1px; }
+.cked-ptab { font-size: 14px; font-weight: 700; }
+.cked-ptab.is-on { box-shadow: 0 0 8px var(--x4-glow); }
+.cked-psel { flex: 1 1 120px; height: 32px; padding: 0 6px; font-size: 13px; }
 
 /* phone group grid (editor card): 2 columns, wide = full row - the phone page's own order */
 .cked-pgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 60px; gap: 5px; }
@@ -332,67 +275,68 @@
 /* an empty cell (before a full-width button or at the end of a half row): tap / drop a button here */
 .cked-phole {
     display: flex; align-items: center; justify-content: center;
-    border: 1px dashed var(--x4-border-strong, rgba(255,255,255,0.14));
+    border: 1px dashed var(--x4-border-strong);
     color: var(--x4-text-off); font-size: 12px;
 }
 .cked-phole::after { content: "empty"; }
-/* width toggle on each phone tile: ⇔ full width / ½ half width */
+/* width toggle on each list tile: full width / half width (small; its touch area is 44 px: x4kit .x4-hit) */
 .cked-gtile { position: relative; }
-.cked-wbtn {
-    position: absolute; top: 3px; right: 3px;
-    min-width: 26px; height: 22px; padding: 0 5px;
-    font: 600 13px/20px var(--x4-font, sans-serif);
-    color: var(--x4-text); background: #003c66;
-    border: 1px solid rgba(0,105,179,0.63); border-radius: 0; cursor: pointer;
+.cked-wbtn { position: absolute; top: 3px; right: 3px; width: 26px; height: 22px; min-width: 0; padding: 0; border-width: 1px; }
+.cked-wbtn .x4-ico { width: 16px; height: 16px; }
+@media (pointer: coarse) {
+    .cked-wbtn { min-width: 0; min-height: 0; }
 }
-.cked-wbtn:hover { background: #0095ff; }
-.cked-wbtn:active { background: #202020; }
 .cked-pslot {
     grid-column: 1 / span 2;
-    display: flex; align-items: center; justify-content: center;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
     font-size: 12px; color: var(--x4-text-off);
 }
+.cked-pslot .x4-ico { width: 14px; height: 14px; }
 
-/* ---------- phone (on the device): layout list on top, palette at the bottom ---------- */
+/* ---------- phone (on the device): layout list on top, palette at the bottom; every control 44 px ---------- */
 .cked[data-device="phone"][data-variant="device"] .cked-top { flex-wrap: wrap; gap: 6px; padding: 6px; }
 .cked[data-device="phone"][data-variant="device"] .cked-titles { flex: 1 1 auto; justify-content: center; }
 .cked[data-device="phone"][data-variant="device"] .cked-note { display: none; }
 .cked[data-device="phone"][data-variant="device"] .cked-tools { flex: 1 1 100%; gap: 5px; }
-.cked[data-device="phone"][data-variant="device"] .cked-tools > .cked-btn { flex: 1 1 0; min-width: 0; height: 42px; padding: 0 4px; font-size: 12px; }
-.cked[data-device="phone"][data-variant="device"] .cked-mode > button { height: 38px; padding: 0 10px; }
+.cked[data-device="phone"][data-variant="device"] .cked-tools > .x4-btn { flex: 1 1 0; min-width: 0; height: 44px; padding: 0 4px; font-size: 12px; }
+.cked[data-device="phone"][data-variant="device"] .cked-mode > button { height: 44px; padding: 0 10px; }
 /* status = a toast over the selection bar: a message never moves the buttons */
 .cked[data-device="phone"][data-variant="device"] .cked-status {
     position: absolute; left: 6px; right: 6px; top: 100%; margin-top: 4px;
     padding: 8px 10px;
-    background: rgba(0, 0, 0, 0.92); border: 1px solid var(--x4-border-strong); border-radius: 2px;
+    background: rgba(0, 0, 0, 0.92); border: 1px solid var(--x4-border-strong);
     text-align: center; white-space: normal;
     pointer-events: none;
     opacity: 0; transition: opacity 0.2s;
 }
 .cked[data-device="phone"][data-variant="device"] .cked-status.is-shown { opacity: 1; }
-.cked[data-device="phone"][data-variant="device"] .cked-status.is-err { border-color: #ff6b6b; }
+.cked[data-device="phone"][data-variant="device"] .cked-status.is-err { border-color: var(--x4-danger-text); }
 .cked[data-device="phone"][data-variant="device"] .cked-status.is-ok { border-color: var(--x4-positive); }
-.cked[data-device="phone"][data-variant="device"] .cked-bar { min-height: 52px; padding: 5px 6px; gap: 6px; }
+.cked[data-device="phone"][data-variant="device"] .cked-bar { min-height: 56px; padding: 5px 6px; gap: 6px; }
 .cked[data-device="phone"][data-variant="device"] .cked-bartext { font-size: 12px; }
 .cked[data-device="phone"][data-variant="device"] .cked-barchip { padding: 0 6px; max-width: 46%; }
 .cked[data-device="phone"][data-variant="device"] .cked-barchip .lbl { overflow: hidden; text-overflow: ellipsis; }
-.cked[data-device="phone"][data-variant="device"] .cked-barbtns .cked-btn { height: 40px; padding: 0 8px; font-size: 11px; }
+.cked[data-device="phone"][data-variant="device"] .cked-barbtns .x4-btn { height: 44px; padding: 0 8px; font-size: 11px; }
 .cked[data-device="phone"][data-variant="device"] .cked-body { flex-direction: column; padding: 6px; gap: 6px; }
 .cked[data-device="phone"][data-variant="device"] .cked-main { flex: 1 1 58%; }
 .cked[data-device="phone"][data-variant="device"] .cked-pal { flex: 0 0 40%; }
+.cked[data-device="phone"][data-variant="device"] .cked-search { height: 44px; }
 .cked[data-device="phone"][data-variant="device"] .cked-palcats { flex-wrap: nowrap; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; }
 .cked[data-device="phone"][data-variant="device"] .cked-palcats::-webkit-scrollbar { display: none; }
-.cked[data-device="phone"][data-variant="device"] .cked-chip { height: 32px; flex: none; }
+.cked[data-device="phone"][data-variant="device"] .x4-chip { height: 44px; flex: none; padding: 0 12px; }
 .cked[data-device="phone"][data-variant="device"] .cked-palgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .cked[data-device="phone"][data-variant="device"] .cked-groups { flex: none; }
-.cked[data-device="phone"][data-variant="device"] .cked-grip { min-width: 56px; height: 42px; }
-.cked[data-device="phone"][data-variant="device"] .cked-gname { height: 42px; }
-.cked[data-device="phone"][data-variant="device"] .cked-mini { min-width: 42px; height: 42px; }
+.cked[data-device="phone"][data-variant="device"] .cked-grip { min-width: 56px; height: 44px; }
+.cked[data-device="phone"][data-variant="device"] .cked-gname { height: 44px; }
+.cked[data-device="phone"][data-variant="device"] .cked-ghead .x4-btn { min-width: 44px; height: 44px; }
 .cked[data-device="phone"][data-variant="device"] .cked-add { height: 44px; align-self: stretch; }
-.cked[data-device="phone"][data-variant="device"] .cked-ptab { height: 42px; min-width: 40px; }
-.cked[data-device="phone"][data-variant="device"] .cked-pages .cked-mini,
+.cked[data-device="phone"][data-variant="device"] .cked-ptab { height: 44px; min-width: 44px; }
+.cked[data-device="phone"][data-variant="device"] .cked-pages .x4-btn,
 .cked[data-device="phone"][data-variant="device"] .cked-pages .cked-kind > button,
-.cked[data-device="phone"][data-variant="device"] .cked-psel { height: 42px; }
+.cked[data-device="phone"][data-variant="device"] .cked-psel { height: 44px; min-width: 44px; }
+.cked[data-device="phone"][data-variant="device"] .cked-wbtn::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px;
+}
 @media (max-width: 370px) {
     .cked[data-device="phone"][data-variant="device"] .cked-palgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .cked[data-device="phone"][data-variant="device"] .cked-title { font-size: 13px; }
@@ -406,8 +350,8 @@
 .cked-pvhost {
     position: relative; flex: none; min-width: 0; min-height: 0;
     display: flex; align-items: center; justify-content: center;
-    background: repeating-linear-gradient(45deg, #04070a 0 10px, #020305 10px 20px);
-    border: 1px solid var(--x4-border-strong); border-radius: 2px;
+    background: repeating-linear-gradient(45deg, #04070a 0 10px, var(--x4-page-bg) 10px 20px);
+    border: 1px solid var(--x4-border-strong);
     overflow: hidden;
 }
 .cked-pvbox { position: relative; overflow: hidden; box-shadow: 0 0 0 1px var(--x4-azure-dark), 0 0 24px rgba(0, 0, 0, 0.9); }
@@ -419,7 +363,7 @@
     font-size: 11px; font-weight: 700; white-space: nowrap;
     pointer-events: none;
 }
-/* tablet preview: canvas px (1800 x 1200), scaled by editor.js */
+/* tablet preview: canvas px (1800 x 1200), scaled by editor/preview.js */
 .ckpv-tablet { background: radial-gradient(ellipse at 50% 30%, #03111c, #000000 70%); }
 .ckpv-fix {
     position: absolute;
@@ -428,12 +372,12 @@
     color: var(--x4-text-off); font-size: 18px; font-weight: 600;
     overflow: hidden; pointer-events: none;
 }
-.ckpv-fix.t-frame { border-color: rgba(77, 181, 255, 0.25); background: rgba(0, 30, 51, 0.25); }
+.ckpv-fix.t-frame { border-color: var(--x4-tint-25); background: rgba(0, 30, 51, 0.25); }
 .ckpv-fix.t-mfd { background: rgba(0, 30, 51, 0.55); font-size: 44px; color: rgba(255, 255, 255, 0.22); }
 .ckpv-fix.t-mfdbutton, .ckpv-fix.t-button { background: rgba(0, 0, 0, 0.6); font-size: 16px; }
 .ckpv-fix.t-lamp { border-color: rgba(255, 139, 0, 0.45); color: rgba(255, 139, 0, 0.75); font-size: 14px; }
 .ckpv-fixnote { position: absolute; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--x4-border-strong); color: var(--x4-text-off); font-size: 40px; }
-.ckpv-frame { position: absolute; border: 2px solid rgba(77, 181, 255, 0.35); background: rgba(0, 30, 51, 0.3); border-radius: 2px; pointer-events: none; }
+.ckpv-frame { position: absolute; border: 2px solid var(--x4-tint-35); background: rgba(0, 30, 51, 0.3); border-radius: 2px; pointer-events: none; }
 .ckpv-area { position: absolute; }
 .ckpv-head { position: absolute; left: 0; top: 0; height: 28px; right: 60px; display: flex; align-items: center; gap: 6px; }
 .ckpv-pg {
@@ -442,7 +386,7 @@
     border: 1px solid var(--x4-border-strong); border-radius: 2px;
     font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
 }
-.ckpv-pg.is-on { background: var(--x4-selected); color: #ffffff; border-color: var(--x4-azure-bright); }
+.ckpv-pg.is-on { background: var(--x4-selected); color: var(--x4-text); border-color: var(--x4-azure-bright); }
 .ckpv-cap { font-size: 14px; font-weight: 600; color: var(--x4-text-low); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ckpv-row2 { position: absolute; left: 0; height: 20px; line-height: 20px; }
 .ckpv .cked-tile, .ckpv .cked-slot { position: absolute; min-height: 0; }
@@ -450,7 +394,7 @@
 .ckpv-tablet .cked-tile .sym { width: 42px; height: 42px; }
 .ckpv-tablet .cked-tile .lbl { font-size: 15px; }
 .ckpv-tablet .cked-tile.is-sel, .ckpv-tablet .cked-tile.is-over, .ckpv-tablet .cked-slot.is-over { border-width: 4px; }
-.ckpv-thr { position: absolute; display: flex; gap: 20px; padding: 10px; border: 2px dashed rgba(77, 181, 255, 0.5); }
+.ckpv-thr { position: absolute; display: flex; gap: 20px; padding: 10px; border: 2px dashed var(--x4-tint-50); }
 .ckpv-thrside { flex: 1; white-space: pre-line; font-size: 22px; line-height: 1.8; color: var(--x4-text-low); }
 .ckpv-lever {
     flex: 0 0 70px; position: relative;
@@ -461,7 +405,7 @@
     content: ""; position: absolute; left: 4px; right: 4px; top: 50%; height: 44px; margin-top: -22px;
     background: var(--x4-azure); border: 1px solid var(--x4-azure-bright); border-radius: 2px;
 }
-/* phone preview: CSS px of a 412 x 915 phone (same proportions as phone.css), scaled by editor.js */
+/* phone preview: CSS px of a 412 x 915 phone (same proportions as phone.css), scaled by editor/preview.js */
 .ckpv-phone {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 36px minmax(0, 1fr);
     gap: 6px; padding: 6px;

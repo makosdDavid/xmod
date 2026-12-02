@@ -1,9 +1,10 @@
-/* Layout admin page (admin.html). Colours / font: assets/fonts/x4ui.css; the editor itself: cockpits/custom/editor.css */
+/* Layout admin page (admin.html). Colours / font: assets/fonts/x4ui.css; controls: assets/ui/x4kit.css (imported by
+   the editor's cockpits/custom/editor.css); the editor itself: cockpits/custom/editor.css */
 html, body { height: 100%; margin: 0; }
 body {
     display: flex; flex-direction: column;
     min-width: 900px;
-    background: #020305;
+    background: var(--x4-page-bg);
     color: var(--x4-text);
     font-family: var(--x4-font);
     font-size: 14px;
@@ -19,30 +20,19 @@ body {
 .adm-brand { font-size: 16px; font-weight: 700; white-space: nowrap; }
 .adm-brand span { color: var(--x4-azure-bright); margin-left: 6px; }
 .adm-devs { display: flex; gap: 6px; }
+/* device tabs: kit buttons (.x4-btn.x4-btn--lg) in the game's tab colour (row_title_background), two text lines */
 .adm-dev {
-    height: 44px; padding: 0 14px; margin: 0;
-    display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+    flex-direction: column; align-items: flex-start; gap: 0;
     background: var(--x4-tab); color: var(--x4-text-low);
-    border: 2px solid var(--x4-button-border); border-radius: 0;
-    font: inherit; cursor: pointer; text-align: left;
+    text-align: left; line-height: 1.2;
 }
 .adm-dev b { font-size: 14px; font-weight: 700; color: var(--x4-text); }
-.adm-dev small { font-size: 11px; color: var(--x4-text-off); }
-.adm-dev:hover { background: var(--x4-button-hover); }
-.adm-dev.is-on { background: var(--x4-selected); border-color: var(--x4-azure-bright); }
+.adm-dev small { font-size: 11px; font-weight: 400; color: var(--x4-text-off); }
 .adm-dev.is-on small { color: var(--x4-text-low); }
 .adm-info { flex: 1; min-width: 0; display: flex; gap: 14px; justify-content: flex-end; font-size: 12px; color: var(--x4-text-low); white-space: nowrap; }
 .adm-info .is-ok { color: var(--x4-positive); }
-.adm-info .is-err { color: #ff6b6b; }
-.adm-link {
-    flex: none; height: 34px; padding: 0 12px;
-    display: flex; align-items: center;
-    background: var(--x4-button-bg);
-    border: 2px solid var(--x4-button-border); border-radius: 0;
-    color: var(--x4-text); text-decoration: none;
-    font-size: 12px; font-weight: 700;
-}
-.adm-link:hover { background: var(--x4-button-hover); }
+.adm-info .is-err { color: var(--x4-danger-text); }
+.adm-link { flex: none; font-size: 12px; font-weight: 700; }
 .adm-stage { position: relative; flex: 1 1 auto; min-height: 0; }
 .adm-msg { padding: 40px; color: var(--x4-text-low); font-size: 15px; }
-.adm-msg.is-err { color: #ff6b6b; }
+.adm-msg.is-err { color: var(--x4-danger-text); }

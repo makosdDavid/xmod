@@ -22,7 +22,8 @@ import { bind } from "../core/binder.js";
 import { fillSymbol } from "../core/engine/symbols.js";
 import { HELPER, helperGet, scheduleHealth, initThrottle, bindThrottleButtons, setThrottle, getValue } from "./throttle.js";
 import { startShell, fetchCatalog, fetchSaved, putLayout, cssOnce } from "../cockpits/custom/ckshell.js";
-import { catalogIndex, normalize, storedConfig } from "../cockpits/custom/layoutgen.js";
+import { catalogIndex, normalize, storedConfig, leverHtml } from "../cockpits/custom/layoutgen.js";
+import { renderGrid } from "./grid.js";
 
 const body = document.body;
 
@@ -44,94 +45,6 @@ const panelEl = document.getElementById("panel");
 
 function cachedLayout() {
     try { return JSON.parse(localStorage.getItem(LAYOUT_KEY) || "null"); } catch { return null; }
-}
-
-// one catalog item -> a button with the binder's data-* attributes (same markup as the former static grid)
-function gridButton(item, wide) {
-    const def = { ...(item.def || {}), ...(item.phone || {}) };
-    const throttle = item.phone?.throttle ?? item.throttle;
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "pb " + (throttle === 0 ? "stop" : throttle !== undefined ? "hbtn" : "gbtn") + (wide ? " wide" : "");
-    if (def.symbol && !item.svg) b.dataset.sym = def.symbol;
-    if (throttle !== undefined) b.dataset.throttle = String(throttle);
-    if (def.action) b.dataset.action = def.action;
-    else if (def.hold) {
-        b.dataset.hold = def.hold;
-        if (def.latch) b.dataset.latch = def.latch;
-    }
-    if (def.state) b.dataset.if = def.state;
-    if (def.blocked) b.setAttribute("data-class-is-blocked", def.blocked);
-    if (def.show) b.dataset.show = def.show;
-    for (const [cls, cond] of Object.entries(def.classes || {})) b.setAttribute(`data-class-${cls}`, cond);
-    const sym = document.createElement("span");
-    sym.className = "sym";
-    if (item.svg) sym.innerHTML = item.svg;          // catalog.json (own file): full ahead / full back arrows
-    const lbl = document.createElement("span");
-    lbl.className = "lbl";
-    lbl.textContent = item.text || item.name || item.id;
-    b.append(sym, lbl);
-    return b;
-}
-
-// a composite (4 narrow weapon-group buttons): one full-width row with its caption
-function gridSet(item) {
-    const set = document.createElement("div");
-    set.className = "pb-set wide";
-    if (item.show) set.dataset.show = item.show;
-    const cap = document.createElement("span");
-    cap.className = "pb-set-cap";
-    cap.textContent = item.text || item.name;
-    const row = document.createElement("div");
-    row.className = "pb-set-row";
-    item.parts.forEach((p, k) => {
-        const b = gridButton({ id: p.id, def: p.def, text: String(k + 1) }, false);
-        b.classList.add("mini");
-        row.append(b);
-    });
-    set.append(cap, row);
-    return set;
-}
-
-// one page's button groups -> its grid (2 columns; a group name = a header row; wide = a full row)
-function renderGrid(grid, groups, index) {
-    grid.textContent = "";
-    const rows = [];
-    let col = 0;
-    for (const g of groups) {
-        if (g.name) {
-            const head = document.createElement("div");
-            head.className = "pg-head";
-            head.textContent = g.name;
-            grid.append(head);
-            rows.push("auto");
-            col = 0;
-        }
-        for (const e of g.items) {
-            const item = index.get(e.id);
-            if (!item) continue;
-            const wide = !!e.wide || item.span === 2;
-            if (wide) {
-                rows.push("minmax(var(--row-min), 1fr)");
-                col = 0;
-                grid.append(item.span === 2 ? gridSet(item) : gridButton(item, true));
-                continue;
-            }
-            const el = item.spacer ? Object.assign(document.createElement("div"), { className: "pb-gap" }) : gridButton(item, false);
-            if (col === 0) {
-                rows.push("minmax(var(--row-min), 1fr)");
-                el.style.gridColumnStart = "1";        // a new row (also after a group that ended half-way)
-            }
-            grid.append(el);
-            col = (col + 1) % 2;
-        }
-        col = 0;                                       // the next group starts on a new row
-    }
-    grid.style.gridTemplateRows = rows.join(" ") || "minmax(var(--row-min), 1fr)";
-    grid.classList.toggle("is-empty", !rows.length);
-    for (const el of grid.querySelectorAll("[data-sym]")) {
-        fillSymbol(el.querySelector(".sym"), el.dataset.sym);
-    }
 }
 
 // ---- MFD panel of a page: the tablet's info-panel engine (core/engine/mfd.js), mounted only while its page is shown
@@ -222,7 +135,7 @@ function buildPages(cfg, catalog) {
         const grid = document.createElement("div");
         grid.className = "pgrid";
         el.append(grid);
-        renderGrid(grid, pc.groups, index);
+        renderGrid(grid, pc.groups, index, fillSymbol);
         pagesEl.append(el);
         unbinds.push(bind(grid));
         bindThrottleButtons(grid);
@@ -366,6 +279,8 @@ document.addEventListener("visibilitychange", keepAwake);
 
 // ------------------------------------------------------------------ start
 
+// the lever: the same markup as the tablet's throttle module (layoutgen.js leverHtml) in place of phone.html's placeholder
+document.getElementById("thr").outerHTML = leverHtml();
 initThrottle({ feedback });
 updateStatus();
 refreshFs();

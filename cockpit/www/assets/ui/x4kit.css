@@ -1,0 +1,134 @@
+/* X4 UI kit: the shared controls of the layout editor (cockpits/custom/editor.css) and the admin page (admin/admin.css).
+   Look locked to the game (assets/fonts/x4ui.css = libraries/colors.xml + widget_fullscreen.lua states; load it first):
+   flat, square, button_background_default fill + 2px button_border_default, button_highlight_default (#0095ff) on
+   mouse-over AND keyboard focus, the "click" fill (#202020) while pressed, the inactive greys when disabled, selection =
+   row_background_selected + azure_bright border. Icons: assets/ui/icons.js (.x4-ico).
+   Hover only where a mouse can hover (@media (hover: hover)): no sticky hover on touch screens. Touch screens
+   (@media (pointer: coarse)): every control at least 44 x 44 px. Old iPad Safari: no color-mix(), no nesting, no :has().
+
+   .x4-btn            button (also on <a>); variants: .is-on (selected), .x4-btn--primary (the main action, selected
+                      look), .x4-btn--danger, .x4-btn--icon (square, icon only), .x4-btn--ghost (no fill / frame);
+                      sizes: default 36 px, .x4-btn--sm 32 px, .x4-btn--xs 28 px, .x4-btn--lg 44 px
+   .x4-seg            segmented control: a row of buttons, the chosen one .is-on (aria-pressed)
+   .x4-chip           small toggle (filters), .is-on = selected
+   .x4-field          text box / select (editbox_background_default + editbox_border)
+   .x4-tile           a pickable / draggable button tile: .is-press, .is-sel, .is-src, .is-over
+   .x4-ico            an icon (1.25em square, currentColor) */
+
+/* ---------- buttons ---------- */
+.x4-btn, .x4-seg > button, .x4-chip {
+    box-sizing: border-box;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    margin: 0;
+    background: var(--x4-button-bg);
+    color: var(--x4-text);
+    border: 2px solid var(--x4-button-border); border-radius: 0;
+    font-family: var(--x4-font); font-weight: 600; line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+.x4-btn { height: 36px; min-width: 36px; padding: 0 12px; font-size: 14px; }
+.x4-btn--sm { height: 32px; min-width: 32px; padding: 0 8px; font-size: 13px; }
+.x4-btn--xs { height: 28px; min-width: 28px; padding: 0 6px; font-size: 12px; }
+.x4-btn--lg { height: 44px; min-width: 44px; padding: 0 14px; font-size: 14px; }
+.x4-btn--icon { padding: 0; }
+.x4-btn--icon .x4-ico { width: 20px; height: 20px; }
+.x4-btn--sm.x4-btn--icon .x4-ico, .x4-btn--xs.x4-btn--icon .x4-ico { width: 18px; height: 18px; }
+.x4-btn--ghost { background: transparent; border-color: transparent; color: var(--x4-text-low); }
+.x4-btn--danger { color: var(--x4-danger-text); }
+
+/* selected (a chosen tab / option / toggle) and the primary action: row_background_selected + azure_bright border */
+.x4-btn.is-on, .x4-btn--primary, .x4-seg > button.is-on, .x4-chip.is-on {
+    background: var(--x4-selected);
+    border-color: var(--x4-azure-bright);
+    color: var(--x4-text);
+}
+
+@media (hover: hover) {
+    .x4-btn:hover:not(:disabled), .x4-seg > button:hover:not(:disabled), .x4-chip:hover:not(:disabled) {
+        background: var(--x4-button-hover);
+        color: var(--x4-text);
+    }
+}
+/* keyboard focus = the game's keyboard highlight (button_highlight_default) + the selection outline so it stays
+   visible on every background */
+.x4-btn:focus, .x4-seg > button:focus, .x4-chip:focus { outline: none; }
+.x4-btn:focus-visible, .x4-seg > button:focus-visible, .x4-chip:focus-visible {
+    background: var(--x4-button-hover);
+    color: var(--x4-text);
+    outline: 2px solid var(--x4-row-highlight); outline-offset: 1px;
+}
+.x4-btn:active:not(:disabled), .x4-seg > button:active:not(:disabled), .x4-chip:active:not(:disabled) {
+    background: var(--x4-button-click);
+}
+.x4-btn:disabled, .x4-seg > button:disabled, .x4-chip:disabled {
+    background: var(--x4-button-off-bg);
+    border-color: var(--x4-button-off-border);
+    color: var(--x4-button-off-text);
+    cursor: default;
+}
+
+/* ---------- segmented control ---------- */
+.x4-seg { display: inline-flex; gap: 2px; flex: none; }
+.x4-seg > button { height: 32px; padding: 0 12px; font-size: 13px; }
+.x4-seg--xs > button { height: 28px; padding: 0 8px; font-size: 12px; }
+
+/* ---------- chip ---------- */
+.x4-chip { height: 28px; padding: 0 8px; font-size: 12px; }
+
+/* ---------- field ---------- */
+.x4-field {
+    box-sizing: border-box;
+    min-width: 0;
+    margin: 0;
+    background: var(--x4-editbox-bg);
+    color: var(--x4-text);
+    border: 1px solid var(--x4-editbox-border); border-radius: 0;
+    font-family: var(--x4-font); font-size: 14px; font-weight: 600;
+    -webkit-user-select: text; user-select: text;
+}
+.x4-field::placeholder { color: var(--x4-text-off); text-transform: none; font-weight: 400; }
+.x4-field:focus { outline: 2px solid var(--x4-row-highlight); outline-offset: -1px; }
+.x4-field:disabled { background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); color: var(--x4-button-off-text); }
+select.x4-field option:disabled { color: var(--x4-text-off); }
+
+/* ---------- tile (a button of the catalog / of the layout: pick, drag, drop target) ---------- */
+.x4-tile {
+    box-sizing: border-box;
+    position: relative;
+    min-width: 0;
+    background: var(--x4-azure-xdark);
+    color: var(--x4-text-low);
+    border: 1px solid var(--x4-border-strong); border-radius: 0;
+    cursor: pointer;
+    transition: transform 0.25s ease, border-color 0.15s, background-color 0.15s;
+}
+@media (hover: hover) {
+    .x4-tile:hover { border-color: var(--x4-tint-60); }
+}
+.x4-tile:focus { outline: none; }
+.x4-tile:focus-visible { outline: 2px solid var(--x4-row-highlight); outline-offset: 1px; }
+.x4-tile.is-press { transform: scale(0.94); border-color: var(--x4-azure-bright); }
+/* selected = the game's 2px table_row_highlight outline with its glow */
+.x4-tile.is-sel {
+    background: var(--x4-azure-dark);
+    outline: 2px solid var(--x4-row-highlight); outline-offset: -1px;
+    box-shadow: 0 0 10px var(--x4-row-highlight-glow);
+    color: var(--x4-text);
+}
+.x4-tile.is-src { opacity: 0.3; }
+.x4-tile.is-over { background: var(--x4-azure); border: 2px solid var(--x4-text); box-shadow: 0 0 14px var(--x4-glow); }
+
+/* ---------- icon ---------- */
+.x4-ico { width: 1.25em; height: 1.25em; flex: none; display: inline-block; vertical-align: middle; overflow: visible; }
+
+/* ---------- touch screens: 44 px targets ---------- */
+@media (pointer: coarse) {
+    .x4-btn, .x4-seg > button, .x4-chip { min-height: 44px; min-width: 44px; }
+    .x4-field { min-height: 44px; }
+    /* a small control inside a tile keeps its look; its touch area reaches 44 px (the control is positioned) */
+    .x4-hit::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+}
