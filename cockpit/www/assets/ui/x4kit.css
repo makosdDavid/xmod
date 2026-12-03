@@ -15,7 +15,8 @@
    .x4-tile           a pickable / draggable button tile: .is-press, .is-sel, .is-src, .is-over
    .x4-ico            an icon (1.25em square, currentColor)
    .x4-toasts/.x4-toast  toast stack (cockpits/custom/ui/toast.js): .is-ok / .is-warn / .is-err
-   .x4-menu*          popover menu (ui/menu.js); .x4-sheet*  confirm sheet (ui/sheet.js); .dnd-*  drag and drop (ui/dnd.js) */
+   .x4-menu*          popover menu (ui/menu.js); .x4-pop*  info popover (ui/menu.js openPopover)
+   .x4-meter          capacity meter ("3 / 6" + a thin bar); .x4-sheet*  confirm sheet (ui/sheet.js); .dnd-*  drag and drop (ui/dnd.js) */
 
 /* ---------- buttons ---------- */
 .x4-btn, .x4-seg > button, .x4-chip {
@@ -227,6 +228,34 @@ select.x4-field option:disabled { color: var(--x4-text-off); }
 .x4-menu-ico .x4-ico { width: 18px; height: 18px; }
 .x4-menu-label { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .x4-menu-hint { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; color: var(--x4-text-off); }
+
+/* ---------- info popover (ui/menu.js openPopover): the menu's frame, a title line and a few short paragraphs ---------- */
+.x4-pop {
+    box-sizing: border-box;
+    position: fixed; z-index: 10040;
+    width: max-content; max-width: min(360px, calc(100vw - 16px));
+    overflow-y: auto; overscroll-behavior: contain;
+    padding: 0 12px 10px;
+    background: #000000;
+    border: 2px solid var(--x4-button-border);
+    color: var(--x4-text);
+    font-family: var(--x4-font);
+    scrollbar-width: thin; scrollbar-color: var(--x4-scrollbar) transparent;
+}
+.x4-pop:focus { outline: none; }
+.x4-pop:focus-visible { outline: 2px solid var(--x4-row-highlight); outline-offset: 1px; }
+.x4-pop-title { padding: 8px 0 5px; margin-bottom: 6px; font-size: 13px; font-weight: 700; border-bottom: 3px solid var(--x4-title-line); }
+.x4-pop-text { margin: 6px 0 0; font-size: 13px; font-weight: 400; line-height: 1.4; color: var(--x4-text-low); }
+.x4-pop-text.is-dim { color: var(--x4-text-off); font-size: 12px; }
+
+/* ---------- capacity meter: "used / max" + a thin bar (.is-full: at the limit, .is-over: beyond it) ---------- */
+.x4-meter { display: inline-flex; align-items: center; gap: 6px; flex: none; font-family: var(--x4-font); font-size: 11px; font-weight: 700; color: var(--x4-text-low); white-space: nowrap; }
+.x4-meter-bar { position: relative; width: 40px; height: 4px; background: var(--x4-slider-bg); overflow: hidden; }
+.x4-meter-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--x4-azure-bright); }
+.x4-meter.is-full { color: var(--x4-warning); }
+.x4-meter.is-full .x4-meter-fill { background: var(--x4-warning); }
+.x4-meter.is-over { color: var(--x4-danger-text); }
+.x4-meter.is-over .x4-meter-fill { background: var(--x4-danger-text); }
 
 /* ---------- confirm sheet (cockpits/custom/ui/sheet.js): centred; at the bottom on narrow screens ---------- */
 .x4-sheet-back {

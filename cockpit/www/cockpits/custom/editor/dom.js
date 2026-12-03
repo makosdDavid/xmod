@@ -43,6 +43,18 @@ export function seg(options, value, onPick, cls, fk) {
     return s;
 }
 
+// capacity meter (x4kit .x4-meter): "used / max" + a bar; at the limit .is-full, beyond it .is-over
+export function meter(used, max, title) {
+    const m = h("span", "x4-meter" + (used > max ? " is-over" : used >= max ? " is-full" : ""), { title, role: "img",
+        "aria-label": `${title ? `${title}: ` : ""}${used} of ${max}` });
+    const bar = h("span", "x4-meter-bar");
+    const fill = h("span", "x4-meter-fill");
+    fill.style.width = `${Math.min(100, Math.round((used / Math.max(1, max)) * 100))}%`;
+    bar.append(fill);
+    m.append(h("span", "x4-meter-num", { text: `${used} / ${max}`, "aria-hidden": "true" }), bar);
+    return m;
+}
+
 // symbol + label of a catalog item in a tile / chip / ghost
 export function tileContent(tile, item, isTablet) {
     const sym = h("span", "sym");

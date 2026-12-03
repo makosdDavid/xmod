@@ -3,7 +3,6 @@
 html, body { height: 100%; margin: 0; }
 body {
     display: flex; flex-direction: column;
-    min-width: 900px;
     background: var(--x4-page-bg);
     color: var(--x4-text);
     font-family: var(--x4-font);
@@ -19,7 +18,7 @@ body {
 }
 .adm-brand { font-size: 16px; font-weight: 700; white-space: nowrap; }
 .adm-brand span { color: var(--x4-azure-bright); margin-left: 6px; }
-.adm-devs { display: flex; gap: 6px; }
+.adm-devs { display: flex; gap: 6px; min-width: 0; }
 /* device tabs: kit buttons (.x4-btn.x4-btn--lg) in the game's tab colour (row_title_background), two text lines */
 .adm-dev {
     flex-direction: column; align-items: flex-start; gap: 0;
@@ -27,12 +26,30 @@ body {
     text-align: left; line-height: 1.2;
 }
 .adm-dev b { font-size: 14px; font-weight: 700; color: var(--x4-text); }
-.adm-dev small { font-size: 11px; font-weight: 400; color: var(--x4-text-off); }
+.adm-dev small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 400; color: var(--x4-text-off); }
 .adm-dev.is-on small { color: var(--x4-text-low); }
 .adm-info { flex: 1; min-width: 0; display: flex; gap: 14px; justify-content: flex-end; font-size: 12px; color: var(--x4-text-low); white-space: nowrap; }
+.adm-info > span { overflow: hidden; text-overflow: ellipsis; }
+.adm-info time { color: var(--x4-text); }
 .adm-info .is-ok { color: var(--x4-positive); }
 .adm-info .is-err { color: var(--x4-danger-text); }
 .adm-link { flex: none; font-size: 12px; font-weight: 700; }
 .adm-stage { position: relative; flex: 1 1 auto; min-height: 0; }
 .adm-msg { padding: 40px; color: var(--x4-text-low); font-size: 15px; }
 .adm-msg.is-err { color: var(--x4-danger-text); }
+
+/* mid width: helper status and save time on two lines */
+@media (max-width: 1279px) {
+    .adm-info { flex-direction: column; align-items: flex-end; gap: 2px; }
+}
+/* below 900 px: the top bar wraps (brand + device tabs, then the status line and the device link) */
+@media (max-width: 899px) {
+    .adm-top { flex-wrap: wrap; height: auto; gap: 6px 12px; padding: 6px 10px; }
+    .adm-devs { flex: 1 1 auto; }
+    .adm-dev { flex: 1 1 0; min-width: 0; }
+    .adm-info { order: 3; flex: 1 1 auto; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; }
+    .adm-link { order: 4; }
+}
+@media (max-width: 520px) {
+    .adm-brand span { display: none; }
+}

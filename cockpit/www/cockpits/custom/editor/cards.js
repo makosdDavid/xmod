@@ -7,9 +7,9 @@
 import { t } from "../../../core/engine/i18n.js";
 import { BLOCK_IDS, BLOCK_NAMES, MAX_CELLS, MAX_PHONE_ITEMS, MAX_PHONE_PAGES, PHONE_PANELS, PANEL_PAGES, MAX_PANEL_PAGES,
     DEFAULT_PANELS, listFlow, THRCOL_H, THRCOL_MAX_ROWS, thrcolHeight, thrcolFreeRows } from "../layoutgen.js";
-import { h, btn, seg, tileContent, sync } from "./dom.js";
+import { h, btn, seg, meter, tileContent, sync } from "./dom.js";
 import { icon } from "../../../assets/ui/icons.js";
-import { openMenu } from "../ui/menu.js";
+import { openMenu, openPopover } from "../ui/menu.js";
 import * as M from "./model.js";
 
 // a placed button (data-k="item": pick / drag / drop target), also used by the admin preview. li = an item of a
@@ -24,7 +24,9 @@ export function tileAt(ed, item, b, gi, pos, li) {
 
 // ed: the editor's internal API (editor.js): cfg, index, isTablet, admin, devName, view, page, ctx, tv (texts version),
 // commit, say, pushUndo, refreshTools, renderPreview, moveGroup, deleteGroup, addGroup, showPageTab, addPage,
-// deletePage(i), showGroup, panelName, nameOf, panel: { place(page, b, idx), remove(page) }
+// deletePage(i), showGroup, setMode(m), panelName, nameOf, panel: { place(page, b, idx), remove(page) }
+// A tablet column: ONE compact header (name, Info panel | Throttle lever, overflow: About this column = the long
+// explanations in a popover, Bottom block: Buttons | Throttle module, Restore default pages); capacities are meters.
 export function createCards(ed) {
     const el = h("div", "cked-cards cked-scroll", { "data-sk": "cards" });
     const isList = (b) => M.isList(ed.ctx, b);
@@ -164,33 +166,75 @@ export function createCards(ed) {
     }
 
     // ------------------------------------------------------------ tablet: a column
+    // the long explanations of a column (behind "About this column" in its overflow menu)
+    function columnHelp(b) {
+        const cfg = ed.cfg;
+        if (cfg.columns[b] === "throttle") {
+            return [
+                "One full-height throttle lever - the phone's lever: the same wheel-step control, model per ship, live speed - with CAL under it.",
+                "Beside it these buttons in 2 columns, as on the phone; the arrows on a button switch full / half width. Any palette button fits here, also Full ahead / Full back (category Throttle).",
+                `Room for ${THRCOL_MAX_ROWS} rows of 2 buttons; a group name takes a third of a row.`,
+                ...(b === "c" ? ["The warning lamps Attack · Missile · Locking are hidden with this column."] : []),
+                { text: "The info panel and the button groups of this column are kept for when you switch back.", dim: true },
+            ];
+        }
+        const lines = [
+            `Info panel: its pages in order, the first is the start page - at most ${MAX_PANEL_PAGES}, a page is in one panel only. Drag chips from the Pages tray; tap a chip for its options.`,
+        ];
+        if (b === "c" && cfg.panels.c.length > 1) lines.push("With 2+ pages the page tabs take the place of the target buttons under this panel.");
+        if (b === "c") lines.push("The warning lamps Attack · Missile · Locking stay in the header row.");
+        lines.push(cfg.blocks[b].kind === "throttle"
+            ? "Bottom block: the fixed throttle module - the phone's lever (wheel-step control, model per ship, CAL, live speed) plus Full ahead / Stop / Full back. Its button groups are kept for when you switch back."
+            : "Bottom block: groups of 2 × 4 buttons; on the tablet a swipe cycles through the groups.");
+        lines.push({ text: "One throttle lever per layout: a throttle column or a throttle module.", dim: true });
+        return lines;
+    }
+
+    function setBlockKind(b, v) {
+        const cfg = ed.cfg;
+        if (cfg.blocks[b].kind === v) return;
+        const lostCol = v === "throttle" && BLOCK_IDS.some((o) => cfg.columns[o] === "throttle");
+        ed.commit((d) => M.setBlockKind(d, cfg, b, v),
+            v === "throttle" ? `${BLOCK_NAMES[b]} block: throttle module${lostCol ? " (the throttle column is back to its info panel - one lever only)" : ""}` : `${BLOCK_NAMES[b]} block: buttons`);
+    }
+
     function colHead(b) {
         const ch = h("div", "cked-bhead cked-colhead");
-        ch.append(h("span", "cked-bname", { text: `${BLOCK_NAMES[b]} column` }),
+        const more = btn({ icon: "more", size: "sm", variant: "ghost", cls: "cked-more", title: `${BLOCK_NAMES[b]} column options`, fk: `cmore:${b}` });
+        more.setAttribute("aria-haspopup", "menu");
+        more.addEventListener("click", () => {
+            const cfg = ed.cfg;
+            const items = [{ label: "About this column", icon: "info", run: () => openPopover(more, { title: `${BLOCK_NAMES[b]} column`, lines: columnHelp(b), align: "end" }) }];
+            if (cfg.columns[b] !== "throttle") {
+                const kind = cfg.blocks[b].kind;
+                const taken = DEFAULT_PANELS[b].filter((p) => M.pageOwner(cfg, p, b));
+                items.push({ sep: true, head: "Bottom block" },
+                    { label: "Buttons", checked: kind !== "throttle", run: () => setBlockKind(b, "buttons") },
+                    { label: "Throttle module", checked: kind === "throttle", run: () => setBlockKind(b, "throttle") },
+                    { sep: true, label: "Restore default pages", icon: "reset", disabled: M.isDefaultPanel(cfg.panels[b], b),
+                        hint: taken.length ? `without ${taken.map(ed.panelName).join(", ")}` : "",
+                        run: () => ed.commit((d) => M.resetPanelPages(d.panels[b], b, taken),
+                            `${BLOCK_NAMES[b]} panel: original pages${taken.length ? ` (without ${taken.map(ed.panelName).join(", ")} - in another panel)` : ""}`) });
+            }
+            openMenu(more, items, { label: `${BLOCK_NAMES[b]} column`, align: "end" });
+        });
+        ch.append(h("span", "cked-bname", { text: BLOCK_NAMES[b], title: `${BLOCK_NAMES[b]} column` }),
             seg([["panel", "Info panel"], ["throttle", "Throttle lever"]], ed.cfg.columns[b], (v) => {
                 const cfg = ed.cfg;
                 const lostBlock = v === "throttle" && BLOCK_IDS.some((o) => cfg.blocks[o].kind === "throttle");
                 ed.commit((d) => M.setColumn(d, cfg, b, v),
                     v === "throttle" ? `${BLOCK_NAMES[b]} column: throttle lever${lostBlock ? " (the throttle block is back to buttons - one lever only)" : ""}` : `${BLOCK_NAMES[b]} column: info panel`);
-            }, "x4-seg--xs cked-kind", `col:${b}`));
+            }, "x4-seg--xs cked-kind", `col:${b}`),
+            more);
         return ch;
     }
 
-    function blockHead(b) {
-        const bh = h("div", "cked-bhead");
-        bh.append(h("span", "cked-bname", { text: `${BLOCK_NAMES[b]} block` }),
-            seg([["buttons", "Buttons"], ["throttle", "Throttle"]], ed.cfg.blocks[b].kind, (v) => {
-                const cfg = ed.cfg;
-                const lostCol = v === "throttle" && BLOCK_IDS.some((o) => cfg.columns[o] === "throttle");
-                ed.commit((d) => M.setBlockKind(d, cfg, b, v),
-                    v === "throttle" ? `${BLOCK_NAMES[b]} block: throttle module${lostCol ? " (the throttle column is back to its info panel - one lever only)" : ""}` : `${BLOCK_NAMES[b]} block: buttons`);
-            }, "x4-seg--xs cked-kind", `kind:${b}`));
-        return bh;
-    }
-
-    function thrInfo(text, cls) {
-        const th = h("div", `cked-thrinfo${cls ? ` ${cls}` : ""}`);
-        th.append(h("div", "cked-thrbar"), h("div", "cked-thrtext", { text }));
+    // the fixed throttle module of a bottom block: a small card (what it holds; the rest is in "About this column")
+    function thrModule() {
+        const th = h("div", "cked-thrinfo");
+        const tx = h("div", "cked-thrtext");
+        tx.append(h("b", "", { text: "Throttle module" }), h("span", "", { text: "Lever · CAL · Full ahead / Stop / Full back" }));
+        th.append(h("div", "cked-thrbar"), tx);
         return th;
     }
 
@@ -228,33 +272,15 @@ export function createCards(ed) {
         return tray;
     }
 
-    // the info panel's page strip: chips in order (first = start page) + the overflow menu (Restore default pages)
+    // the info panel's page strip: chips in order (first = start page) + its capacity meter
     function panelRow(b) {
         const cfg = ed.cfg;
         // the whole box is the drop zone (easy to hit); the chips sit in the strip
         const row = h("div", "cked-panels", { "data-list": "pages", "data-list-box": ".cked-pstrip", "data-b": b });
         const list = cfg.panels[b];
-        const isDef = M.isDefaultPanel(list, b);
-        const head = h("div", "cked-phead");
-        const lbl = h("span", "cked-plbl", { text: "Info panel" });
-        if (!isDef) lbl.append(icon("dot", { cls: "cked-changed", label: "changed" }));
-        const cap = h("span", "cked-pcap" + (list.length >= MAX_PANEL_PAGES ? " is-full" : ""), { text: `${list.length} / ${MAX_PANEL_PAGES}`, title: `Pages: at most ${MAX_PANEL_PAGES}` });
-        const more = btn({ icon: "more", size: "sm", variant: "ghost", cls: "cked-more", title: `${BLOCK_NAMES[b]} panel options`, fk: `pmore:${b}` });
-        more.setAttribute("aria-haspopup", "menu");
-        more.addEventListener("click", () => {
-            const taken = DEFAULT_PANELS[b].filter((p) => M.pageOwner(ed.cfg, p, b));
-            openMenu(more, [{
-                label: "Restore default pages", icon: "reset", disabled: M.isDefaultPanel(ed.cfg.panels[b], b),
-                hint: taken.length ? `without ${taken.map(ed.panelName).join(", ")}` : "",
-                run: () => ed.commit((d) => M.resetPanelPages(d.panels[b], b, taken),
-                    `${BLOCK_NAMES[b]} panel: original pages${taken.length ? ` (without ${taken.map(ed.panelName).join(", ")} - in another panel)` : ""}`),
-            }], { label: `${BLOCK_NAMES[b]} panel`, align: "end" });
-        });
-        head.append(lbl, cap, more);
         const strip = h("div", "cked-pstrip", { "data-rove": "", role: "list", "aria-label": `${BLOCK_NAMES[b]} info panel pages, the first is the start page` });
         list.forEach((p, i) => strip.append(pageChip(p, b, i, true)));
-        row.append(head, strip);
-        if (b === "c" && list.length > 1) row.append(h("div", "cked-pnote", { text: "With 2+ pages the page tabs take the place of the target buttons under this panel." }));
+        row.append(strip, meter(list.length, MAX_PANEL_PAGES, "Info panel pages"));
         return row;
     }
 
@@ -286,15 +312,16 @@ export function createCards(ed) {
         const blk = cfg.blocks[b];
         const items = [{ key: "colhead", sig: J([cfg.columns[b]]), make: () => colHead(b) }];
         if (cfg.columns[b] === "throttle") {
-            const text = "Throttle column: one full-height lever (the phone's lever - same wheel-step control, model per ship, live speed) with CAL under it, and beside it these buttons in 2 columns, as on the phone (full width: the arrows on a button). Any button of the palette fits here, also Full ahead / Full back (category Throttle)."
-                + (b === "c" ? " The warning lamps Attack · Missile · Locking are hidden with this column." : "")
-                + " The info panel and the button groups of this column are kept for when you switch back.";
-            items.push({ key: "thrinfo", sig: text, make: () => thrInfo(text, "cked-thrnote") });
-            const freeRows = thrcolFreeRows(cfg.thrcol.groups, ed.index);
+            // capacity of the grid beside the lever: cells in use of THRCOL_MAX_ROWS rows of 2
+            const free = thrcolFreeRows(cfg.thrcol.groups, ed.index);
             const over = thrcolHeight(cfg.thrcol.groups, ed.index) > THRCOL_H;
-            const cap = over ? "Too many rows for the column - the grid would scroll: remove a button or a group name"
-                : `${freeRows ? `${freeRows} free row${freeRows > 1 ? "s" : ""} (${freeRows * 2} buttons)` : "Column full"} · ${THRCOL_MAX_ROWS} rows of 2 fit, a group name takes a third of a row`;
-            items.push({ key: "thrcap", sig: J([cap, over]), make: () => h("div", "cked-thrcap" + (over ? " is-over" : ""), { text: cap }) });
+            const used = over ? THRCOL_MAX_ROWS * 2 + 1 : (THRCOL_MAX_ROWS - free) * 2;
+            items.push({ key: "thrcap", sig: J([used, over]), make: () => {
+                const r = h("div", "cked-thrcap" + (over ? " is-over" : ""));
+                r.append(h("span", "cked-thrcaptext", { text: over ? "Too many rows - remove a button or a group name" : "Beside the lever" }),
+                    meter(Math.min(used, THRCOL_MAX_ROWS * 2 + 1), THRCOL_MAX_ROWS * 2, `Cells in use beside the lever (${THRCOL_MAX_ROWS} rows of 2; a group name takes a third of a row)`));
+                return r;
+            } });
             items.push({
                 key: "groups-t", sig: "t",
                 make: () => h("div", "cked-groups cked-thrgroups" + (ed.admin ? "" : " cked-scroll"), { "data-list": "groups", "data-axis": "y", "data-b": "t", "data-sk": "gt" }),
@@ -303,11 +330,8 @@ export function createCards(ed) {
             return items;
         }
         items.push({ key: "panels", sig: J([cfg.panels[b], cfg.columns, ed.tv()]), make: () => panelRow(b) });
-        items.push({ key: "bhead", sig: blk.kind, make: () => blockHead(b) });
-        if (b === "c") items.push({ key: "lamps", sig: "", make: () => h("div", "cked-lamps", { text: "Warning lamps Attack · Missile · Locking stay in the header row" }) });
         if (blk.kind === "throttle") {
-            const text = "Throttle module (fixed): the phone's lever - same wheel-step control, model per ship, CAL, live speed - plus Full ahead / Stop / Full back. The button groups of this block are kept for when you switch back.";
-            items.push({ key: "thrblock", sig: "", make: () => thrInfo(text) });
+            items.push({ key: "thrblock", sig: "", make: thrModule });
         } else {
             items.push({
                 key: `groups-${b}`, sig: b,
@@ -373,8 +397,14 @@ export function createCards(ed) {
         const cfg = ed.cfg;
         const items = [];
         if (cfg.mode === "map") {
-            const text = `Map only: while playing, this ${ed.devName.toLowerCase()} shows only the Companion map (port 8788) full screen. The buttons below are kept for "Cockpit" mode.`;
-            items.push({ key: "mapnote", sig: text, make: () => h("div", "cked-mapnote", { text }) });
+            items.push({ key: "mapnote", sig: ed.devName, make: () => {
+                const n = h("div", "cked-mapnote");
+                n.append(h("span", "", { text: `Map only: while playing, this ${ed.devName.toLowerCase()} shows just the Companion map. The buttons are kept for Cockpit mode.` }));
+                const b = btn({ text: "Use Cockpit", size: "sm", title: "While playing: the buttons (Cockpit mode)", fk: "mapnote" });
+                b.addEventListener("click", () => ed.setMode("cockpit"));
+                n.append(b);
+                return n;
+            } });
         }
         if (ed.isTablet) {
             items.push({ key: "tray", sig: J([cfg.panels, cfg.columns, ed.tv()]), make: pagesTray });

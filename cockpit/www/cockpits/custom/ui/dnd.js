@@ -35,6 +35,8 @@
 //      dragged element's [data-li] when it is in that list),
 //      enterTaps(desc), scrollSel, noAutoScroll, ghostSel, ignoreSel, kbdSel,
 //      onTap(desc, el), onArea({ b, gi }), onDrop(src, target, { keyboard }) -> element to focus afterwards (keyboard),
+//      onStart(src, { keyboard }) / onEnd(src) (a drag began / ended, with or without a drop: e.g. the phone editor
+//      lowers its palette sheet while a button is dragged),
 //      say: { lifted(src, kbd), target(src, t), dropped(src, t), cancelled(src) } -> announcement texts }
 // Drop targets given to onDrop: a cell descriptor + el ({ k: "item" | "slot" | ..., el }), { k: "into", b, gi, el },
 // { k: "trash", el }, or what o.listTarget returned (+ el = list = the list element, before).
@@ -191,6 +193,7 @@ export function createDnd(root, o) {
         // remove zones that take this source: .is-armed (shown as a drop zone while dragging)
         for (const tr of root.querySelectorAll('[data-drop="trash"]')) tr.classList.toggle("is-armed", o.accepts(src, { k: "trash", el: tr }));
         if (drag.home) placeGap(gapSpot(null));
+        o.onStart?.(src, { keyboard: !!extra.kbd });
     }
 
     function cancelPend() {
@@ -313,6 +316,7 @@ export function createDnd(root, o) {
         for (const tr of root.querySelectorAll(".is-armed")) tr.classList.remove("is-armed");
         root.classList.remove("is-dragging", "is-kbd-drag", ...[...root.classList].filter((c) => c.startsWith("drag-")));
         drag = null;
+        o.onEnd?.(d.src);
         return d;
     }
 

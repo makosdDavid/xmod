@@ -31,6 +31,10 @@ export const ICONS = {
     "chevron-left": { d: "M15 6l-6 6 6 6" },
     "chevron-right": { d: "M9 6l6 6-6 6" },
     dot: { d: "M9 9h6v6H9z", fill: true },
+    // back to the last saved state: a counter-clockwise arrow round a clock hand
+    revert: { d: "M3 4v5h5M4.2 9A8 8 0 1112 20M12 8v4l3 2" },
+    // hide (the editor): a closed eye
+    hide: { d: "M3 10c2.5 3 5.5 4.5 9 4.5s6.5-1.5 9-4.5M7 13.5L5 17M12 14.5V18M17 13.5l2 3.5" },
 };
 
 const SVG_NS = "http://www.w3.org/2000/svg";

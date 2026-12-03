@@ -1,21 +1,35 @@
 // Layout editor - the admin page's live preview of the device at its true proportions (scaled to fit). Interactive:
 // its cells are tiles / slots / group areas with the same data-* as the cards, so tap-to-place and drop work on it.
 // Tablet: the canvas geometry is layoutgen.js TABLET (the generator's own numbers); phone: a 412 x 915 phone.
+// A narrow page (NARROW, editor.css: the admin layout stacks) shows the preview only on request: the toggle above it.
 
 import { t } from "../../../core/engine/i18n.js";
 import { BLOCK_IDS, MAX_CELLS, PANEL_MFD, TABLET, columnOf, listFlow, panelHidden, panelTabs, thrcolFreeRows } from "../layoutgen.js";
 import { h, px } from "./dom.js";
+import { icon } from "../../../assets/ui/icons.js";
 import { tileAt } from "./cards.js";
 import * as M from "./model.js";
 
 const PHONE = { w: 412, h: 915 };
+export const NARROW = "(max-width: 899px)";
 
 // ed: the editor's internal API (editor.js); main = the element whose size the preview follows
 export function createPreview(ed, main) {
-    const host = h("div", "cked-pvhost");
+    const host = h("div", "cked-pvhost", { id: `cked-pv-${Math.random().toString(36).slice(2, 8)}` });
     const box = h("div", "cked-pvbox");
     host.append(box);
     let inner = null;
+    const narrow = typeof matchMedia === "function" ? matchMedia(NARROW) : { matches: false };
+    // the toggle (shown on a narrow page only): Preview open / closed; closed by default
+    const toggle = h("button", "x4-btn x4-btn--sm cked-pvtoggle", { type: "button", "aria-expanded": "false", "aria-controls": host.id,
+        title: "Show or hide the device preview" });
+    toggle.append(icon("chevron-down"), document.createTextNode(`${ed.devName} preview`));
+    main.classList.add("pv-closed");
+    toggle.addEventListener("click", () => {
+        const open = main.classList.toggle("pv-closed") === false;
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        fit();
+    });
 
     function render() {
         box.textContent = "";
@@ -189,8 +203,11 @@ export function createPreview(ed, main) {
         if (!inner) return;
         const W = ed.isTablet ? TABLET.w : PHONE.w, H = ed.isTablet ? TABLET.h : PHONE.h;
         const mr = main.getBoundingClientRect();
-        if (ed.isTablet) host.style.height = `${Math.max(160, Math.min(mr.height * 0.56, mr.width * H / W))}px`;
-        else host.style.width = `${Math.max(140, Math.min(mr.width * 0.5, mr.height * W / H))}px`;
+        if (narrow.matches) {                                          // stacked: the preview's own height, full width
+            host.style.width = "";
+            host.style.height = `${Math.round(Math.max(140, ed.isTablet ? Math.min(mr.width * H / W, mr.height * 0.5) : mr.height * 0.55))}px`;
+        } else if (ed.isTablet) { host.style.width = ""; host.style.height = `${Math.max(160, Math.min(mr.height * 0.56, mr.width * H / W))}px`; }
+        else { host.style.height = ""; host.style.width = `${Math.max(140, Math.min(mr.width * 0.5, mr.height * W / H))}px`; }
         const hr = host.getBoundingClientRect();
         const k = Math.min(hr.width / W, hr.height / H) || 0.1;
         box.style.width = `${W * k}px`;
@@ -204,5 +221,8 @@ export function createPreview(ed, main) {
         ro.observe(main);
     }
 
-    return { host, render, fit, destroy() { ro?.disconnect(); } };
+    const onNarrow = () => fit();
+    narrow.addEventListener?.("change", onNarrow);
+
+    return { host, toggle, render, fit, destroy() { ro?.disconnect(); narrow.removeEventListener?.("change", onNarrow); } };
 }
