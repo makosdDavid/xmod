@@ -33,7 +33,7 @@
     --x4-header: rgba(0, 105, 179, 0.63);             /* row_title: azure_dark_alpha_160 */
     --x4-subheader: rgba(0, 60, 102, 0.88);           /* row_title_background: azure_very_dark_alpha_224 */
     --x4-selected: rgba(77, 181, 255, 0.63);          /* row_background_selected: azure_bright_alpha_160 */
-    --x4-glow: rgba(77, 181, 255, 0.55);              /* the game's "_glow" on azure */
+    --x4-glow: rgba(77, 181, 255, 0.55);              /* azure_bright at alpha 0.55: the halo of the game's "_glow" colours (CSS stand-in) */
     --x4-panel: rgba(0, 0, 0, 0.973);                 /* frame_background_semitransparent: black_alpha_248 */
     --x4-border: rgba(255, 255, 255, 0.047);          /* frameborder_default: white_alpha_12 */
     --x4-border-strong: rgba(255, 255, 255, 0.14);    /* a visible version for touch targets */
@@ -56,22 +56,22 @@
     --x4-azure-mid: #0095ff;                          /* azure: button_highlight_default, shieldhullbar_shield, scrollbar_slider_normal */
     --x4-button-bg: #003c66;                          /* button_background_default: azure_very_dark */
     --x4-button-border: rgba(0, 105, 179, 0.627);     /* button_border_default: azure_dark_alpha_160 (glow 0.5); border 2px */
-    --x4-button-hover: #0095ff;                       /* button_highlight_default: mouse-over / keyboard focus fill */
+    --x4-button-hover: #0095ff;                       /* button_highlight_default: azure_moderate_glow - mouse-over / keyboard focus fill */
     --x4-button-click: #202020;                       /* button_background_inactive: the fill while pressed ("click" mode) */
     --x4-button-off-bg: #202020;                      /* button_background_inactive */
     --x4-button-off-border: #303030;                  /* button_border_inactive: grey_48 */
     --x4-button-off-text: #808080;                    /* button_text_inactive: grey_128 */
-    --x4-tab: rgba(0, 60, 102, 0.878);                /* row_title_background: tab button, not selected (menu_map.lua 8067) */
-    --x4-row-blue: rgba(0, 60, 102, 0.878);           /* row_background_blue: mission rows, squad-leader rows */
-    --x4-row-highlight: #4db5ff;                      /* table_row_highlight: 2px outline of the selected row (glow 0.2) */
-    --x4-row-highlight-glow: rgba(77, 181, 255, 0.35);
-    --x4-title-line: rgba(0, 105, 179, 0.627);        /* row_title: the 3px "title line" under a title text (config.table.titleLineHeight) */
+    --x4-tab: rgba(0, 60, 102, 0.878);                /* row_title_background: azure_very_dark_alpha_224 - tab button, not selected (menu_map.lua 8067) */
+    --x4-row-blue: rgba(0, 60, 102, 0.878);           /* row_background_blue: azure_very_dark_alpha_224 - mission rows, squad-leader rows */
+    --x4-row-highlight: #4db5ff;                      /* table_row_highlight: azure_bright_moderate_glow - 2px outline of the selected row (glow 0.2) */
+    --x4-row-highlight-glow: rgba(77, 181, 255, 0.35); /* azure_bright at alpha 0.35: the glow of table_row_highlight */
+    --x4-title-line: rgba(0, 105, 179, 0.627);        /* row_title: azure_dark_alpha_160 - the 3px "title line" under a title text (config.table.titleLineHeight) */
     --x4-section-header: #101010;                     /* container_section_header: grey_16 */
     --x4-subsection-header: rgba(0, 105, 179, 0.102); /* container_subsection_header: azure_dark_alpha_26 (Helper.headerRowCenteredProperties) */
     --x4-cell: rgba(255, 255, 255, 0.07);             /* list cell slab - INFERRED from screenshots (dark grey cells, 2px black gaps) */
     --x4-row-gap: 2px;                                /* config.table.bordersize: gap between rows (borderBelow) */
-    --x4-checkbox-bg: #003c66;                        /* checkbox_background_default; symbol "circle" in checkbox_symbol_active white */
-    --x4-editbox-bg: rgba(0, 60, 102, 0.878);         /* editbox_background_default */
+    --x4-checkbox-bg: #003c66;                        /* checkbox_background_default: azure_very_dark; symbol "circle" in checkbox_symbol_active white */
+    --x4-editbox-bg: rgba(0, 60, 102, 0.878);         /* editbox_background_default: azure_very_dark_alpha_224 */
     --x4-editbox-border: #0095ff;                     /* editbox_border: azure_moderate_glow */
     --x4-slider-bg: #001e33;                          /* slider_background_default: azure_extra_dark */
     --x4-slider-value: #0069b3;                       /* slider_value: azure_dark */
@@ -79,8 +79,8 @@
     --x4-statusbar-marker: #99d5ff;                   /* statusbar_marker_default: azure_very_bright */
     --x4-shield: #0095ff;                             /* shieldhullbar_shield: azure_glow */
     --x4-hull: #ffffff;                               /* shieldhullbar_hull: white_moderate_glow */
-    --x4-scrollbar: #0095ff;                          /* scrollbar_slider_normal (4px wide, transparent track) */
-    --x4-scrollbar-hover: #4db5ff;                    /* scrollbar_slider_highlight */
+    --x4-scrollbar: #0095ff;                          /* scrollbar_slider_normal: azure_weak_glow (4px wide, transparent track) */
+    --x4-scrollbar-hover: #4db5ff;                    /* scrollbar_slider_highlight: azure_bright_glow */
     --x4-holomap-player: #4dff4d;                     /* holomap_player: own property in map lists */
     --x4-holomap-current: #ccffcc;                    /* holomap_playerlocation_playerowned: the player's current ship */
 }
@@ -93,10 +93,15 @@
     --x4-danger-bg: rgba(40, 0, 0, 0.82);             /* remove drop zone */
     --x4-danger-bg-strong: rgba(120, 0, 0, 0.9);      /* remove drop zone, a button over it */
     --x4-tint-08: rgba(77, 181, 255, 0.08);           /* azure_bright tints: free drop cells */
-    --x4-tint-25: rgba(77, 181, 255, 0.25);
-    --x4-tint-35: rgba(77, 181, 255, 0.35);
-    --x4-tint-45: rgba(77, 181, 255, 0.45);           /* tiles that can take the picked button */
-    --x4-tint-50: rgba(77, 181, 255, 0.5);
-    --x4-tint-60: rgba(77, 181, 255, 0.6);            /* hover border of a tile / handle */
+    --x4-tint-25: rgba(77, 181, 255, 0.25);           /* azure_bright tint */
+    --x4-tint-35: rgba(77, 181, 255, 0.35);           /* azure_bright tint */
+    --x4-tint-45: rgba(77, 181, 255, 0.45);           /* azure_bright tint: tiles that can take the picked button */
+    --x4-tint-50: rgba(77, 181, 255, 0.5);            /* azure_bright tint */
+    --x4-tint-60: rgba(77, 181, 255, 0.6);            /* azure_bright tint: hover border of a tile / handle */
     --x4-tint-dark-16: rgba(0, 105, 179, 0.16);       /* azure_dark tint: the group shown in the admin preview */
+    --x4-xdark-25: rgba(0, 30, 51, 0.25);             /* azure_extra_dark at alpha 0.25: layout preview, the fixed frames (.ckpv-fix.t-frame) */
+    --x4-xdark-30: rgba(0, 30, 51, 0.3);              /* azure_extra_dark at alpha 0.3: layout preview, block frames (.ckpv-frame) */
+    --x4-xdark-55: rgba(0, 30, 51, 0.55);             /* azure_extra_dark at alpha 0.55: layout preview, info panels (.ckpv-fix.t-mfd, .ckpv-pmfd) */
+    --x4-xdark-85: rgba(0, 30, 51, 0.85);             /* azure_extra_dark at alpha 0.85: layout preview, tablet tiles (.ckpv-tablet .cked-tile) */
+    --x4-xdark-shade-55: #03111c;                     /* azure_extra_dark shade 0.55 (x 0.55 over black, red +3): layout preview, tablet backdrop (.ckpv-tablet) */
 }

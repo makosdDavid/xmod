@@ -513,7 +513,7 @@
     pointer-events: none;
 }
 /* tablet preview: canvas px (1800 x 1200), scaled by editor/preview.js */
-.ckpv-tablet { background: radial-gradient(ellipse at 50% 30%, #03111c, #000000 70%); }
+.ckpv-tablet { background: radial-gradient(ellipse at 50% 30%, var(--x4-xdark-shade-55), #000000 70%); }
 .ckpv-fix {
     position: absolute;
     display: flex; align-items: center; justify-content: center; text-align: center;
@@ -521,12 +521,12 @@
     color: var(--x4-text-off); font-size: 18px; font-weight: 600;
     overflow: hidden; pointer-events: none;
 }
-.ckpv-fix.t-frame { border-color: var(--x4-tint-25); background: rgba(0, 30, 51, 0.25); }
-.ckpv-fix.t-mfd { background: rgba(0, 30, 51, 0.55); font-size: 44px; color: rgba(255, 255, 255, 0.22); }
+.ckpv-fix.t-frame { border-color: var(--x4-tint-25); background: var(--x4-xdark-25); }
+.ckpv-fix.t-mfd { background: var(--x4-xdark-55); font-size: 44px; color: rgba(255, 255, 255, 0.22); }
 .ckpv-fix.t-mfdbutton, .ckpv-fix.t-button { background: rgba(0, 0, 0, 0.6); font-size: 16px; }
 .ckpv-fix.t-lamp { border-color: rgba(255, 139, 0, 0.45); color: rgba(255, 139, 0, 0.75); font-size: 14px; }
 .ckpv-fixnote { position: absolute; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--x4-border-strong); color: var(--x4-text-off); font-size: 40px; }
-.ckpv-frame { position: absolute; border: 2px solid var(--x4-tint-35); background: rgba(0, 30, 51, 0.3); border-radius: 2px; pointer-events: none; }
+.ckpv-frame { position: absolute; border: 2px solid var(--x4-tint-35); background: var(--x4-xdark-30); border-radius: 2px; pointer-events: none; }
 .ckpv-area { position: absolute; }
 .ckpv-head { position: absolute; left: 0; top: 0; height: 28px; right: 60px; display: flex; align-items: center; gap: 6px; }
 .ckpv-pg {
@@ -539,7 +539,7 @@
 .ckpv-cap { font-size: 14px; font-weight: 600; color: var(--x4-text-low); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ckpv-row2 { position: absolute; left: 0; height: 20px; line-height: 20px; }
 .ckpv .cked-tile, .ckpv .cked-slot { position: absolute; min-height: 0; }
-.ckpv-tablet .cked-tile { gap: 6px; padding: 6px 4px; background: rgba(0, 30, 51, 0.85); }
+.ckpv-tablet .cked-tile { gap: 6px; padding: 6px 4px; background: var(--x4-xdark-85); }
 .ckpv-tablet .cked-tile .sym { width: 42px; height: 42px; }
 .ckpv-tablet .cked-tile .lbl { font-size: 15px; }
 .ckpv-tablet .cked-tile.is-sel, .ckpv-tablet .cked-tile.is-over, .ckpv-tablet .cked-slot.is-over { border-width: 4px; }
@@ -580,7 +580,7 @@
 .ckpv-pmfd {
     flex: 1 1 0; min-height: 0;
     display: flex; align-items: center; justify-content: center;
-    border: 1px solid var(--x4-border-strong); background: rgba(0, 30, 51, 0.55);
+    border: 1px solid var(--x4-border-strong); background: var(--x4-xdark-55);
     color: var(--x4-text-low); font-size: 22px; font-weight: 700;
     pointer-events: none;
 }
