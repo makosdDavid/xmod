@@ -117,10 +117,11 @@ class PersistenceTests(unittest.TestCase):
         self.assertEqual(bak["accent"], "purple")
         self.assertEqual(list(tmp.glob("*.tmp")), [])
         # a new instance (helper restart) loads it; the game is never "connected" after a restart
-        s.game_connected(True)
+        persisted_rev = s.get()["rev"]
+        s.game_connected(True)                               # runtime only: not in the file
         s2 = make(tmp)
         st = s2.get()
-        self.assertEqual((st["accent"], st["corners"], st["rev"]), ("yellow", "cut", s.get()["rev"]))
+        self.assertEqual((st["accent"], st["corners"], st["rev"]), ("yellow", "cut", persisted_rev))
         self.assertFalse(st["game"]["connected"])
 
     def test_broken_file_is_loud_and_not_overwritten_until_a_save(self):
@@ -132,6 +133,72 @@ class PersistenceTests(unittest.TestCase):
         self.assertEqual((tmp / "skin.json").read_text(encoding="utf-8"), "{broken")
         s.put(b'{"accent":"red"}')
         self.assertEqual((tmp / "skin.json.bak").read_text(encoding="utf-8"), "{broken")
+
+
+class RuntimeStateTests(unittest.TestCase):
+    """game.connected and repeated reports are runtime state: rev + 1 and SSE, but no write, no .bak rotation, no new
+    savedAt. savedAt moves only when a persisted field changes (an editable key, or the accent through the game)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.s = make(self.tmp)
+        self.s.put(b'{"accent":"purple"}')
+        self.s.put(b'{"glow":"off"}')                        # skin.json + skin.json.bak exist now
+
+    def snap(self):
+        st = self.s.get()
+        return ((self.tmp / "skin.json").read_bytes(), (self.tmp / "skin.json.bak").read_bytes(), st["savedAt"], st["rev"])
+
+    def test_connection_changes_are_runtime_only(self):
+        f0, b0, at0, rev0 = self.snap()
+        time.sleep(1.1)                                      # savedAt has a 1 s resolution
+        self.s.game_connected(True)
+        f1, b1, at1, rev1 = self.snap()
+        self.assertTrue(self.s.get()["game"]["connected"])
+        self.assertEqual((f1, b1, at1), (f0, b0, at0))
+        self.assertEqual(rev1, rev0 + 1)
+        self.s.game_connected(False)
+        f2, b2, at2, rev2 = self.snap()
+        self.assertEqual((f2, b2, at2), (f0, b0, at0))
+        self.assertEqual(rev2, rev0 + 2)
+
+    def test_repeated_game_accent_is_runtime_only(self):
+        self.s.game_accent("red")                            # a real change: persisted
+        f0, b0, at0, rev0 = self.snap()
+        game_at0 = self.s.get()["game"]["at"]
+        time.sleep(1.1)
+        self.s.game_accent("red")                            # the same report again (e.g. after reconnecting)
+        f1, b1, at1, rev1 = self.snap()
+        self.assertEqual((f1, b1, at1), (f0, b0, at0))
+        self.assertEqual(rev1, rev0 + 1)
+        self.assertNotEqual(self.s.get()["game"]["at"], game_at0)   # when it was reported: runtime, shown live
+
+    def test_game_accent_change_is_persisted(self):
+        f0, b0, at0, rev0 = self.snap()
+        time.sleep(1.1)
+        self.s.game_accent("green")
+        f1, b1, at1, rev1 = self.snap()
+        self.assertEqual(json.loads(f1)["accent"], "green")
+        self.assertEqual(b1, f0)                             # the previous file became the backup
+        self.assertNotEqual(at1, at0)
+        self.assertEqual(rev1, rev0 + 1)
+
+    def test_admin_accent_differing_from_game_then_same_report_persists(self):
+        self.s.game_accent("red")
+        self.s.put(b'{"accent":"yellow"}')                   # web only
+        f0, _, at0, _ = self.snap()
+        time.sleep(1.1)
+        self.s.game_accent("red")                            # the game's accent wins again: accent changes
+        f1, _, at1, _ = self.snap()
+        self.assertEqual(json.loads(f1)["accent"], "red")
+        self.assertNotEqual(at1, at0)
+
+    def test_put_without_a_change_writes_nothing(self):
+        f0, b0, at0, rev0 = self.snap()
+        time.sleep(1.1)
+        st = self.s.put(b'{"accent":"purple","glow":"off"}')
+        self.assertEqual((st["savedAt"], st["rev"]), (at0, rev0))
+        self.assertEqual(self.snap(), (f0, b0, at0, rev0))
 
 
 class PrecedenceTests(unittest.TestCase):
@@ -259,6 +326,14 @@ class HttpSseTests(unittest.TestCase):
         self.assertEqual((ev["accent"], ev["game"]["accent"]), ("purple", "purple"))
         kind, hb = next_event()                            # nothing changes for HEARTBEAT seconds: a comment line
         self.assertEqual(kind, "comment")
+        saved_at = ev["savedAt"]
+        self.skin.game_connected(True)                     # runtime state goes out too, savedAt unchanged
+        kind, ev = next_event()
+        while kind == "comment":
+            kind, ev = next_event()
+        self.assertTrue(ev["game"]["connected"])
+        self.assertEqual(ev["savedAt"], saved_at)
+        self.skin.game_connected(False)
         c.close()
 
 

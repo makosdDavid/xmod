@@ -18,6 +18,9 @@ HTTP (registered in helper.py, or standalone below):
                         atomic write of state/skin.json, the previous file kept as skin.json.bak.
   GET /skin/events   -> Server-Sent Events: the state at once and after every change ("data: <state>", id = rev),
                         a ": hb" comment line every HEARTBEAT seconds.
+Every change bumps rev and goes out over SSE. Only a change of a persisted field (the editable keys, the game's accent)
+writes skin.json (+ .bak) and moves savedAt; game.connected / a repeated game report are runtime state; a PUT that
+changes nothing writes nothing.
 
 Game link: a duplex named-pipe SERVER for the SirNukes named-pipe API (X4 is the client), default name "x4_skin"
 (\\\\.\\pipe\\x4_skin). Approach taken from tools/x4companion/pipe.py (overlapped handles, message mode, local clients
@@ -210,11 +213,20 @@ class Skin:
             shutil.copy2(self.path, self.bak)                     # one rolling backup
         os.replace(tmp, self.path)
 
+    @staticmethod
+    def _persisted(st: dict) -> tuple:
+        """The fields whose change is a real change (stored, new savedAt): the editable keys + the game's accent.
+        game.connected and game.at alone are runtime state (game.at is written along with the next real change)."""
+        return tuple(st[k] for k in EDITABLE) + (st["game"]["accent"],)
+
     def _commit(self, new: dict) -> dict:
-        """Caller holds self.cond. rev + 1, write, publish."""
+        """Caller holds self.cond. rev + 1 and publish; write + new savedAt only when a persisted field changed."""
         new["rev"] = self.state["rev"] + 1
-        new["savedAt"] = now_iso()
-        self._write(new)
+        if self._persisted(new) != self._persisted(self.state):
+            new["savedAt"] = now_iso()
+            self._write(new)
+        else:
+            new["savedAt"] = self.state["savedAt"]
         self.state = new
         self.cond.notify_all()
         return self.get_locked()
@@ -240,6 +252,8 @@ class Skin:
         with self.cond:
             new = self.get_locked()
             new.update(upd)
+            if self._persisted(new) == self._persisted(self.state):
+                return self.get_locked()                          # nothing changes: no write, no rev, no savedAt
             st = self._commit(new)
         log.info("skin saved (web surfaces only): %s -> rev %d", ", ".join(f"{k}={v}" for k, v in upd.items()), st["rev"])
         return st
