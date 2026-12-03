@@ -14,6 +14,19 @@
 (function () {
     "use strict";
 
+    // shared skin, first paint: the skin cached by assets/skin/skin.js (localStorage "x4.skin") goes on <html> at once,
+    // before skin.js (loaded later through ckapp.js) applies the current one; skin.js owns fetching, events and the rest
+    (function earlySkin() {
+        try {
+            var c = JSON.parse(localStorage.getItem("x4.skin") || "null"), s = c && c.state, r = document.documentElement;
+            if (!s || r.hasAttribute("data-skin-accent")) return;
+            ["accent", "glow", "corners", "panel", "density"].forEach(function (k) { if (typeof s[k] === "string") r.setAttribute("data-skin-" + k, s[k]); });
+            if (typeof s.scale === "number" && s.scale !== 1) { r.style.setProperty("--skin-scale", String(s.scale)); r.setAttribute("data-skin-scaled", ""); }
+            if (s.font && s.font !== "titillium" && c.font && c.font.family) { r.style.setProperty("--x4-font", c.font.family); r.setAttribute("data-skin-font", s.font); }
+            window.ckSkinEarlyAt = performance.now();
+        } catch (e) { /* no storage / a bad cache: skin.js applies the skin a moment later */ }
+    })();
+
     // own styles of the generated blocks (dots, throttle module) - cockpit.css is not touched; the shared skin
     // (assets/skin/skin.css; its module skin.js is loaded by ckapp.js)
     (function addCss() {
