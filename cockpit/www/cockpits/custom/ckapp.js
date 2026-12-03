@@ -47,6 +47,7 @@ async function saveTablet(config, catalog) {
     setTimeout(() => location.reload(), 700);
 }
 
+import("../../assets/skin/skin.js").catch((e) => console.error("skin", e));   // shared skin (custom.js links skin.css)
 try { initWideCanvas(); } catch (e) { console.error("wide canvas", e); }
 initThrottleModule().catch((e) => console.error("throttle module", e));
 

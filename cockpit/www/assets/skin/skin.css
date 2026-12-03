@@ -1,0 +1,174 @@
+@import url("skin-accents.css");
+/* Skin layer: the options of the shared skin (assets/skin/skin.js sets the attributes / variables on <html>).
+   Locked base look = assets/fonts/x4ui.css (the game's colours.xml values); this file only PARAMETERISES it.
+   Rule of this file: the default of every option (glow soft, corners square, panel solid, density normal, scale 1,
+   font titillium) has NO rule here - every rule below is gated by a non-default attribute value, so the default skin
+   is today's look pixel for pixel. Accent: skin-accents.css (generated, blue = x4ui.css verbatim).
+   Selectors are prefixed with :root[data-skin-...] so they win over the page CSS whatever the load order (editor.css
+   is appended after this file on the devices). Old iPad Safari: no color-mix(), no nesting, no :has(), clip-path with
+   the -webkit- prefix too, no backdrop-filter (the tablet is a weak device).
+   Surfaces per option:
+     accent  every --x4-* colour of x4ui.css: tablet, phone, admin, editor (not the third-party engine CSS's own colours)
+     glow    --x4-glow / --x4-row-highlight-glow: selected buttons, rows, tiles, the throttle handle, lit symbols
+     corners buttons, tabs, fields, tiles, panels (tablet frames, phone MFD panel, menus, sheets); never lamps or dots
+     panel   panel fill (--x4-panel): tablet frames, phone MFD panel, editor palette, menus, toasts, admin Skin tab
+     density phone (gaps, button padding, portrait row height), editor and admin (gaps / paddings); NOT the tablet canvas
+     scale   text: tablet MFD panels + throttle column (not the fixed-grid button labels), phone, editor, admin */
+
+/* ---------- a skin change fades the colours (skin.js adds html.skin-fading for ~240 ms after the first apply) ---------- */
+html.skin-fading, html.skin-fading *, html.skin-fading *::before, html.skin-fading *::after {
+    -webkit-transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, outline-color 0.18s ease, fill 0.18s ease, stroke 0.18s ease !important;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, outline-color 0.18s ease, fill 0.18s ease, stroke 0.18s ease !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    html.skin-fading, html.skin-fading *, html.skin-fading *::before, html.skin-fading *::after { -webkit-transition: none !important; transition: none !important; }
+}
+
+/* ---------- glow (soft = x4ui.css: no rule) ---------- */
+:root[data-skin-glow="off"] {
+    --x4-glow: transparent;
+    --x4-row-highlight-glow: transparent;
+}
+:root[data-skin-glow="strong"] {
+    --x4-glow: rgba(var(--skin-rgb-bright), 0.95);
+    --x4-row-highlight-glow: rgba(var(--skin-rgb-bright), 0.85);
+}
+/* strong: the elements that glow today get a wider halo too */
+:root[data-skin-glow="strong"] .pb.is-on,
+:root[data-skin-glow="strong"] .ck2-el.skin-screen:not(.t-lamp).is-on .ck2-sbg { box-shadow: 0 0 14px var(--x4-row-highlight-glow); }
+:root[data-skin-glow="strong"] .ckthr-grid .pb.is-on { box-shadow: 0 0 20px var(--x4-row-highlight-glow); }
+:root[data-skin-glow="strong"] .x4-tile.is-sel { box-shadow: 0 0 18px var(--x4-row-highlight-glow); }
+:root[data-skin-glow="strong"] .x4-btn.is-on, :root[data-skin-glow="strong"] .x4-seg > button.is-on { box-shadow: 0 0 10px var(--x4-row-highlight-glow); }
+
+/* ---------- corners (square = today: no rule) ----------
+   round: a small radius on controls and panels. cut: one clipped top-right corner (the X4 header idiom). The clip
+   polygon reaches 24 px OUTSIDE the box on the other sides, so outlines, focus rings, glows and the 44 px touch
+   areas (x4kit .x4-hit) stay whole; only the cut corner itself is trimmed. */
+:root[data-skin-corners="round"] { --skin-radius: 5px; }
+:root[data-skin-corners="cut"] { --skin-cut: 8px; --skin-cut-lg: 14px; }
+
+:root[data-skin-corners="round"] .x4-btn, :root[data-skin-corners="round"] .x4-seg > button, :root[data-skin-corners="round"] .x4-chip,
+:root[data-skin-corners="round"] .x4-field, :root[data-skin-corners="round"] .x4-tile, :root[data-skin-corners="round"] .x4-menu,
+:root[data-skin-corners="round"] .x4-pop, :root[data-skin-corners="round"] .x4-sheet, :root[data-skin-corners="round"] .x4-toast,
+:root[data-skin-corners="round"] .cked-pal,
+:root[data-skin-corners="round"] .pb, :root[data-skin-corners="round"] .st-cal, :root[data-skin-corners="round"] .st-fs,
+:root[data-skin-corners="round"] .pp-panel,
+:root[data-skin-corners="round"] .ck2-el.t-frame > .ck2-face,
+:root[data-skin-corners="round"] .ck2-el.skin-screen:not(.t-lamp) .ck2-sbg,
+:root[data-skin-corners="round"] .ck2-el.skin-screen:not(.t-lamp) .ck2-sbg::before,
+:root[data-skin-corners="round"] .ck-max, :root[data-skin-corners="round"] .ckthr-btn, :root[data-skin-corners="round"] .ckthr-calbtn,
+:root[data-skin-corners="round"] .ckthr-grid .pb,
+:root[data-skin-corners="round"] .mfd-page .trc-mode, :root[data-skin-corners="round"] .mfd-page .sqd-flag,
+:root[data-skin-corners="round"] .mfd-page .sqd-select, :root[data-skin-corners="round"] .mfd-page .eq-grp,
+:root[data-skin-corners="round"] .mfd-page .cg-guide, :root[data-skin-corners="round"] .mfd-page .set-btn,
+:root[data-skin-corners="round"] .mfd-page .hg-repair-all,
+:root[data-skin-corners="round"] .skn-sec, :root[data-skin-corners="round"] .skn-swatch {
+    border-radius: var(--skin-radius);
+}
+
+:root[data-skin-corners="cut"] .x4-btn, :root[data-skin-corners="cut"] .x4-seg > button, :root[data-skin-corners="cut"] .x4-chip,
+:root[data-skin-corners="cut"] .x4-field, :root[data-skin-corners="cut"] .x4-tile,
+:root[data-skin-corners="cut"] .pb, :root[data-skin-corners="cut"] .st-cal, :root[data-skin-corners="cut"] .st-fs,
+:root[data-skin-corners="cut"] .ck2-el.skin-screen:not(.t-lamp) .ck2-sbg,
+:root[data-skin-corners="cut"] .ck-max, :root[data-skin-corners="cut"] .ckthr-btn, :root[data-skin-corners="cut"] .ckthr-calbtn,
+:root[data-skin-corners="cut"] .ckthr-grid .pb,
+:root[data-skin-corners="cut"] .mfd-page .trc-mode, :root[data-skin-corners="cut"] .mfd-page .sqd-flag,
+:root[data-skin-corners="cut"] .mfd-page .sqd-select, :root[data-skin-corners="cut"] .mfd-page .eq-grp,
+:root[data-skin-corners="cut"] .mfd-page .cg-guide, :root[data-skin-corners="cut"] .mfd-page .set-btn,
+:root[data-skin-corners="cut"] .mfd-page .hg-repair-all,
+:root[data-skin-corners="cut"] .skn-swatch {
+    -webkit-clip-path: polygon(-24px -24px, calc(100% - var(--skin-cut) - 24px) -24px, calc(100% + 24px) calc(var(--skin-cut) + 24px), calc(100% + 24px) calc(100% + 24px), -24px calc(100% + 24px));
+    clip-path: polygon(-24px -24px, calc(100% - var(--skin-cut) - 24px) -24px, calc(100% + 24px) calc(var(--skin-cut) + 24px), calc(100% + 24px) calc(100% + 24px), -24px calc(100% + 24px));
+}
+/* panels: a larger cut */
+:root[data-skin-corners="cut"] .ck2-el.t-frame > .ck2-face, :root[data-skin-corners="cut"] .pp-panel,
+:root[data-skin-corners="cut"] .cked-pal, :root[data-skin-corners="cut"] .x4-menu, :root[data-skin-corners="cut"] .x4-pop,
+:root[data-skin-corners="cut"] .x4-sheet, :root[data-skin-corners="cut"] .skn-sec {
+    -webkit-clip-path: polygon(-24px -24px, calc(100% - var(--skin-cut-lg) - 24px) -24px, calc(100% + 24px) calc(var(--skin-cut-lg) + 24px), calc(100% + 24px) calc(100% + 24px), -24px calc(100% + 24px));
+    clip-path: polygon(-24px -24px, calc(100% - var(--skin-cut-lg) - 24px) -24px, calc(100% + 24px) calc(var(--skin-cut-lg) + 24px), calc(100% + 24px) calc(100% + 24px), -24px calc(100% + 24px));
+}
+
+/* ---------- panel (solid = x4ui.css black_alpha_248: no rule) ----------
+   glass: a much more transparent panel (no backdrop blur: too heavy for the tablet); the MFD screens drop their own
+   black so the frame shows through. grid: the solid panel + a faint technical grid in the accent colour. */
+:root[data-skin-panel="glass"] {
+    --x4-panel: rgba(0, 0, 0, 0.55);
+    --mfd-bg: rgba(0, 0, 0, 0.35);
+    --x4-section-header: rgba(16, 16, 16, 0.6);
+}
+:root[data-skin-panel="glass"] .ck2-el.t-frame > .ck2-face, :root[data-skin-panel="glass"] .pp-panel,
+:root[data-skin-panel="glass"] .cked-pal, :root[data-skin-panel="glass"] .skn-sec {
+    background-color: var(--x4-panel);
+    background-image: linear-gradient(180deg, rgba(var(--skin-rgb-bright), 0.10), rgba(var(--skin-rgb-bright), 0.02) 40%, rgba(var(--skin-rgb-bright), 0.05));
+}
+:root[data-skin-panel="glass"] .ck2-mfd-title { background: transparent; }
+:root[data-skin-panel="grid"] {
+    --skin-grid-line: rgba(var(--skin-rgb-bright), 0.07);
+}
+:root[data-skin-panel="grid"] .ck2-el.t-frame > .ck2-face, :root[data-skin-panel="grid"] .pp-panel,
+:root[data-skin-panel="grid"] .cked-pal, :root[data-skin-panel="grid"] .skn-sec, :root[data-skin-panel="grid"] .ck2-mfd-screen {
+    background-image: linear-gradient(var(--skin-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--skin-grid-line) 1px, transparent 1px);
+    background-size: 24px 24px;
+    background-position: -1px -1px;
+}
+
+/* ---------- density (normal = today: no rule). Fluid layouts only: the tablet canvas (fixed 2 x 4 grids) is untouched. ---------- */
+/* phone page: gaps, button padding; portrait row height (landscape keeps phone.css's own row height) */
+:root[data-skin-density="compact"] { --gap: 5px; }
+:root[data-skin-density="comfortable"] { --gap: 11px; }
+@media not all and (orientation: landscape) and (max-height: 520px) {
+    :root[data-skin-density="compact"] { --row-min: 54px; }
+    :root[data-skin-density="comfortable"] { --row-min: 74px; }
+    :root[data-skin-density="compact"] .pb { padding: 4px 2px; gap: 4px; }
+    :root[data-skin-density="comfortable"] .pb { padding: 9px 5px; gap: 8px; }
+}
+/* editor (devices + admin) and admin page */
+:root[data-skin-density="compact"] .cked-body { gap: 5px; padding: 5px; }
+:root[data-skin-density="compact"] .cked-pal { gap: 4px; padding: 4px; }
+:root[data-skin-density="compact"] .cked-palgrid, :root[data-skin-density="compact"] .cked-palcats { gap: 2px; }
+:root[data-skin-density="compact"] .x4-btn { padding-left: 8px; padding-right: 8px; }
+:root[data-skin-density="compact"] .x4-seg > button { padding-left: 8px; padding-right: 8px; }
+:root[data-skin-density="compact"] .adm-top { gap: 10px; }
+:root[data-skin-density="comfortable"] .cked-body { gap: 12px; padding: 12px; }
+:root[data-skin-density="comfortable"] .cked-pal { gap: 9px; padding: 9px; }
+:root[data-skin-density="comfortable"] .cked-palgrid, :root[data-skin-density="comfortable"] .cked-palcats { gap: 6px; }
+:root[data-skin-density="comfortable"] .x4-btn { padding-left: 16px; padding-right: 16px; }
+:root[data-skin-density="comfortable"] .x4-seg > button { padding-left: 16px; padding-right: 16px; }
+:root[data-skin-density="comfortable"] .adm-top { gap: 22px; }
+/* the icon buttons keep their square shape */
+:root[data-skin-density="compact"] .x4-btn--icon, :root[data-skin-density="comfortable"] .x4-btn--icon { padding: 0; }
+
+/* ---------- scale: text size (1 = today: no rule; skin.js sets data-skin-scaled + --skin-scale otherwise) ---------- */
+/* tablet: MFD panels (em-based pages scale with it), maximized panels, button labels (fitLabels refits), throttle column */
+:root[data-skin-scaled] .ck2-mfd-screen { font-size: calc(20px * var(--skin-scale)); }
+:root[data-skin-scaled] body.ckmax-1 [data-id="mfd1"] .ck2-mfd-screen,
+:root[data-skin-scaled] body.ckmax-2 [data-id="mfd_target"] .ck2-mfd-screen,
+:root[data-skin-scaled] body.ckmax-3 [data-id="mfd3"] .ck2-mfd-screen { font-size: calc(34px * var(--skin-scale)); }
+:root[data-skin-scaled] .ck2-mfd-title { font-size: calc(25px * var(--skin-scale)); }
+/* (the cockpit's button labels are NOT scaled: they sit in the fixed 2 x 4 grid; at 1.2 the longest ones were clipped) */
+:root[data-skin-scaled] .ckthr-grid .pb .lbl { font-size: calc(21px * var(--skin-scale)); }
+:root[data-skin-scaled] .ckthr-grid .pb.wide .lbl { font-size: calc(24px * var(--skin-scale)); }
+:root[data-skin-scaled] .ckthr-colcap, :root[data-skin-scaled] .ckthr-grid .pg-head { font-size: calc(20px * var(--skin-scale)); }
+:root[data-skin-scaled] .ckthr-cap { font-size: calc(13px * var(--skin-scale)); }
+:root[data-skin-scaled] .ckthr-btn { font-size: calc(15px * var(--skin-scale)); }
+/* phone page */
+:root[data-skin-scaled] #status { font-size: calc(14px * var(--skin-scale)); }
+:root[data-skin-scaled] .pb .lbl { font-size: calc(14px * var(--skin-scale)); }
+:root[data-skin-scaled] .pb.wide .lbl { font-size: calc(16px * var(--skin-scale)); }
+:root[data-skin-scaled] .pg-head, :root[data-skin-scaled] .pb-set-cap { font-size: calc(13px * var(--skin-scale)); }
+:root[data-skin-scaled] .st-cal { font-size: calc(13px * var(--skin-scale)); }
+/* editor + admin (kit controls, the editor's own texts, admin bar) */
+:root[data-skin-scaled] .cked { font-size: calc(14px * var(--skin-scale)); }
+:root[data-skin-scaled] .cked-title { font-size: calc(16px * var(--skin-scale)); }
+:root[data-skin-scaled] .cked-note { font-size: calc(11px * var(--skin-scale)); }
+:root[data-skin-scaled] .cked-cat { font-size: calc(13px * var(--skin-scale)); }
+:root[data-skin-scaled] .cked-tile .lbl { font-size: calc(11px * var(--skin-scale)); }
+:root[data-skin-scaled] .x4-btn, :root[data-skin-scaled] .x4-btn--lg { font-size: calc(14px * var(--skin-scale)); }
+:root[data-skin-scaled] .x4-btn--sm, :root[data-skin-scaled] .x4-seg > button { font-size: calc(13px * var(--skin-scale)); }
+:root[data-skin-scaled] .x4-btn--xs, :root[data-skin-scaled] .x4-seg--xs > button, :root[data-skin-scaled] .x4-chip { font-size: calc(12px * var(--skin-scale)); }
+:root[data-skin-scaled] .x4-field, :root[data-skin-scaled] .x4-menu-item { font-size: calc(14px * var(--skin-scale)); }
+:root[data-skin-scaled] .x4-toast { font-size: calc(13px * var(--skin-scale)); }
+:root[data-skin-scaled] body .adm-dev b { font-size: calc(14px * var(--skin-scale)); }
+:root[data-skin-scaled] body .adm-dev small { font-size: calc(11px * var(--skin-scale)); }
+:root[data-skin-scaled] .adm-info { font-size: calc(12px * var(--skin-scale)); }
+:root[data-skin-scaled] .adm-brand { font-size: calc(16px * var(--skin-scale)); }

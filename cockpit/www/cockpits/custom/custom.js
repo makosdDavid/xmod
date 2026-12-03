@@ -14,12 +14,15 @@
 (function () {
     "use strict";
 
-    // own styles of the generated blocks (dots, throttle module) - cockpit.css is not touched
+    // own styles of the generated blocks (dots, throttle module) - cockpit.css is not touched; the shared skin
+    // (assets/skin/skin.css; its module skin.js is loaded by ckapp.js)
     (function addCss() {
-        var l = document.createElement("link");
-        l.rel = "stylesheet";
-        l.href = "cockpits/custom/ckmodules.css";
-        document.head.appendChild(l);
+        ["cockpits/custom/ckmodules.css", "assets/skin/skin.css"].forEach(function (href) {
+            var l = document.createElement("link");
+            l.rel = "stylesheet";
+            l.href = href;
+            document.head.appendChild(l);
+        });
     })();
 
     // ---------- beep on the PC ----------

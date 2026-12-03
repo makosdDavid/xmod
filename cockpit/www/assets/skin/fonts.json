@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "_comment": "Font registry of the skin layer (assets/skin/skin.js, admin Skin tab; the helper's PUT /skin accepts these ids). Add a font: put its files + a font.css with the @font-face rules under fonts/<id>/, then an entry here with \"css\": \"fonts/<id>/font.css\" (relative to this file). family = the CSS font-family list set as --x4-font. css null = nothing to load.",
+ "fonts": [
+  {
+   "id": "titillium",
+   "name": "Titillium Web",
+   "family": "\"X4UI\", \"Titillium Web\", \"Segoe UI\", Arial, sans-serif",
+   "css": null,
+   "source": "assets/fonts/x4ui.css (font X4UI, files in assets/fonts/titillium/, SIL OFL 1.1) - the default, already loaded by every page",
+   "license": "SIL OFL 1.1"
+  },
+  {
+   "id": "system",
+   "name": "System UI",
+   "family": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+   "css": null,
+   "source": "the device's own UI font, no files",
+   "license": null
+  }
+ ]
+}
