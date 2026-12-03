@@ -165,41 +165,41 @@
 }
 
 :root[data-skin-accent="green"], .skin-ramp[data-skin-accent="green"] {
-    --x4-azure-bright: #6fc27d;          /* azure_bright */
-    --x4-azure: #247939;                 /* azure_dark */
-    --x4-azure-dark: #14451f;            /* azure_very_dark */
-    --x4-azure-xdark: #09220e;           /* azure_extra_dark */
-    --x4-header: rgba(36, 121, 57, 0.63); /* azure_dark */
-    --x4-subheader: rgba(20, 69, 31, 0.88); /* azure_very_dark */
-    --x4-selected: rgba(111, 194, 125, 0.63); /* azure_bright */
-    --x4-glow: rgba(111, 194, 125, 0.55); /* azure_bright (by value) */
-    --x4-azure-mid: #32ad52;             /* azure */
-    --x4-button-bg: #14451f;             /* azure_very_dark */
-    --x4-button-border: rgba(36, 121, 57, 0.627); /* azure_dark */
-    --x4-button-hover: #32ad52;          /* azure (by value) */
-    --x4-tab: rgba(20, 69, 31, 0.878);   /* azure_very_dark (by value) */
-    --x4-row-blue: rgba(20, 69, 31, 0.878); /* azure_very_dark (by value) */
-    --x4-row-highlight: #6fc27d;         /* azure_bright (by value) */
-    --x4-row-highlight-glow: rgba(111, 194, 125, 0.35); /* azure_bright (by value) */
-    --x4-title-line: rgba(36, 121, 57, 0.627); /* azure_dark (by value) */
-    --x4-subsection-header: rgba(36, 121, 57, 0.102); /* azure_dark */
-    --x4-checkbox-bg: #14451f;           /* azure_very_dark (by value) */
-    --x4-editbox-bg: rgba(20, 69, 31, 0.878); /* azure_very_dark (by value) */
-    --x4-editbox-border: #32ad52;        /* azure */
-    --x4-slider-bg: #09220e;             /* azure_extra_dark */
-    --x4-slider-value: #247939;          /* azure_dark */
-    --x4-statusbar: #6fc27d;             /* azure_bright */
-    --x4-statusbar-marker: #abdbb1;      /* azure_very_bright */
-    --x4-shield: #32ad52;                /* azure */
-    --x4-scrollbar: #32ad52;             /* azure (by value) */
-    --x4-scrollbar-hover: #6fc27d;       /* azure_bright (by value) */
-    --x4-tint-08: rgba(111, 194, 125, 0.08); /* azure_bright */
-    --x4-tint-25: rgba(111, 194, 125, 0.25); /* azure_bright (by value) */
-    --x4-tint-35: rgba(111, 194, 125, 0.35); /* azure_bright (by value) */
-    --x4-tint-45: rgba(111, 194, 125, 0.45); /* azure_bright (by value) */
-    --x4-tint-50: rgba(111, 194, 125, 0.5); /* azure_bright (by value) */
-    --x4-tint-60: rgba(111, 194, 125, 0.6); /* azure_bright (by value) */
-    --x4-tint-dark-16: rgba(36, 121, 57, 0.16); /* azure_dark */
-    --skin-rgb-bright: 111, 194, 125;
-    --skin-rgb-mid: 50, 173, 82;
+    --x4-azure-bright: #65b974;          /* azure_bright */
+    --x4-azure: #1c7333;                 /* azure_dark */
+    --x4-azure-dark: #10411c;            /* azure_very_dark */
+    --x4-azure-xdark: #07200c;           /* azure_extra_dark */
+    --x4-header: rgba(28, 115, 51, 0.63); /* azure_dark */
+    --x4-subheader: rgba(16, 65, 28, 0.88); /* azure_very_dark */
+    --x4-selected: rgba(101, 185, 116, 0.63); /* azure_bright */
+    --x4-glow: rgba(101, 185, 116, 0.55); /* azure_bright (by value) */
+    --x4-azure-mid: #25a54a;             /* azure */
+    --x4-button-bg: #10411c;             /* azure_very_dark */
+    --x4-button-border: rgba(28, 115, 51, 0.627); /* azure_dark */
+    --x4-button-hover: #25a54a;          /* azure (by value) */
+    --x4-tab: rgba(16, 65, 28, 0.878);   /* azure_very_dark (by value) */
+    --x4-row-blue: rgba(16, 65, 28, 0.878); /* azure_very_dark (by value) */
+    --x4-row-highlight: #65b974;         /* azure_bright (by value) */
+    --x4-row-highlight-glow: rgba(101, 185, 116, 0.35); /* azure_bright (by value) */
+    --x4-title-line: rgba(28, 115, 51, 0.627); /* azure_dark (by value) */
+    --x4-subsection-header: rgba(28, 115, 51, 0.102); /* azure_dark */
+    --x4-checkbox-bg: #10411c;           /* azure_very_dark (by value) */
+    --x4-editbox-bg: rgba(16, 65, 28, 0.878); /* azure_very_dark (by value) */
+    --x4-editbox-border: #25a54a;        /* azure */
+    --x4-slider-bg: #07200c;             /* azure_extra_dark */
+    --x4-slider-value: #1c7333;          /* azure_dark */
+    --x4-statusbar: #65b974;             /* azure_bright */
+    --x4-statusbar-marker: #a1d0a6;      /* azure_very_bright */
+    --x4-shield: #25a54a;                /* azure */
+    --x4-scrollbar: #25a54a;             /* azure (by value) */
+    --x4-scrollbar-hover: #65b974;       /* azure_bright (by value) */
+    --x4-tint-08: rgba(101, 185, 116, 0.08); /* azure_bright */
+    --x4-tint-25: rgba(101, 185, 116, 0.25); /* azure_bright (by value) */
+    --x4-tint-35: rgba(101, 185, 116, 0.35); /* azure_bright (by value) */
+    --x4-tint-45: rgba(101, 185, 116, 0.45); /* azure_bright (by value) */
+    --x4-tint-50: rgba(101, 185, 116, 0.5); /* azure_bright (by value) */
+    --x4-tint-60: rgba(101, 185, 116, 0.6); /* azure_bright (by value) */
+    --x4-tint-dark-16: rgba(28, 115, 51, 0.16); /* azure_dark */
+    --skin-rgb-bright: 101, 185, 116;
+    --skin-rgb-mid: 37, 165, 74;
 }
