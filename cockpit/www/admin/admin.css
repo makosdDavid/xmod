@@ -16,8 +16,11 @@ body {
     background: #000000;
     border-bottom: 3px solid var(--x4-title-line);
 }
-.adm-brand { font-size: 16px; font-weight: 700; white-space: nowrap; }
+.adm-brand { min-width: 0; overflow: hidden; font-size: 16px; font-weight: 700; white-space: nowrap; }
 .adm-brand span { color: var(--x4-azure-bright); margin-left: 6px; }
+/* versions line under the brand (admin.js versions(): www/version.json + the helper's GET /health) */
+.adm-vers { display: block; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 400; color: var(--x4-text-off); }
+.adm-vers.is-err { color: var(--x4-danger-text); }
 .adm-devs { display: flex; gap: 6px; min-width: 0; }
 /* device tabs: kit buttons (.x4-btn.x4-btn--lg) in the game's tab colour (row_title_background), two text lines */
 .adm-dev {
@@ -29,7 +32,7 @@ body {
 .adm-dev small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 400; color: var(--x4-text-off); }
 .adm-dev.is-on small { color: var(--x4-text-low); }
 .adm-info { flex: 1; min-width: 0; display: flex; gap: 14px; justify-content: flex-end; font-size: 12px; color: var(--x4-text-low); white-space: nowrap; }
-.adm-info > span { overflow: hidden; text-overflow: ellipsis; }
+.adm-info > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .adm-info time { color: var(--x4-text); }
 .adm-info .is-ok { color: var(--x4-positive); }
 .adm-info .is-err { color: var(--x4-danger-text); }

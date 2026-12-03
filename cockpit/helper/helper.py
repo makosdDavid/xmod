@@ -2,7 +2,8 @@
 X4 cockpit helper - a small HTTP service on the PC for the tablet/phone cockpit pages.
 
 The X4 telemetry server (port 8080) can only press keys. This helper adds what it cannot do:
-  GET /health             -> {"ok", "beep", "throttle_ready", "throttle_active", "version"}
+  GET /health             -> {"ok", "beep", "throttle_ready", "throttle_active", "version", "helper" (= version),
+                              "skin" (skin.py VERSION)}
   GET /beep               -> 204 at once; plays a short soft UI blip on the PC speakers (async)
   GET /throttle?v=<-1..1> -> 204; sets the LEFT STICK Y axis of a virtual Xbox 360 controller
                              (+1 = stick fully up, -1 = fully down, 0 = centre). v is clamped.
@@ -537,7 +538,8 @@ class Handler(BaseHTTPRequestHandler):
                 return skinmod.route(self, self.skin, "GET", route)
             if route == "/health":
                 self._json({"ok": True, "beep": self.beeper.ok, "throttle_ready": self.throttle.ready,
-                            "throttle_active": self.throttle.active, "version": VERSION})
+                            "throttle_active": self.throttle.active, "version": VERSION,
+                            "helper": VERSION, "skin": skinmod.VERSION})
             elif route == "/beep":
                 name = (parse_qs(url.query).get("s") or [""])[0]   # ?s=<name>: preview another sound
                 self._empty(204)       # answer first ...

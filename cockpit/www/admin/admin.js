@@ -4,10 +4,11 @@
 // URL: admin.html?device=tablet|phone selects the device. Device tabs: a tablist - arrow keys / Home / End move the
 // focus, Enter / Space opens that device (a press, as with the mouse: unsaved changes ask first).
 
-import { fetchCatalog, fetchSaved, saveLayout, HELPER } from "../cockpits/custom/ckshell.js";
+import { fetchCatalog, fetchSaved, saveLayout, fetchVersions, HELPER } from "../cockpits/custom/ckshell.js";
 import { createEditor } from "../cockpits/custom/editor.js";
 import { confirmSheet } from "../cockpits/custom/ui/sheet.js";
 import { SKIN_TAB, createSkinTab } from "./skin-tab.js";
+import { HELPER as SKIN_HELPER, on as onSkin } from "../assets/skin/skin.js";
 
 // Device profiles. id = the helper's storage id (/layout?device=<id>); kind = the layout type the editor and the
 // runtime understand ("tablet": the custom cockpit's bottom blocks, "phone": the phone page's button grid).
@@ -19,6 +20,40 @@ export const PROFILES = [
 ];
 // the tabs: the device layouts + the shared skin (admin/skin-tab.js, admin.html?device=skin)
 const TABS = [...PROFILES, SKIN_TAB];
+
+// versions line under the brand: Admin / Tablet / Phone / Skin from www/version.json, Helper from the helper's GET /health
+// (the skin helper URL: the same PC helper unless the page runs with &skinhelper=); never a blank: "offline" / the reason
+const versEl = document.getElementById("adm-vers");
+let helperSeen = null;
+async function versions() {
+    const parts = [];
+    let bad = false;
+    try {
+        const v = await fetchVersions();
+        for (const [k, label] of [["admin", "Admin"], ["tablet", "Tablet"], ["phone", "Phone"], ["skin", "Skin"]]) parts.push(`${label} ${v[k] || "?"}`);
+    } catch (e) {
+        console.error("versions", e);
+        parts.push(`versions unknown (${e.message || e})`);
+        bad = true;
+    }
+    try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 3000);
+        const r = await fetch(`${SKIN_HELPER}/health`, { cache: "no-store", signal: ctrl.signal }).finally(() => clearTimeout(t));
+        const j = await r.json();
+        parts.push(j.helper ? `Helper ${j.helper}${j.skin ? ` (skin ${j.skin})` : ""}`
+            : j.standalone ? `Helper n/a (skin backend ${j.skin})` : `Helper ${j.version || "?"}`);
+        helperSeen = true;
+    } catch {
+        parts.push("Helper offline");
+        helperSeen = false;
+    }
+    versEl.textContent = parts.join(" · ");
+    versEl.title = versEl.textContent;                       // whole line on hover when a narrow bar cuts it
+    versEl.classList.toggle("is-err", bad);
+}
+versions();
+onSkin(({ status }) => { if (status.ok !== null && status.ok !== helperSeen && status.source !== "preview") versions(); });   // helper went on / offline
 
 const devsEl = document.getElementById("adm-devs");
 const infoEl = document.getElementById("adm-info");

@@ -49,6 +49,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+VERSION = "1.0.0"                                 # skin.py's own number (helper GET /health "skin"; CHANGELOG.md)
 log = logging.getLogger("x4cockpit_helper.skin")
 
 ACCENTS = ("blue", "purple", "yellow", "red", "green")
@@ -696,6 +697,8 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             if path.startswith("/skin"):
                 route(self, self.skin, method, path)
+            elif path == "/health" and method == "GET":         # standalone: no helper around it, only the skin part
+                _json(self, {"ok": True, "helper": None, "standalone": True, "skin": VERSION})
             else:
                 _json(self, {"error": "not found"}, 404)
         except Exception as e:

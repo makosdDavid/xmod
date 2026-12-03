@@ -32,6 +32,14 @@ export async function fetchCatalog() {
     return r.json();
 }
 
+// www/version.json = the ONE place the page versions are written ({tablet, phone, admin, skin}; CHANGELOG.md): shown by
+// the admin top bar and in the header of the device editor (tablet / phone, while no game is loaded or "Edit layout")
+export async function fetchVersions() {
+    const r = await fetch(new URL("../../version.json", import.meta.url), { cache: "no-store" });
+    if (!r.ok) throw new Error(`version.json: HTTP ${r.status}`);
+    return r.json();
+}
+
 async function withTimeout(url, opts, ms) {
     const ctrl = typeof AbortController === "function" ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : 0;
@@ -197,6 +205,10 @@ export function startShell(opts) {
                 onHide: () => { userHidden = true; editor.hide(); editing(false); setPill(true); },
             });
             document.body.appendChild(editor.el);
+            fetchVersions().then((v) => {                                   // "v<version>" beside the editor title
+                const t = editor.el.querySelector(".cked-title");
+                if (t) t.append(Object.assign(document.createElement("span"), { className: "cked-ver", textContent: `v${v[opts.device] || "?"}` }));
+            }).catch((e) => console.error("version", e));
             // opened by the pill (also while playing) = stays open; opened automatically = only while no save is loaded
             if (!explicit && (!off || userHidden)) editor.hide(); else editing(true);
         })().catch((e) => console.error("layout editor", e)).finally(() => { opening = null; });
