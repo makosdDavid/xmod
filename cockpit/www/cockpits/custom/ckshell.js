@@ -233,5 +233,20 @@ export function startShell(opts) {
     watchSaved();
     setInterval(watchSaved, 4000);
 
+    // Keys the telemetry server cannot inject: X4 ignores its scan-code Pause press, a virtual-key press works
+    // (measured 2026-12-03). A button whose action is one of these goes to the PC helper (GET /key) instead; the
+    // listener runs in the capture phase, before the binder's click handler, and stops it.
+    const HELPER_KEYS = { INPUT_ACTION_PAUSE: "pause" };
+    document.addEventListener("click", (e) => {
+        if (document.body.classList.contains("ck-editing")) return;
+        const el = e.target.closest?.("[data-action]");
+        const key = el && HELPER_KEYS[el.dataset.action];
+        if (!key || el.closest(".cked")) return;
+        e.stopImmediatePropagation();
+        fetch(`${HELPER}/key?name=${key}`, { cache: "no-store" })
+            .then((r) => { if (!r.ok) console.warn(`helper /key ${key}: HTTP ${r.status} (X4 not in front?)`); })
+            .catch((err) => console.error(`helper /key ${key}`, err));
+    }, true);
+
     window.ckLayout = { openEditor, showMap, gameOff, get editor() { return editor; } };   // for checking from the console
 }

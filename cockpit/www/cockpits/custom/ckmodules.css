@@ -211,3 +211,7 @@ body[class*="ckmax-"] .ck2-el.ptab.pt3 { left: calc(var(--ck-tab-l0, 376px) + va
 body[class*="ckmax-"] .ck2-el.ptab.pt4 { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px) * 3) !important; }
 body[class*="ckmax-"] .ck2-el.ptab.pt5 { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px) * 4) !important; }
 body[class*="ckmax-"] .ck2-el.ptab.pt6 { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px) * 5) !important; }
+
+/* throttle column grid: a placed button whose ability is missing stays visible, greyed out, not pressable */
+.ckthr-grid .pb.is-unavail { pointer-events: none; background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); color: var(--x4-button-off-text); }
+.ckthr-grid .pb.is-unavail .sym, .ckthr-grid .pb.is-unavail .lbl { opacity: 0.55; }

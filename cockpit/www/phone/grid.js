@@ -8,8 +8,8 @@ import { listFlow, gridButtonSpec } from "../cockpits/custom/layoutgen.js";
 const ROW = "minmax(var(--row-min), 1fr)";
 
 // one catalog item -> a button with the binder's data-* attributes
-function gridButton(item, wide, text, extra) {
-    const s = gridButtonSpec(item, wide, text, extra);
+function gridButton(item, wide, text, extra, unavail) {
+    const s = gridButtonSpec(item, wide, text, extra, unavail);
     const b = document.createElement("button");
     for (const [k, v] of s.attrs) b.setAttribute(k, v);
     const sym = document.createElement("span");
@@ -26,13 +26,13 @@ function gridButton(item, wide, text, extra) {
 function gridSet(item) {
     const set = document.createElement("div");
     set.className = "pb-set wide";
-    if (item.show) set.dataset.show = item.show;
     const cap = document.createElement("span");
     cap.className = "pb-set-cap";
     cap.textContent = item.text || item.name;
     const row = document.createElement("div");
     row.className = "pb-set-row";
-    item.parts.forEach((p, k) => row.append(gridButton({ id: p.id, def: p.def }, false, String(k + 1), "mini")));
+    // the composite is never hidden: without the ability its parts are greyed out (is-unavail, layoutgen.js unavailOf)
+    item.parts.forEach((p, k) => row.append(gridButton({ id: p.id, def: p.def }, false, String(k + 1), "mini", item.show)));
     set.append(cap, row);
     return set;
 }

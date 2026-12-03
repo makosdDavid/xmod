@@ -349,7 +349,19 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 // overrides "phone"), rendered as HTML here (gridButtonHtml: the throttle column) and as DOM by phone/grid.js (the
 // phone page). attrs = [[name, value], ...] in markup order; svg = a catalog svg for the .sym span (else the symbol
 // is filled in from data-sym: ckapp.js / phone/grid.js); label = the .lbl text.
-export function gridButtonSpec(item, wide, text, extra) {
+// A placed button is never hidden: a catalog "show" condition (ability present, e.g. sh_cloak_available) becomes the
+// class "is-unavail" while it is NOT met (greyed out, not pressable: cockpit.css / phone.css). The binder's conditions
+// have no parentheses, so the negation is spread over the parts: !(a & b) = !a | !b, !(a | b) = !a & !b.
+export function unavailOf(show) {
+    const neg = (t) => (t.startsWith("!") ? t.slice(1).trim() : `!${t}`);
+    const s = String(show).trim();
+    if (s.includes("|")) return s.split("|").map((t) => neg(t.trim())).join(" & ");
+    if (s.includes("&")) return s.split("&").map((t) => neg(t.trim())).join(" | ");
+    return neg(s);
+}
+
+// unavail: the show condition of the composite a part belongs to
+export function gridButtonSpec(item, wide, text, extra, unavail) {
     const def = { ...(item.def || {}), ...(item.phone || {}) };
     const throttle = item.phone?.throttle ?? item.throttle;
     const cls = "pb " + (throttle === 0 ? "stop" : throttle !== undefined ? "hbtn" : "gbtn") + (wide ? " wide" : "") + (extra ? ` ${extra}` : "");
@@ -363,12 +375,13 @@ export function gridButtonSpec(item, wide, text, extra) {
     }
     if (def.state) attrs.push(["data-if", def.state]);
     if (def.blocked) attrs.push(["data-class-is-blocked", def.blocked]);
-    if (def.show) attrs.push(["data-show", def.show]);
+    const show = def.show || unavail;
+    if (show) attrs.push(["data-class-is-unavail", unavailOf(show)]);
     for (const [k, cond] of Object.entries(def.classes || {})) attrs.push([`data-class-${k}`, cond]);
     return { attrs, svg: item.svg || "", label: text ?? (item.text || item.name || item.id) };
 }
-function gridButtonHtml(item, wide, text, extra) {
-    const s = gridButtonSpec(item, wide, text, extra);
+function gridButtonHtml(item, wide, text, extra, unavail) {
+    const s = gridButtonSpec(item, wide, text, extra, unavail);
     return `<button ${s.attrs.map(([k, v]) => `${esc(k)}="${esc(v)}"`).join(" ")}><span class="sym">${s.svg}</span><span class="lbl">${esc(s.label)}</span></button>`;
 }
 
@@ -389,8 +402,8 @@ export function thrcolGridHtml(groups, index) {
         if (f.wide) {
             rows.push("var(--row)");
             if (item.span === 2) {
-                const parts = item.parts.map((p, k) => gridButtonHtml({ id: p.id, def: p.def }, false, String(k + 1), "mini")).join("");
-                out.push(`<div class="pb-set wide"${item.show ? ` data-show="${esc(item.show)}"` : ""}><span class="pb-set-cap">${esc(item.text || item.name)}</span><div class="pb-set-row">${parts}</div></div>`);
+                const parts = item.parts.map((p, k) => gridButtonHtml({ id: p.id, def: p.def }, false, String(k + 1), "mini", item.show)).join("");
+                out.push(`<div class="pb-set wide"><span class="pb-set-cap">${esc(item.text || item.name)}</span><div class="pb-set-row">${parts}</div></div>`);
             } else out.push(gridButtonHtml(item, true));
             continue;
         }
@@ -444,9 +457,13 @@ export function leverHtml() {
     ].join("");
 }
 
-function buttonEl(id, def, x, y, w, h, cls) {
+// unavail: the show condition of the composite a part belongs to; a show condition never hides a placed button, it
+// greys it out (class is-unavail, see unavailOf)
+function buttonEl(id, def, x, y, w, h, cls, unavail) {
     const e = { id, type: def.type || "button", skin: "screen", x, y, w, h };
-    for (const [k, v] of Object.entries(def)) if (k !== "type") e[k] = clone(v);
+    for (const [k, v] of Object.entries(def)) if (k !== "type" && k !== "show") e[k] = clone(v);
+    const show = def.show || unavail;
+    if (show) e.classes = { ...(e.classes || {}), "is-unavail": unavailOf(show) };
     if (e.label !== undefined) e.labelPos = "inside-bottom";
     e.class = cls;
     e.gen = 1;
@@ -487,13 +504,12 @@ function blockElements(b, block, index, uid) {
                 const start = p.col === 0 ? sx : p.col + 2 === 4 ? sx + sw - total : sx + Math.round((sw - total) / 2);
                 if (p.row === 1 && it.caption) {
                     const cap = { id: uid(it.captionId || `cap_${it.id}`), type: "caption", x: start, y: ROW2_CAP_Y, w: total, h: 20, text: it.caption, tone: "screen", fontSize: 11 };
-                    if (it.show) cap.show = it.show;
                     cap.class = cls;
                     cap.gen = 1;
                     out.push(cap);
                 }
                 it.parts.forEach((part, k) => {
-                    out.push(buttonEl(uid(part.id), part.def, start + k * PART_STEP, y, PART_W, ROW_H, cls));
+                    out.push(buttonEl(uid(part.id), part.def, start + k * PART_STEP, y, PART_W, ROW_H, cls, it.show));
                 });
             } else {
                 out.push(buttonEl(uid(it.id), it.def, x0 + CELL_X[p.col], y, CELL_W, ROW_H, cls));

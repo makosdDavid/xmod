@@ -518,3 +518,9 @@ body.ckmax-2 [data-id="sub_next"] { left: calc(var(--ck-tg-l0, 376px) + var(--ck
 .ck-max:active { background: var(--x4-button-click); border-color: var(--x4-button-border); }
 .ck-pg { color: var(--x4-text); }
 /* ==================== end: X4 menu look, pass 2 ==================== */
+
+/* A placed button whose ability is missing (no cloak, no cover, no launcher ...) stays visible, greyed out and not
+   pressable: class is-unavail from the catalog "show" condition (layoutgen.js unavailOf). Game: button_*_inactive. */
+.ck2-el.is-unavail { pointer-events: none; }
+.ck2-el.skin-screen.is-unavail .ck2-sbg { background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); }
+.ck2-el.is-unavail .ck2-face, .ck2-el.is-unavail .ly-sym, .ck2-el.is-unavail .ly-label { color: var(--x4-button-off-text); opacity: 0.55; }
