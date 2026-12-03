@@ -374,7 +374,8 @@ export function startStore() {
     if (sel && sel.kind === "obj" && document.visibilityState === "visible") requestDetails(sel.id);
   }, 4000);
   bus.on("sectorchange", ({ to }: Any) => toast(t("toast.jump", { name: (to && to.name) || t("toast.jump_new") }), "info", 3000));
-  bus.on("gamestate", (g: string) => { if (g === "background") toast(t("toast.background"), "warn", 6000); });
+  // B4: a game STATE (paused / background / disconnected) is shown only by the persistent banner in the
+  // navigation row (Overlays.tsx StaleBanner); toasts are for events only, so no toast duplicates it here.
 }
 
 /** the connection state shown in the UI (and in body[data-state], which the map reads) */

@@ -144,6 +144,30 @@ returns their rectangles (tests use it).
   abbreviated → leader line). "When zoomed in" = density based: own property, mission targets, stations,
   ships, others (nearest to the centre first) get a name where it overlaps no other name or icon.
   "Always" = every object; "never" = only the always-on names.
+* Labels (v1.3.2, B3 / B7): ONE collision system for every canvas label - object names, the player's
+  label, "abandoned" badges, route / order / distance labels, edge indicators, galaxy sector names
+  (`LabelField` in `mapstyle.js`, `placeLabels` in `map.js`). Placement order = priority (`LABEL_PRI`):
+  player, edge indicators, selected / targeted / hovered, mission target + guidance, gates, abandoned
+  ships, own property, stations, ships, others. A label is drawn only where its box lies fully inside
+  the canvas (near an edge it flips to the inside), touches no overlay (the `overlayRects()` rectangles),
+  no label placed before it and no icon of a more important object; otherwise it is dropped (the object
+  stays, the name shows on hover). So "Names: always" now means "wherever a name fits" - it searches
+  wider than "when zoomed in" (stepped, abbreviated, leader line) but never stacks names.
+  `map.lastLabels` = the labels of the last frame (`{text, full, box:[x0,y0,x1,y1], kind, pri, id}`;
+  kind `obj` / `player` / `badge` / `route` / `line` / `edge` / `sector` / `count` / `stub`),
+  `map.lastDropped` their dropped count.
+* Edge indicators (B7): the route's end in the shown sector (next-hop gate or target) and the selected
+  object, when off screen, get an arrow at the canvas border on the ray from the map centre, with
+  "name · distance"; in the galaxy view the guidance target's sector and the selected sector likewise.
+  Hover = tooltip, click = the camera centres it (focus camera for an object / the guidance target, else
+  the manual camera moved there) - the zoom is never changed. `map.edgeHits` lists them
+  (`{key: "gd"|"sel", arrow, label, text, go()}`); `lastGuidance.edge` / `.labelBox` tell which form the
+  route label took.
+* Follow banner and info line (B7) size to their content and are never cut mid-word: the one-line info
+  pill may use the row up to the Layers button and drops whole parts, least important first (objects not
+  visible, ownerless, ship counts, owner, hostile); the banner takes its longest variant that fits the gap
+  beside it (centred on the map where possible), else a shorter variant (without the pilot / sector /
+  countdown part), else its own row below; only if even that is too narrow the text wraps.
 * v1.2 bridge extras ride along with the player's sector scan as pseudo objects `x4c_sectorinfo`
   (MD `coresize` / `coreposition` / `iscontested`) and `x4c_resarea` (`{w, cell, pts:[x_km, z_km, amount…]}`):
   hosts call `takeSectorExtras(S, scan)` (mapstyle.js) before storing a scan; it fills `S.sectorInfo` /
@@ -193,6 +217,8 @@ the container or an ancestor (read once, when the map is built; without them the
 | `--x4map-mini-fill` | `rgba(6,12,24,0.86)` | mini galaxy frame fill |
 | `--x4map-mini-stroke` | `rgba(120,170,230,0.25)` | mini galaxy frame outline |
 | `--x4map-mini-radius` | `8` | mini galaxy frame corner radius (px) |
+| `--x4map-label-bg` | `rgba(2,6,14,0.7)` | backplate of route labels and edge indicators |
+| `--x4map-select` | `#ffffff` | selection brackets and the selected object's edge indicator |
 
 They change only this chrome; the map's content colours (holomap colours, icons, owners, guidance,
 resources, highways) are never taken from CSS.

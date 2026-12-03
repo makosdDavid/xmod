@@ -13,6 +13,7 @@ import { useBus, useT } from "@/core/hooks";
 import { useListNav } from "@/core/listnav";
 import { command, factionName, S, sectorName, select } from "@/core/store";
 import { joinParts, text, toNum } from "@/lib/format";
+import { missionReward } from "@/lib/missionReward";
 import { cn } from "@/lib/utils";
 
 export function MissionsPanel() {
@@ -38,7 +39,7 @@ export function MissionsPanel() {
         <SectionTitle right={<Badge variant="secondary" className="h-4 px-1.5 text-[0.65rem]">{f.num(ms.length)}</Badge>}>{t("missions.accepted_title")}</SectionTitle>
         <div className="flex flex-col gap-1.5">
           {ms.map((m) => {
-            const reward = f.money(m.rw) ?? text(m.rt);
+            const reward = missionReward(m, (v) => f.money(v));   // B8: no "Reward: 0 Cr"
             const left = toNum(m.dur) && toNum(m.dur)! > 0 ? f.dur(m.dur) : null;
             const prog = toNum(m.pm) ? ` (${text(m.pn) ? m.pn + " " : ""}${f.num(m.pc) ?? "0"}/${f.num(m.pm)})` : "";
             return (

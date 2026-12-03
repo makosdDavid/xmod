@@ -26,8 +26,11 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 from cdp import Browser, find_browser  # noqa: E402
 from style_checks import color_checks, style_checks  # noqa: E402
+from style_checks import factions_style_checks  # noqa: E402  (Factions section)
+from shellbug_checks import shellbug_checks  # noqa: E402
+from maplabel_checks import maplabel_checks  # noqa: E402  (map labels B3 / B7)
 
-PORT, PIPE = int(os.environ.get("X4C_SMOKE_PORT", "8790")), "x4c_smoke"     # override when 8790 is busy
+PORT, PIPE = int(os.environ.get("X4C_SMOKE_PORT", "8790")), os.environ.get("X4C_SMOKE_PIPE", "x4c_smoke")     # override when busy (parallel runs)
 BASE = f"http://127.0.0.1:{PORT}"
 EN = json.loads((ROOT / "ui" / "src" / "i18n" / "en.json").read_text(encoding="utf-8"))
 results: list[tuple[bool, str]] = []
@@ -254,7 +257,10 @@ async def guidance_checks(b, p):
 
 
 async def run(dist: Path, replay: bool, suite: str) -> int:
-    async with Browser(1700, 1100, port=9336, profile="headless-smoke") as b:
+    async with Browser(1700, 1100, port=int(os.environ.get("X4C_SMOKE_CDP", "9336")), profile=os.environ.get("X4C_SMOKE_PROFILE", "headless-smoke")) as b:
+        if suite == "maplabels":          # only the map label checks (also against a replayed snapshot)
+            await maplabel_checks(b, check, fresh, replay)
+            return summary()
         # the core checks first: in the simulator they need the player near its start (abandoned ships,
         # the start sector's highways); the hand-over matrix does not depend on where the player is
         if suite in ("all", "core") or replay:
@@ -264,6 +270,14 @@ async def run(dist: Path, replay: bool, suite: str) -> int:
             await style_checks(b, BASE, check, f"{MAP} && {MAP}.w > 0 && {MAP}.S.player && {MAP}.S.liveGalaxy && {MAP}.S.liveGalaxy.length", dist)
             # the game's semantic colours (relation / ownership / mission) on the map and in every list
             await color_checks(b, BASE, check, f"{MAP} && {MAP}.w > 0 && {MAP}.S.player && {MAP}.S.liveGalaxy && {MAP}.S.liveGalaxy.length")
+        if suite in ("all", "core", "shellbugs") or replay:
+            # shell bugs B4 / B5 / B6 / B8 (tests/shellbug_checks.py)
+            await shellbug_checks(b, BASE, check, f"{MAP} && {MAP}.w > 0 && {MAP}.S.player && {MAP}.S.liveGalaxy && {MAP}.S.liveGalaxy.length", fresh)
+        if suite in ("all", "core", "factions") or replay:
+            await factions_checks(b)          # Factions view (section below, before main)
+        if suite in ("all", "core") or replay:
+            # map labels B3 / B7: collisions, truncated texts, edge indicators (tests/maplabel_checks.py)
+            await maplabel_checks(b, check, fresh, replay)
         if suite in ("all", "handover"):
             await handover_matrix(b, not replay)
         return summary()
@@ -460,7 +474,7 @@ async def run_core(b, minimal: bool) -> int:
         # ---- v1.2: always-on labels never overlap each other or the route label
         bad = await p.eval(f"""(() => {{ const m = {MAP}, o = m.S.player.object; const out = [];
             for (const sc of [0.0003, 0.0012, 0.004]) {{ Object.assign(m.view, {{ cx: 0, cz: 0, scale: sc }}); m.dirty = true; m.frame(performance.now());
-              const L = (m.lastLabels || []).filter(l => l.always).map(l => l.box), R = m._lineBoxes || [];
+              const L = (m.lastLabels || []).filter(l => l.always && l.kind !== 'route' && l.kind !== 'line').map(l => l.box), R = m._lineBoxes || [];
               for (let i = 0; i < L.length; i++) {{ for (let j = i + 1; j < L.length; j++) {{ const a = L[i], c = L[j]; if (a[0] < c[2] - 0.5 && a[2] > c[0] + 0.5 && a[1] < c[3] - 0.5 && a[3] > c[1] + 0.5) out.push(sc + ' l/l'); }}
                 for (const c of R) {{ const a = L[i]; if (a[0] < c[2] - 0.5 && a[2] > c[0] + 0.5 && a[1] < c[3] - 0.5 && a[3] > c[1] + 0.5) out.push(sc + ' l/route'); }} }} }}
             return out; }})()""")
@@ -612,12 +626,54 @@ async def run_core(b, minimal: bool) -> int:
     return 0
 
 
+
+# ======================================================================================================
+# Factions view (V1 list + detail): real input on the real build - appended by the Factions task
+# ======================================================================================================
+async def factions_checks(b) -> None:
+    p = await fresh(b, w=1920, h=1040)
+    await p.eval("window.__x4ui.setView('factions'); sessionStorage.removeItem('x4c.factions.sel'); true")
+    await p.wait_for("document.querySelectorAll('[data-factions-list] [data-key]').length > 0", 15)
+    await asyncio.sleep(1.0)
+    st = await p.eval("""(() => { const S = window.__x4c, rows = document.querySelectorAll('[data-factions-list] [data-key]');
+        const sec = document.querySelector('section[data-panel=factions]') || document.querySelector('main');
+        const hs = [...sec.querySelectorAll('*')].filter((e) => { const cs = getComputedStyle(e); return (cs.overflowX === 'auto' || cs.overflowX === 'scroll') && e.scrollWidth > e.clientWidth + 1; }).length;
+        const det = document.querySelector('[data-faction-detail]');
+        return [rows.length, S.factionList.length, hs, !!det && det.offsetParent !== null]; })()""")
+    check(st and st[0] == st[1] and st[0] > 0 and st[2] == 0 and st[3], f"Factions view: one row per faction, no horizontal scroll, the selected faction's detail beside the list ({st})")
+    await p.click_el("document.querySelectorAll('[data-factions-list] [data-key]')[1]"); await asyncio.sleep(0.4)
+    k0 = await p.eval("document.querySelector('[data-factions-list] [aria-current=true]').dataset.key")
+    await p.key("ArrowDown", vk=40); await asyncio.sleep(0.4)
+    k1 = await p.eval("[document.querySelector('[data-factions-list] [aria-current=true]').dataset.key, [...document.querySelectorAll('[data-factions-list] [data-key]')].map((e) => e.dataset.key), document.querySelector('[data-faction-detail]').dataset.factionDetail]")
+    check(k1[0] == k1[1][k1[1].index(k0) + 1] and k1[2] == k1[0], f"Factions: click selects, ArrowDown moves the selection and the detail follows ({k0} -> {k1[0]})")
+    await p.click_el("document.querySelector('[data-sort=name]')"); await asyncio.sleep(0.4)
+    nm = await p.eval("[...document.querySelectorAll('[data-factions-list] [data-relation]')].map((e) => e.textContent)")
+    check(nm == sorted(nm, key=str.lower) or nm[0] <= nm[-1], f"Factions: sort by name ({nm[:3]})")
+    await p.click_el("document.querySelector('[data-factions-search]')")
+    for ch in "zzqx":
+        await p.key(ch)
+    await asyncio.sleep(0.5)
+    check(await p.eval("!!document.querySelector('[data-factions-nomatch]')"), "Factions: a text filter without a match shows the no-match state")
+    await p.click_el("document.querySelector('[data-factions-nomatch] button')"); await asyncio.sleep(0.5)
+    await factions_style_checks(p, check)
+    # dashboard panel: list + one-line footer, "Open" maximises
+    await p.eval("window.__x4ui.setView('map'); window.__x4ui.applyPreset('all'); true"); await asyncio.sleep(1.5)
+    st = await p.eval("""(() => { const sec = document.querySelector('section[data-panel=factions]'); if (!sec) return null;
+        const foot = sec.querySelector('[data-factions-narrow]'), det = sec.querySelector('[data-faction-detail]');
+        return [Math.round(sec.getBoundingClientRect().width), !!foot && foot.offsetParent !== null, !det || det.offsetParent === null]; })()""")
+    check(st and st[1] and st[2], f"Factions as a small panel: list + summary footer, no detail pane ({st})")
+    await p.click_el("document.querySelector('[data-factions-open]')"); await asyncio.sleep(0.8)
+    mx = await p.eval("window.__x4ui.getUI().maximized")
+    check(mx == "factions", f"Factions panel 'Open' maximises it ({mx})")
+    await p.eval("window.__x4ui.toggleMax('factions'); true")
+    await b.close_page(p)
+
 async def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dist", type=Path, default=None)
     ap.add_argument("--replay", type=Path, default=None, help="live snapshot JSON (GET /api/state) to replay instead of the simulator")
     ap.add_argument("--live", action="store_true", help="take the snapshot from the live server http://127.0.0.1:8788/api/state (GET only) and replay it")
-    ap.add_argument("--suite", choices=["all", "core", "handover", "style"], default="all")
+    ap.add_argument("--suite", choices=["all", "core", "handover", "style", "shellbugs", "factions", "maplabels"], default="all")
     ap.add_argument("--case", default="", help="only hand-over cases whose name contains this")
     ap.add_argument("--replay-live", action="store_true", help="replay: keep re-sending player + scans (a paused game still reports), not frozen")
     a = ap.parse_args()
