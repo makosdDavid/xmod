@@ -1,16 +1,16 @@
 // Layout editor - the button palette: search, category chips, the catalog's tiles by category (data-k="new": pick /
-// drag source), a check mark on the ones the layout uses, and the remove drop zone (data-drop="trash") shown while a
-// placed button is dragged.
+// drag source; a roving-tabindex box: arrow keys move, Space picks up), a check mark on the ones the layout uses, and
+// the remove drop zone (data-drop="trash": placed buttons and info-panel pages) shown while such a thing is dragged.
 
 import { h, tileContent } from "./dom.js";
 import { icon } from "../../../assets/ui/icons.js";
 
 // o: { catalog, index, isTablet, onPalette(item) -> bool, after() (called after every rebuild: marks + selection) }
 export function createPalette(o) {
-    const el = h("aside", "cked-pal", { "data-drop": "trash" });
+    const el = h("aside", "cked-pal", { "data-drop": "trash", "data-trash": "item pchip", "aria-label": "Buttons" });
     const search = h("input", "x4-field cked-search", { type: "search", placeholder: "Search buttons…", "aria-label": "Search buttons" });
     const cats = h("div", "cked-palcats", { role: "group", "aria-label": "Categories" });
-    const list = h("div", "cked-pal-list cked-scroll", { "data-sk": "pal" });
+    const list = h("div", "cked-pal-list cked-scroll", { "data-sk": "pal", "data-rove": "" });
     const trash = h("div", "cked-trash");
     trash.append(icon("trash"), h("span", "", { text: "Drop here to remove" }));
     el.append(search, cats, list, trash);
@@ -42,8 +42,9 @@ export function createPalette(o) {
             list.append(h("div", "cked-cat", { text: c }));
             const grid = h("div", "cked-palgrid");
             for (const it of byCat.get(c)) {
-                const tile = h("div", "x4-tile cked-tile cked-ptile", { "data-k": "new", "data-id": it.id });
+                const tile = h("div", "x4-tile cked-tile cked-ptile", { "data-k": "new", "data-id": it.id, role: "button", tabindex: "-1" });
                 tileContent(tile, it, o.isTablet);
+                tile.setAttribute("aria-label", it.spacer ? "Empty cell" : it.name || it.text || it.id);
                 tile.append(icon("check", { cls: "cked-used" }));        // shown while the layout uses it (.is-used)
                 grid.append(tile);
             }

@@ -5,6 +5,7 @@
 
 import { fetchCatalog, fetchSaved, saveLayout, HELPER } from "../cockpits/custom/ckshell.js";
 import { createEditor } from "../cockpits/custom/editor.js";
+import { confirmSheet } from "../cockpits/custom/ui/sheet.js";
 
 // Device profiles. id = the helper's storage id (/layout?device=<id>); kind = the layout type the editor and the
 // runtime understand ("tablet": the custom cockpit's bottom blocks, "phone": the phone page's button grid).
@@ -60,7 +61,16 @@ function tabs() {
 
 async function load(p) {
     if (loading) return;
-    if (editor?.dirty && !window.confirm(`Discard the unsaved changes of the ${current.name.toLowerCase()} layout?`)) return;
+    if (editor?.dirty) {
+        loading = true;                                           // no second sheet from another tab press meanwhile
+        const ok = await confirmSheet({
+            title: `Discard the unsaved ${current.name.toLowerCase()} changes?`,
+            text: `Opening the ${p.name.toLowerCase()} layout drops the changes that are not saved yet.`,
+            confirm: "Discard changes", danger: true, cancel: "Keep editing",
+        });
+        loading = false;
+        if (!ok) return;
+    }
     loading = true;
     try {
         editor?.destroy();

@@ -3,29 +3,33 @@
 //   * the browser admin page admin.html (variant "admin"): the same editor + a live preview of the device at its real
 //     proportions (interactive: the preview's cells are drop / tap targets too).
 //
-// Interaction - the same for touch and mouse:
-//   * TAP-TO-PLACE: tap a button (palette or layout) -> it is selected (glow + the bar under the header says what to
-//     do); tap an empty cell -> it goes there; tap another placed button -> the two SWAP (a palette button REPLACES it);
-//     tap a group card's free area -> first free cell of that group. Tap the selection again / Cancel / Esc -> nothing
-//     selected. The bar has Remove (and on the phone: Full width).
-//   * DRAG (ui/dnd.js): mouse - at once; touch - hold ~0.25 s (a plain swipe scrolls, never drags). A ghost follows the
-//     finger, the cell under it lights up, the list scrolls near its edges. Drop on a button = swap, on an empty cell =
-//     move, on the palette = remove. Hold + release without moving = select (as a tap).
-//   * GROUPS: tap the grip of one group, then of another -> swap; drag the grip -> reorder; up / down; rename inline;
-//     + Group; delete (asks when the group still has buttons).
-//   * Undo (40 steps, Ctrl+Z), Revert (= last saved), Defaults (factory layout), Save (shows success / failure).
+// Interaction - the same for touch, mouse and keys:
+//   * DRAG (ui/dnd.js): mouse - as soon as it moves; touch - hold ~0.25 s (a plain swipe scrolls, never drags); keys -
+//     Space picks the focused thing up, arrows move, Space / Enter drops, Esc cancels. A ghost follows the pointer, the
+//     target lights up, lists open a gap where the drop goes. Palette button -> any cell (any group, page, the
+//     throttle column grid, the admin preview); a placed button -> another cell (button = swap, empty cell = move), a
+//     phone page chip (= onto that page) or the palette (= remove); a group handle -> another place in its list or
+//     another block; an info-panel page chip -> a place in a column's strip (reorder / move) or the "Pages" tray /
+//     the palette (= remove); a phone page chip -> another place among the chips.
+//   * TAP-TO-PLACE (the accessible alternative): tap a button (palette or layout) -> it is selected (glow + the bar
+//     under the header says what to do); tap an empty cell -> it goes there; tap another placed button -> the two SWAP
+//     (a palette button REPLACES it); tap a group card's free area -> first free cell of that group. Tap the selection
+//     again / Cancel / Esc -> nothing selected. The bar has Remove (and in list grids: Full width).
+//   * Taps on page chips open their menu (ui/menu.js): info panel - Make start page / Move to ... / Remove; phone -
+//     Lever, Panel on top, Delete page. Groups: tap one handle, then another -> swap; delete at once.
+//   * Feedback: toasts (ui/toast.js; a refused change says why); deleting a group / page shows "... deleted · Undo";
+//     Defaults asks in a sheet (ui/sheet.js). Undo (40 steps, Ctrl+Z), Revert (= last saved), Save (Saving… -> Saved).
 // Tablet: a group is a fixed 2 x 4 cell grid - positions are kept (an emptied cell stays empty: an "Empty cell" spacer
 // in the saved list, trailing ones are dropped). Each column (l / c / r) can be the info panel (+ its bottom block) or
 // one full-height throttle lever (at most one lever per layout: a throttle column or a throttle block). An info panel
-// has its page list (1..6 pages, first = start page; tabs under the panel). The throttle column has its own button
-// grid beside the lever - the phone's model (groups of an ordered list in 2 columns, full width per button), b = "t".
-// Phone: 1..8 pages (tabs above the groups: + Page / Delete page, Lever on / off, Panel = an MFD page on top); a page's
-// groups are an ordered list shown in 2 columns. The group / button actions work on the shown page.
-// The config format is the one of layoutgen.js.
+// has its page list (1..6 pages, first = start page; a page is in one panel only). The throttle column has its own
+// button grid beside the lever - the phone's model (groups of an ordered list in 2 columns, full width per button),
+// b = "t". Phone: 1..8 pages; a page's groups are an ordered list shown in 2 columns. The group / button actions work
+// on the shown page. The config format is the one of layoutgen.js.
 //
 // Modules: editor/model.js (the rules, pure), editor/cards.js (layout side, keyed partial re-render),
-// editor/palette.js, editor/preview.js (admin), editor/dom.js (helpers), ui/dnd.js (drag and drop).
-// Controls: assets/ui/x4kit.css + assets/ui/icons.js.
+// editor/palette.js, editor/preview.js (admin), editor/dom.js (helpers), ui/dnd.js (drag and drop), ui/toast.js,
+// ui/menu.js, ui/sheet.js. Controls: assets/ui/x4kit.css + assets/ui/icons.js.
 
 import { t, loadTexts } from "../../core/engine/i18n.js";
 import { BLOCK_NAMES, catalogIndex, forDevice, forThrcol, normalize, spanOf, THRCOL_H, THRCOL_MAX_ROWS, thrcolHeight } from "./layoutgen.js";
@@ -36,6 +40,9 @@ import { createCards } from "./editor/cards.js";
 import { createPalette } from "./editor/palette.js";
 import { createPreview } from "./editor/preview.js";
 import { createDnd } from "./ui/dnd.js";
+import { createToaster } from "./ui/toast.js";
+import { closeMenu } from "./ui/menu.js";
+import { confirmSheet } from "./ui/sheet.js";
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const UNDO_MAX = 40;
@@ -78,17 +85,16 @@ export function createEditor(opts) {
     const mCockpit = h("button", "", { type: "button", text: "Cockpit" });
     const mMap = h("button", "", { type: "button", text: "Map only" });
     modeSeg.append(mCockpit, mMap);
-    const status = h("div", "cked-status", { role: "status", "aria-live": "polite" });
     const bUndo = btn({ text: "Undo", title: "Undo the last change (Ctrl+Z)" });
     const bRevert = btn({ text: "Revert", title: "Back to the last saved layout" });
     const bReset = btn({ text: "Defaults", title: "Load the factory layout (Save afterwards to keep it)" });
     const bHide = opts.onHide ? btn({ text: "Hide", title: "Hide the editor (show the cockpit)" }) : null;
-    const bSave = btn({ text: "Save", variant: "primary", title: `Save for every ${devName.toLowerCase()}` });
+    const bSave = btn({ text: "Save", variant: "primary", cls: "cked-save", title: `Save for every ${devName.toLowerCase()}` });
     const saveDot = icon("dot", { cls: "cked-dirtydot", label: "unsaved changes" });
     const tools = h("div", "cked-tools");
     tools.append(...[bUndo, bRevert, bReset, bHide, bSave].filter(Boolean));
     if (opts.headerStart) top.append(opts.headerStart);
-    top.append(titles, modeSeg, status, tools);
+    top.append(titles, modeSeg, h("div", "cked-spacer"), tools);
 
     const bar = h("div", "cked-bar");
     const barText = h("div", "cked-bartext");
@@ -104,29 +110,30 @@ export function createEditor(opts) {
         get base() { return opts.base; },
         commit, say, pushUndo, refreshTools, renderPreview: () => preview?.render(), panelName, nameOf,
         moveGroup, deleteGroup, addGroup, showPageTab, addPage, deletePage, showGroup,
+        panel: { place: placePanel, remove: removePanel },
     };
-    const palette = createPalette({ catalog, index, isTablet, onPalette, after: () => { markUsed(); applySel(); } });
+    const palette = createPalette({ catalog, index, isTablet, onPalette, after: () => { markUsed(); applySel(); dnd?.refresh(); } });
     const cards = createCards(ed);
     const preview = admin ? createPreview(ed, main) : null;
     if (preview) main.append(preview.host, cards.el); else main.append(cards.el);
     if (isTablet || admin) body.append(palette.el, main); else body.append(main, palette.el);
     root.append(top, bar, body);
 
-    // ------------------------------------------------------------ status + tools
-    let statusTimer = 0;
-    const baseStatus = opts.helperOk === false ? ["PC helper not reachable - Save will fail", "err"] : ["", ""];
+    // ------------------------------------------------------------ toasts + tools
+    // phone (device): toasts at the top, under the header (the thumb and the palette are at the bottom)
+    const phoneDevice = !isTablet && !admin;
+    const toasts = createToaster({ host: root, place: phoneDevice ? "top" : "bottom", top: () => top.getBoundingClientRect().bottom - root.getBoundingClientRect().top + 6 });
+    // a short status: replaces the previous one (one at a time); kind "err" stays until dismissed
     function say(text, kind, ms) {
-        clearTimeout(statusTimer);
-        status.textContent = text || "";
-        status.className = "cked-status" + (kind ? ` is-${kind}` : "") + (text ? " is-shown" : "");
-        if (ms) statusTimer = setTimeout(() => say(...baseStatus), ms);
+        if (!text) { toasts.dismiss("say"); return null; }
+        return toasts.show(text, { kind: kind || "info", ms, key: "say" });
     }
-    say(...baseStatus);
+    if (opts.helperOk === false) toasts.show("PC helper not reachable - Save will fail", { kind: "err", key: "helper" });
     const isDirty = () => JSON.stringify(cfg) !== JSON.stringify(saved);
     function refreshTools() {
         const d = isDirty();
         bSave.classList.toggle("is-dirty", d);
-        if (d && !saveDot.isConnected) bSave.append(saveDot);
+        if (d && !saveDot.isConnected && !saving) bSave.append(saveDot);
         else if (!d && saveDot.isConnected) saveDot.remove();
         bUndo.disabled = !undo.length;
         bRevert.disabled = !d;
@@ -147,13 +154,13 @@ export function createEditor(opts) {
         const draft = clone(cfg);
         let res;
         try { res = fn(draft); } catch (e) { res = e.message || String(e); }
-        if (typeof res === "string") { say(res, "err", 3000); return false; }
+        if (typeof res === "string") { say(res, "warn", 3500); return false; }
         if (res === false) return false;
         // the throttle column's grid holds only what fits the column height (as in the cockpit, no scrolling)
         if (isTablet && draft.thrcol && cfg.thrcol) {
             const hN = thrcolHeight(draft.thrcol.groups, index);
             if (hN > THRCOL_H && hN > thrcolHeight(cfg.thrcol.groups, index)) {
-                say(`The throttle column is full (${THRCOL_MAX_ROWS} rows of 2 buttons; a group name takes a third of a row) - remove something first`, "err", 3500);
+                say(`The throttle column is full (${THRCOL_MAX_ROWS} rows of 2 buttons; a group name takes a third of a row) - remove something first`, "warn", 4000);
                 return false;
             }
         }
@@ -171,6 +178,15 @@ export function createEditor(opts) {
         render();
         say("Undone", "ok", 1500);
     }
+    // a change undone from its own toast ("... deleted · Undo"): only while nothing else has changed since
+    function undoToast(text, after) {
+        const depth = undo.length, snap = JSON.stringify(cfg);
+        toasts.show(text, { kind: "ok", key: "say", action: { label: "Undo", run: () => {
+            if (undo.length !== depth || JSON.stringify(cfg) !== snap) { say("Changed since - use Undo in the header", "", 2500); return; }
+            after?.();
+            doUndo();
+        } } });
+    }
 
     function markUsed() { palette.markUsed(M.usedIds(ctx, cfg)); }
 
@@ -182,7 +198,7 @@ export function createEditor(opts) {
         else msg = src.k === "new" ? `${what} added` : `${what} moved`;
         if (isTablet && src.k === "item" && isList(src.b) !== isList(dst.b)) {
             // between a bottom block (cells) and the throttle column's grid (list): placed as new there, removed here
-            if (dst.k === "item") return say("Swap works within the throttle column grid or within the bottom blocks - tap an empty cell to move it", "err", 3000), false;
+            if (dst.k === "item") return say("Swap works within the throttle column grid or within the bottom blocks - tap an empty cell to move it", "warn", 3500), false;
             return commit((d) => {
                 const r = isList(dst.b) ? M.listPlace(ctx, d, { k: "new", id: src.id }, dst) : M.tabletPlace(ctx, d, { k: "new", id: src.id }, dst);
                 if (typeof r === "string" || r === false) return r;
@@ -198,6 +214,11 @@ export function createEditor(opts) {
 
     function removeAt(loc) {
         return commit((d) => M.removeIn(ctx, d, loc), `${nameOf(loc.id)} removed`);
+    }
+
+    // a button dropped on a phone page chip: onto that page (the end of its last group)
+    function toPage(src, i) {
+        return commit((d) => M.moveItemToPage(ctx, d, src, i), `${nameOf(src.id)} ${src.k === "new" ? "added" : "moved"} to page ${i + 1}`);
     }
 
     // ------------------------------------------------------------ groups
@@ -222,7 +243,7 @@ export function createEditor(opts) {
             const r = M.moveGroup(ctx, d, from, b, idx);
             if (r !== undefined) return r;
             if (isTablet && !isList(b)) view[b] = from.b === b && idx > from.gi ? idx - 1 : idx;
-        }, "Group moved");
+        }, from.b === b ? "Group moved" : `Group moved to the ${BLOCK_NAMES[b]} block`);
     }
 
     function addGroup(b) {
@@ -230,16 +251,18 @@ export function createEditor(opts) {
             const r = M.addGroup(ctx, d, b);
             if (r !== undefined) return r;
             if (!isList(b)) view[b] = groupsIn(d, b).length - 1;
-        }, "Group added - tap a button, then a cell of it");
+        }, "Group added - drop or place buttons into it");
     }
 
+    // at once; the toast offers Undo
     function deleteGroup(b, gi) {
+        const label = groupLabel(b, gi);
         const n = M.groupCount(ctx, groupsIn(cfg, b)[gi], b);
-        if (n && !window.confirm(`Delete ${groupLabel(b, gi)} with its ${n} button(s)?`)) return;
-        commit((d) => {
+        const ok = commit((d) => {
             M.deleteGroup(ctx, d, b, gi);
             if (!isList(b)) view[b] = Math.min(view[b], groupsIn(d, b).length - 1);
-        }, "Group deleted (Undo brings it back)");
+        });
+        if (ok) undoToast(`${label.charAt(0).toUpperCase()}${label.slice(1)} deleted${n ? ` (${n} button${n > 1 ? "s" : ""})` : ""}`);
     }
 
     // admin preview: show group gi of block b
@@ -248,6 +271,19 @@ export function createEditor(opts) {
         cards.markView();
         preview?.render();
         applySel();
+    }
+
+    // ------------------------------------------------------------ tablet info-panel pages
+    function placePanel(page, b, idx) {
+        const from = M.panelOwner(cfg, page);
+        const name = panelName(page);
+        const msg = from === b ? (idx === 0 ? `${name}: start page of the ${BLOCK_NAMES[b]} panel` : `${BLOCK_NAMES[b]} panel: ${name} moved`)
+            : from ? `${name} moved to the ${BLOCK_NAMES[b]} panel` : `${name} added to the ${BLOCK_NAMES[b]} panel`;
+        return commit((d) => M.placePanelPage(d, page, b, idx), msg);
+    }
+    function removePanel(page) {
+        const from = M.panelOwner(cfg, page);
+        return commit((d) => M.removePanelPageOf(d, page), from ? `${panelName(page)} taken out of the ${BLOCK_NAMES[from]} panel` : "");
     }
 
     // ------------------------------------------------------------ selection
@@ -269,25 +305,24 @@ export function createEditor(opts) {
     function renderBar() {
         barText.textContent = "";
         barBtns.textContent = "";
-        const phoneShort = !isTablet && !admin;
         if (!sel) {
             barText.className = "cked-bartext is-hint";
-            barText.textContent = phoneShort
-                ? "Tap a button, then tap where it goes · tap a button = swap · hold = drag"
-                : "Tap a button (palette or layout), then tap where it should go - a button there swaps with it. Or hold and drag. Groups: tap one grip, then another to swap; drag a grip to reorder.";
+            barText.textContent = phoneDevice
+                ? "Hold a button and drag it where it goes · or tap it, then tap a cell"
+                : "Drag a button (palette or layout) where it goes - onto a button = swap. Or tap it, then tap the place. Group handles drag too; tap two handles to swap.";
             return;
         }
         barText.className = "cked-bartext";
         const add = (o, fn) => { const b = btn(o); b.addEventListener("click", fn); barBtns.append(b); return b; };
         if (sel.k === "group") {
-            barText.append(h("b", "", { text: groupLabel(sel.b, sel.gi) }), document.createTextNode(phoneShort ? " - tap another grip to swap" : " - tap another group's grip to swap them"));
+            barText.append(h("b", "", { text: groupLabel(sel.b, sel.gi) }), document.createTextNode(phoneDevice ? " - tap another handle to swap" : " - tap another group's handle to swap them"));
         } else {
             const it = index.get(sel.id);
             const chip = h("span", "cked-barchip");
             if (it) tileContent(chip, it, isTablet);
             barText.append(chip, document.createTextNode(sel.k === "new"
-                ? (phoneShort ? " tap a cell (or a button to replace)" : " - tap an empty cell to place it, or a placed button to replace it")
-                : (phoneShort ? " tap a cell = move · a button = swap" : " - tap an empty cell to move it, another button to swap")));
+                ? (phoneDevice ? " tap a cell (or a button to replace)" : " - tap an empty cell to place it, or a placed button to replace it")
+                : (phoneDevice ? " tap a cell = move · a button = swap" : " - tap an empty cell to move it, another button to swap")));
             if (sel.k === "item") {
                 if (isList(sel.b) && it && it.span !== 2) {
                     const entry = groupsIn(cfg, sel.b)[sel.gi]?.items[sel.pos];
@@ -304,11 +339,17 @@ export function createEditor(opts) {
         add({ text: "Cancel", title: "Nothing selected (Esc)" }, () => setSel(null));
     }
 
-    // tap on a [data-k] element (click event, also mouse)
-    function tap(d) {
+    // tap on a [data-k] element (click event, also mouse; Enter on chips)
+    function tap(d, el) {
+        if (d.k === "pchip") { cards.pageMenu(d.page, el); return; }
+        if (d.k === "ptab") {
+            if (d.i !== curPage) showPageTab(d.i);
+            else cards.phonePageMenu(d.i, el);
+            return;
+        }
         if (d.k === "slot") {
             if (sel && sel.k !== "group") place(sel, d);
-            else say("Pick a button first (palette or layout), then tap this cell", "", 2200);
+            else say("Pick a button first (palette or layout), then tap this cell - or drag it here", "", 2400);
             return;
         }
         if (d.k === "group") {
@@ -340,22 +381,37 @@ export function createEditor(opts) {
         }, "Page added - swipe left / right on the phone");
     }
 
-    function deletePage() {
-        if (cfg.pages.length <= 1) { say("The phone needs at least one page", "err", 2500); return; }
-        const p = M.pageOf(ctx, cfg);
+    // at once (page i, default the shown one); the toast offers Undo
+    function deletePage(i = curPage) {
+        const p = cfg.pages[i];
+        if (!p) return;
         const n = p.groups.reduce((k, g) => k + g.items.length, 0);
-        if ((n || p.panel) && !window.confirm(`Delete page ${curPage + 1}${n ? ` with its ${n} button(s)` : ""}${p.panel ? ` and its ${panelName(p.panel)} panel` : ""}?`)) return;
-        const at = curPage;
-        commit((d) => {
-            M.deletePage(d, at);
-            curPage = Math.min(at, d.pages.length - 1);
-        }, "Page deleted (Undo brings it back)");
+        const back = curPage;
+        const ok = commit((d) => {
+            const r = M.deletePage(d, i);
+            if (r !== undefined) return r;
+            curPage = Math.min(back > i ? back - 1 : back, d.pages.length - 1);
+        });
+        // Undo from the toast brings the page back and shows it again
+        if (ok) undoToast(`Page ${i + 1} deleted${n ? ` (${n} button${n > 1 ? "s" : ""})` : ""}`, () => { curPage = i; });
+    }
+
+    function movePage(from, idx) {
+        const at = idx > from ? idx - 1 : idx;
+        return commit((d) => {
+            const r = M.movePage(d, from, idx);
+            if (r !== undefined) return r;
+            if (curPage === from) curPage = at;
+            else if (from < curPage && at >= curPage) curPage--;
+            else if (from > curPage && at <= curPage) curPage++;
+        }, `Page ${from + 1} is now page ${at + 1}`);
     }
 
     // ------------------------------------------------------------ render all
     // Keyed partial render (cards.js): unchanged parts stay; a focused control that was rebuilt gets the focus back
     // (same data-fk), scroll positions of the scroll boxes (data-sk) are kept.
     function render() {
+        closeMenu();
         if (!isTablet) curPage = Math.max(0, Math.min(curPage, cfg.pages.length - 1));
         const active = document.activeElement;
         const fk = active && root.contains(active) ? active.closest("[data-fk]")?.dataset.fk : null;
@@ -367,6 +423,7 @@ export function createEditor(opts) {
         refreshTools();
         markUsed();
         applySel();
+        dnd?.refresh();
         for (const e of root.querySelectorAll("[data-sk]")) if (scrolls[e.dataset.sk] !== undefined) e.scrollTop = scrolls[e.dataset.sk];
         if (fk && !root.contains(document.activeElement)) {
             const again = root.querySelector(`[data-fk="${CSS.escape(fk)}"]`);
@@ -381,41 +438,70 @@ export function createEditor(opts) {
     bRevert.addEventListener("click", () => {
         if (isDirty()) replaceAll(saved, "Back to the saved layout (Undo goes back)");
     });
-    bReset.addEventListener("click", () => {
-        if (!window.confirm(`Load the factory ${devName.toLowerCase()} layout? (Undo goes back; Save afterwards to keep it)`)) return;
-        replaceAll(normalize(clone(catalog.defaults[device]), catalog, device).config, "Factory layout loaded - Save to keep it");
+    bReset.addEventListener("click", async () => {
+        const ok = await confirmSheet({
+            title: `Load the factory ${devName.toLowerCase()} layout?`,
+            text: "It replaces the layout in the editor. Undo goes back; nothing is stored until you Save.",
+            confirm: "Load defaults", danger: true,
+        });
+        if (ok) replaceAll(normalize(clone(catalog.defaults[device]), catalog, device).config, "Factory layout loaded - Save to keep it");
     });
     function replaceAll(next, msg) {
         commit((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, clone(next)); }, msg);
     }
     bHide?.addEventListener("click", () => opts.onHide?.());
-    bSave.addEventListener("click", async () => {
+    // the Save button says what happens: Saving… -> Saved (a check), then Save again
+    let saveTimer = 0;
+    function saveLabel(text, ic) {
+        clearTimeout(saveTimer);
+        bSave.textContent = "";
+        if (ic) bSave.append(icon(ic));
+        bSave.append(document.createTextNode(text));
+        bSave.classList.toggle("is-busy", text === "Saving…");
+        refreshTools();
+    }
+    async function doSave() {
         if (saving) return;
         saving = true;
         bSave.disabled = true;
-        say("Saving…", "busy");
+        saveLabel("Saving…");
+        say("");
         try {
             const { config, warnings } = normalize(cfg, catalog, device);
             await opts.save(config);
             saved = clone(config);
             cfg = clone(config);
+            saving = false;
             render();
+            saveLabel("Saved", "check");
+            saveTimer = setTimeout(() => saveLabel("Save"), 2200);
+            // on a device the page reloads now: the toast stays until then
             say(warnings.length ? `Saved (note: ${warnings[0]})` : opts.savedText || "Saved", "ok", admin ? 5000 : 0);
             opts.onSaved?.(config);
         } catch (e) {
-            say(`NOT saved: ${e.message || e}`, "err");
+            saving = false;
+            saveLabel("Save");
+            toasts.show(`NOT saved: ${e.message || e}`, { kind: "err", key: "say", action: { label: "Retry", run: doSave } });
         } finally {
             saving = false;
             bSave.disabled = false;
             refreshTools();
         }
-    });
+    }
+    bSave.addEventListener("click", doSave);
 
     // ------------------------------------------------------------ drag & drop (ui/dnd.js)
     function makeGhost(src, el) {
         if (src.k === "group") {
             const g = h("div", "cked-ghost cked-gghost");
             g.append(icon("grip"), h("span", "", { text: groupLabel(src.b, src.gi) }));
+            return g;
+        }
+        if (src.k === "pchip" || src.k === "ptab") {
+            const g = el.cloneNode(true);
+            g.removeAttribute("data-k");
+            g.classList.remove("is-src", "is-press", "is-on");
+            g.classList.add("cked-ghost", "cked-cghost");
             return g;
         }
         const g = h("div", "x4-tile cked-tile cked-ghost");
@@ -427,22 +513,135 @@ export function createEditor(opts) {
         g.style.height = `${Math.round(Math.max(52, Math.min(r.height, 80)))}px`;
         return g;
     }
+    function makeGap(src, list, own) {
+        const kind = list.dataset.list;
+        const g = h("div", `cked-gap cked-gap-${kind}`);
+        const r = own?.getBoundingClientRect();
+        if (kind === "groups") g.style.height = `${Math.round(r?.height || 72)}px`;
+        else if (kind === "pages" || kind === "ptabs") {
+            g.style.width = `${Math.round(r?.width || (src.k === "pchip" ? 96 : 52))}px`;
+            if (r?.height) g.style.height = `${Math.round(r.height)}px`;
+        }
+        return g;
+    }
     function describe(el) {
         const d = el.dataset;
         if (d.k === "new") return { k: "new", id: d.id };
         if (d.k === "group") return { k: "group", b: d.b, gi: +d.gi };
+        if (d.k === "pchip") return { k: "pchip", page: d.page, b: d.b || null, i: d.i === "" ? -1 : +d.i, tray: "tray" in d };
+        if (d.k === "ptab") return { k: "ptab", i: +d.i };
         return { k: d.k, b: d.b, gi: +d.gi, pos: +d.pos, id: d.id };
     }
+    const isButton = (src) => src.k === "new" || src.k === "item";
+    function accepts(src, w) {
+        if (w.k === "trash") {
+            const takes = (w.el.dataset.trash || "").split(" ");
+            if (!takes.includes(src.k)) return false;
+            return src.k === "pchip" ? !!M.panelOwner(cfg, src.page) : src.k === "item";
+        }
+        if (w.k === "list") {
+            if (w.list === "groups") return src.k === "group" && isList(src.b) === isList(w.el.dataset.b) && (!isTablet || src.b === w.el.dataset.b || !isList(src.b));
+            if (w.list === "pages") return src.k === "pchip";
+            if (w.list === "ptabs") return src.k === "ptab";
+            if (w.list === "buttons") return isButton(src);
+            return false;
+        }
+        if (!isButton(src)) return false;
+        if (w.k === "ptab") return !isTablet && (src.k === "new" || w.i !== curPage);
+        if (w.k === "item") return !(isTablet && src.k === "item" && isList(src.b) !== isList(w.b));
+        return w.k === "slot" || w.k === "into";
+    }
+    function listTarget(src, list, before) {
+        const kind = list.dataset.list;
+        const b = list.dataset.b;
+        if (kind === "groups") {
+            const idx = before ? +before.dataset.gi : groupsIn(cfg, b).length;
+            if (src.b === b && (idx === src.gi || idx === src.gi + 1)) return { k: "self" };
+            return { k: "gpos", b, idx };
+        }
+        if (kind === "pages") {
+            const idx = before ? +before.dataset.i : cfg.panels[b].length;
+            if (src.b === b && (idx === src.i || idx === src.i + 1)) return { k: "self" };
+            return { k: "ppos", b, idx };
+        }
+        if (kind === "ptabs") {
+            const idx = before ? +before.dataset.i : cfg.pages.length;
+            if (idx === src.i || idx === src.i + 1) return { k: "self" };
+            return { k: "tpos", idx };
+        }
+        if (kind === "buttons") {
+            const gi = +list.dataset.gi;
+            const pos = before ? +before.dataset.pos : +list.dataset.len;
+            if (src.k === "item" && src.b === b && src.gi === gi && (pos === src.pos || pos === src.pos + 1)) return { k: "self" };
+            return { k: "slot", b, gi, pos };
+        }
+        return null;
+    }
+    // the dragged page chip's own chip in a column strip (also when the drag started in the tray)
+    const listItemOf = (src, list) => (src.k === "pchip" ? list.querySelector(`[data-li][data-page="${src.page}"]`) : undefined);
+    const cardsQ = (s) => cards.el.querySelector(s);
+    // keyboard drop: where the focus goes afterwards
+    function focusAfter(src, tg) {
+        if (tg.k === "gpos") {
+            const idx = tg.b === src.b && tg.idx > src.gi ? tg.idx - 1 : tg.idx;
+            return cardsQ(`[data-k="group"][data-b="${tg.b}"][data-gi="${idx}"]`);
+        }
+        if (tg.k === "ppos" || (tg.k === "trash" && src.k === "pchip")) return cardsQ(`[data-k="pchip"][data-page="${src.page}"]`);
+        if (tg.k === "tpos") return cardsQ(`[data-k="ptab"][data-i="${curPage}"]`);
+        if (tg.k === "ptab") return cardsQ(`[data-k="ptab"][data-i="${tg.i}"]`);
+        if (tg.k === "item" || tg.k === "slot") {
+            const pos = tg.k === "slot" && isList(tg.b) && src.k === "item" && src.b === tg.b && src.gi === tg.gi && src.pos < tg.pos ? tg.pos - 1 : tg.pos;
+            return cardsQ(`[data-k="item"][data-b="${tg.b}"][data-gi="${tg.gi}"][data-pos="${pos}"]`) || cardsQ(`[data-b="${tg.b}"][data-gi="${tg.gi}"][data-pos="${tg.pos}"]`);
+        }
+        return null;
+    }
+    function onDrop(src, tg, how) {
+        if (src.k === "group") { if (tg.k === "gpos") moveGroup(src, tg.b, tg.idx); }
+        else if (src.k === "pchip") {
+            if (tg.k === "ppos") placePanel(src.page, tg.b, tg.idx);
+            else if (tg.k === "trash") removePanel(src.page);
+        } else if (src.k === "ptab") { if (tg.k === "tpos") movePage(src.i, tg.idx); }
+        else if (tg.k === "trash") removeAt(src);
+        else if (tg.k === "ptab") toPage(src, tg.i);
+        else if (tg.k === "item" || tg.k === "slot" || tg.k === "into") place(src, tg);
+        return how.keyboard ? focusAfter(src, tg) : undefined;
+    }
+    // announcements of the keyboard / pointer drag (aria-live)
+    function srcLabel(src) {
+        if (src.k === "group") return groupLabel(src.b, src.gi);
+        if (src.k === "pchip") return `${panelName(src.page)} page`;
+        if (src.k === "ptab") return `Page ${src.i + 1}`;
+        return nameOf(src.id);
+    }
+    function targetLabel(src, tg) {
+        if (!tg) return "no place";
+        switch (tg.k) {
+            case "self": return "its own place";
+            case "trash": return src.k === "pchip" ? "remove from its panel" : "remove";
+            case "item": return `onto ${nameOf(tg.id)} (${src.k === "new" ? "replace" : "swap"}), ${groupLabel(tg.b, tg.gi)}`;
+            case "slot": return `empty cell ${tg.pos + 1}, ${groupLabel(tg.b, tg.gi)}`;
+            case "into": return groupLabel(tg.b, tg.gi);
+            case "gpos": return `position ${(tg.b === src.b && tg.idx > src.gi ? tg.idx : tg.idx + 1)}${isTablet ? `, ${tg.b === "t" ? "throttle column" : `${BLOCK_NAMES[tg.b]} block`}` : ""}`;
+            case "ppos": return `position ${(tg.b === src.b && tg.idx > src.i ? tg.idx : tg.idx + 1)} of the ${BLOCK_NAMES[tg.b]} panel${tg.idx === 0 ? " (start page)" : ""}`;
+            case "tpos": return `page position ${tg.idx > src.i ? tg.idx : tg.idx + 1}`;
+            case "ptab": return `page ${tg.i + 1}`;
+            default: return "";
+        }
+    }
     const dnd = createDnd(root, {
-        holdMs: HOLD_MS, describe, sameLoc, ghost: makeGhost,
-        trash: palette.el, noAutoScroll: palette.list,
-        scrollSel: ".cked-scroll", cardSel: ".cked-group", ghostSel: ".cked-ghost", ignoreSel: ".cked-bar",
+        holdMs: HOLD_MS, describe, sameLoc, ghost: makeGhost, gap: makeGap, accepts, listTarget, listItemOf,
+        canDrag: (d) => d.k !== "slot",
+        enterTaps: (d) => d.k === "pchip" || d.k === "ptab",
+        noAutoScroll: palette.list,
+        scrollSel: ".cked-scroll", ghostSel: ".cked-ghost", ignoreSel: ".cked-bar", kbdSel: ".cked-cards",
         onTap: tap,
         onArea: (g) => { if (sel && sel.k !== "group") place(sel, { k: "into", b: g.b, gi: g.gi }); },   // first free cell there
-        onDrop: (src, target) => {
-            if (src.k === "group") { if (target.k === "gpos") moveGroup(src, target.b, target.idx); return; }
-            if (target.k === "trash") { removeAt(src); return; }
-            if (target.k === "item" || target.k === "slot" || target.k === "into") place(src, target);
+        onDrop,
+        say: {
+            lifted: (src, kbd) => `${srcLabel(src)} picked up.${kbd ? " Arrow keys choose the place, Space drops, Escape cancels." : ""}`,
+            target: (src, tg) => targetLabel(src, tg),
+            dropped: (src, tg) => `${srcLabel(src)} dropped: ${targetLabel(src, tg)}.`,
+            cancelled: (src) => `${srcLabel(src)}: drag cancelled.`,
         },
     });
 
@@ -462,8 +661,8 @@ export function createEditor(opts) {
     return {
         el: root,
         show() { root.hidden = false; document.body.classList.add("cked-open"); preview?.fit(); },
-        hide() { root.hidden = true; document.body.classList.remove("cked-open"); },
-        destroy() { dnd.destroy(); preview?.destroy(); for (const f of cleanups.splice(0)) f(); root.remove(); document.body.classList.remove("cked-open"); },
+        hide() { closeMenu(); dnd.cancel(); root.hidden = true; document.body.classList.remove("cked-open"); },
+        destroy() { closeMenu(); dnd.destroy(); preview?.destroy(); for (const f of cleanups.splice(0)) f(); root.remove(); document.body.classList.remove("cked-open"); },
         get config() { return clone(cfg); },
         get dirty() { return isDirty(); },
     };

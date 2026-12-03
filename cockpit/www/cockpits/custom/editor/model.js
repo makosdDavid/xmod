@@ -6,7 +6,7 @@
 // shown phone page); gi = group index; pos = cell (tablet block, 0..7) or list index (list grids).
 // Drop targets: { k: "item", ... } a placed button, { k: "slot", ... } an empty cell, { k: "into", b, gi } a group.
 
-import { BLOCK_IDS, MAX_CELLS, MAX_GROUPS, MAX_PHONE_GROUPS, MAX_PHONE_ITEMS, MAX_PHONE_PAGES, PANEL_PAGES, MAX_PANEL_PAGES,
+import { BLOCK_IDS, BLOCK_NAMES, MAX_CELLS, MAX_GROUPS, MAX_PHONE_GROUPS, MAX_PHONE_ITEMS, MAX_PHONE_PAGES, PANEL_PAGES, MAX_PANEL_PAGES,
     DEFAULT_PANELS, flow, forDevice, spanOf } from "../layoutgen.js";
 
 // ------------------------------------------------------------ list model (ordered items in 2 columns)
@@ -236,6 +236,40 @@ export function addPanelPage(list, page) {
     if (list.length >= MAX_PANEL_PAGES) return `At most ${MAX_PANEL_PAGES} pages`;
     if (!list.includes(page)) list.push(page);
 }
+// the shown column whose panel has page (null = in no shown panel: the "Pages" tray offers it)
+export function panelOwner(d, page) {
+    return BLOCK_IDS.find((o) => d.columns[o] !== "throttle" && d.panels[o].includes(page)) || null;
+}
+// put page into column b's panel at gap idx (before the page now at idx; the length = at the end): within the panel
+// = reorder; from another shown panel = move (a page is in one panel only; that panel keeps at least one page); from
+// the tray = add
+export function placePanelPage(d, page, b, idx) {
+    if (d.columns[b] === "throttle") return `The ${BLOCK_NAMES[b]} column is the throttle lever`;
+    const to = d.panels[b];
+    const from = panelOwner(d, page);
+    if (from === b) {
+        const i = to.indexOf(page);
+        const at = idx > i ? idx - 1 : idx;
+        if (at === i) return false;
+        to.splice(i, 1);
+        to.splice(at, 0, page);
+        return;
+    }
+    if (to.length >= MAX_PANEL_PAGES) return `The ${BLOCK_NAMES[b]} panel is full (${MAX_PANEL_PAGES} pages) - remove one first`;
+    if (from) {
+        const fl = d.panels[from];
+        if (fl.length <= 1) return `The ${BLOCK_NAMES[from]} panel needs at least one page - add another there first`;
+        fl.splice(fl.indexOf(page), 1);
+    }
+    to.splice(Math.max(0, Math.min(idx, to.length)), 0, page);
+}
+// take page out of the shown panel that has it
+export function removePanelPageOf(d, page) {
+    const from = panelOwner(d, page);
+    if (!from) return false;
+    if (d.panels[from].length <= 1) return `The ${BLOCK_NAMES[from]} panel needs at least one page`;
+    d.panels[from].splice(d.panels[from].indexOf(page), 1);
+}
 // back to the column's original pages, without those another panel has now (taken)
 export function resetPanelPages(list, b, taken) {
     const keep = DEFAULT_PANELS[b].filter((p) => !taken.includes(p));
@@ -248,7 +282,32 @@ export function addPage(d) {
     if (d.pages.length >= MAX_PHONE_PAGES) return `At most ${MAX_PHONE_PAGES} pages`;
     d.pages.push({ lever: true, panel: null, groups: [{ name: "", items: [] }] });
 }
-export function deletePage(d, at) { d.pages.splice(at, 1); }
+export function deletePage(d, at) {
+    if (d.pages.length <= 1) return "The phone needs at least one page";
+    d.pages.splice(at, 1);
+}
+// page from to gap idx (before the page now at idx; the length = at the end)
+export function movePage(d, from, idx) {
+    const at = idx > from ? idx - 1 : idx;
+    if (at === from || !d.pages[from]) return false;
+    const p = d.pages.splice(from, 1)[0];
+    d.pages.splice(at, 0, p);
+}
+// a button onto another page (dropped on its tab): to the end of that page's last group; a palette button is added
+export function moveItemToPage(ctx, d, src, to) {
+    const page = d.pages[to];
+    if (!page) return false;
+    if (!page.groups.length) page.groups.push(newGroup(ctx, "p"));
+    const g = page.groups[page.groups.length - 1];
+    if (src.k === "item" && to === Math.max(0, Math.min(ctx.page(), d.pages.length - 1))) return false;
+    if (g.items.length >= MAX_PHONE_ITEMS) return `Page ${to + 1}: its last group is full (${MAX_PHONE_ITEMS} buttons)`;
+    if (src.k === "new") { g.items.push({ id: src.id }); return; }
+    const gS = groupsIn(ctx, d, src.b)[src.gi];
+    const e = gS?.items[src.pos];
+    if (!e) return false;
+    gS.items.splice(src.pos, 1);
+    g.items.push(e);
+}
 
 // ------------------------------------------------------------ the buttons a config uses (palette check marks)
 export function usedIds(ctx, cfg) {

@@ -1,4 +1,4 @@
-/* X4 Phone - portrait controller (phone.html). Plain CSS, no color-mix() (old Safari).
+/* X4 Phone - controller (phone.html), portrait + landscape (section "landscape phone"). Plain CSS, no color-mix() (old Safari).
    Look: X4's own menus - flat near-black frames, thin borders, azure header rows, azure selection + glow.
    Font and colours come from assets/fonts/x4ui.css (linked before this file). */
 
@@ -252,19 +252,39 @@ body.game-off .stop {
     pointer-events: none;
 }
 
-/* ------------------------------------------------------------------ misc */
-
-#rotate-hint {
-    display: none;
-    position: fixed; inset: 0; z-index: 10;
-    align-items: center; justify-content: center;
-    background: var(--bg);
-    color: var(--x4-text);
-    font-size: 18px; font-weight: 700;
-}
+/* ------------------------------------------------------------------ landscape phone */
+/* Same pages, same saved layout (phone.js flows the buttons into 4 columns under the same query: LANDSCAPE). The lever
+   runs the full height on the left (narrower than in portrait), the header row and the pages sit to its right; a page's
+   MFD panel stands beside its buttons (panel left, buttons right under the thumb); a page without the lever uses the
+   whole width. Notch / gesture bar: #app's padding already adds the safe-area insets. Nothing here touches portrait. */
 @media (orientation: landscape) and (max-height: 520px) {
-    #rotate-hint { display: flex; }
+    :root {
+        --thr-w: 168px;           /* lever column */
+        --row-min: 56px;          /* button rows: still finger-sized, more of them fit the short height */
+    }
+    #app { grid-template-columns: var(--thr-w) minmax(0, 1fr); }
+    #thr { grid-column: 1; grid-row: 1 / span 2; }
+    #status { grid-column: 2; grid-row: 1; }
+    #panel { grid-column: 2; grid-row: 2; }
+    body.no-lever #status { grid-column: 1 / span 2; }
+    .thr { --hh: 56px; --thr-val: 18px; }
+
+    /* panel | buttons side by side: the buttons get 55 %, the panel the rest (the whole width without buttons) */
+    .ppage.has-panel { flex-direction: row; }
+    .pp-panel { min-width: 0; }
+    .ppage.has-panel .pgrid { flex: 0 0 55%; max-height: none; min-width: 0; }
+
+    /* compact buttons: icon + one label line fit a --row-min row (the 4-button set: caption + icon-and-number buttons) */
+    .pb { gap: 2px; padding: 3px; }
+    .pb .sym { width: 26px; height: 26px; }
+    .pb.wide { gap: 10px; }
+    .pb-set { gap: 3px; }
+    .pb-set-cap { line-height: 1.15; }
+    .pb.mini { flex-direction: row; gap: 4px; padding: 3px 2px; }
+    .pb.mini .sym { width: 24px; height: 24px; }
 }
+
+/* ------------------------------------------------------------------ misc */
 
 video.keepawake {
     position: fixed; left: 0; bottom: 0;

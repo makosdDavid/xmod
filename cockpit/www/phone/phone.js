@@ -1,4 +1,4 @@
-// X4 Phone - portrait controller page (phone.html).
+// X4 Phone - controller page (phone.html), portrait and landscape.
 //
 // Game buttons go through the server like the main cockpit (core/binder.js data-action / data-hold / data-if).
 // The throttle lever (left half) is the shared module phone/throttle.js (also used by the custom tablet cockpit):
@@ -8,6 +8,9 @@
 // cockpits/custom/layoutgen.js): each page = an optional MFD panel on top (the tablet's info-panel pages, same engine:
 // core/engine/mfd.js, custom overrides cockpits/custom/mfd/) + its button groups. Swipe left / right on the page area =
 // next / previous page (the lever is never a swipe area); the dots show the page; the page is remembered on the phone.
+// Landscape phone (LANDSCAPE below, the same query as phone.css): the same pages and saved layout, the lever full height
+// on the left, the buttons in 4 columns (2 when the button area is too narrow for 4, e.g. beside a panel), the panel beside
+// the buttons; turning the phone re-flows the shown page's buttons (page and lever value stay).
 // While no save is loaded the page shows the layout editor, in "map only" mode it shows only the Companion map while
 // playing (cockpits/custom/ckshell.js).
 // Every press's click sound goes to the separate PC helper on port 8790:
@@ -110,16 +113,40 @@ async function mountPanel(page) {
     m.start();
 }
 
+// ---- landscape: buttons in 4 columns (phone.css has the same media query for the rest of the landscape layout)
+const LANDSCAPE = matchMedia("(orientation: landscape) and (max-height: 520px)");
+// 4 columns of >= 110 px (+ gaps; every catalog label then fits one line in a --row-min row), else 2 - in practice the
+// narrower area beside a panel next to the lever
+const COL4_MIN = 4 * 110 + 3 * 8;
+function colsFor(page) {
+    if (!LANDSCAPE.matches) return 2;
+    const w = page.grid.clientWidth;                   // the shown page: its width does not depend on the column count
+    return !w || w >= COL4_MIN ? 4 : 2;
+}
+
 // ---- pages
-let pages = [];                                        // [{ i, cfg, el, panelHost, grid }]
+let pages = [];                                        // [{ i, cfg, el, panelHost, grid, cols, unbind }]
 let cur = 0;
-let unbinds = [];
+let pageIndex = null;
+
+// (re)build one page's buttons in `cols` columns; binder + throttle buttons + press sound bound to the new buttons
+function renderPageGrid(page, cols) {
+    page.unbind?.();
+    renderGrid(page.grid, page.cfg.groups, pageIndex, fillSymbol, cols);
+    page.cols = cols;
+    page.unbind = bind(page.grid);
+    bindThrottleButtons(page.grid);
+    // Every control press -> click sound on the PC (the throttle does it on drag start)
+    for (const b of page.grid.querySelectorAll(".pb")) b.addEventListener("pointerdown", feedback);
+}
+function fitCols(page) {
+    if (page && !page.el.hidden && colsFor(page) !== page.cols) renderPageGrid(page, colsFor(page));
+}
 
 function buildPages(cfg, catalog) {
     unmountPanel();
-    unbinds.forEach((fn) => fn());
-    unbinds = [];
-    const index = catalogIndex(catalog);
+    pages.forEach((p) => p.unbind?.());
+    const index = pageIndex = catalogIndex(catalog);
     pagesEl.textContent = "";
     pages = cfg.pages.map((pc, i) => {
         const el = document.createElement("div");
@@ -135,13 +162,10 @@ function buildPages(cfg, catalog) {
         const grid = document.createElement("div");
         grid.className = "pgrid";
         el.append(grid);
-        renderGrid(grid, pc.groups, index, fillSymbol);
+        const page = { i, cfg: pc, el, panelHost, grid, cols: 0, unbind: null };
         pagesEl.append(el);
-        unbinds.push(bind(grid));
-        bindThrottleButtons(grid);
-        // Every control press -> click sound on the PC (the throttle does it on drag start)
-        for (const b of grid.querySelectorAll(".pb")) b.addEventListener("pointerdown", feedback);
-        return { i, cfg: pc, el, panelHost, grid };
+        renderPageGrid(page, LANDSCAPE.matches ? 4 : 2);
+        return page;
     });
     dotsEl.textContent = "";
     pages.forEach((p, i) => {
@@ -169,12 +193,25 @@ function showPage(i, dir = 0) {
         p.el.classList.remove("slide-l", "slide-r");
     });
     const page = pages[i];
-    if (dir) { void page.el.offsetWidth; page.el.classList.add(dir > 0 ? "slide-l" : "slide-r"); }
     body.classList.toggle("no-lever", page.cfg.lever === false);
+    fitCols(page);
+    if (dir) { void page.el.offsetWidth; page.el.classList.add(dir > 0 ? "slide-l" : "slide-r"); }
     [...dotsEl.children].forEach((d, k) => { d.classList.toggle("is-on", k === i); d.setAttribute("aria-current", k === i ? "page" : "false"); });
     try { localStorage.setItem(PAGE_KEY, String(i)); } catch { /* private mode */ }
     if (shownMfd?.owner !== page) mountPanel(page).catch((e) => console.error("phone panel", e));
 }
+
+// turning the phone (or any resize): the buttons re-flow (the shown page measured, the hidden ones to the default of the
+// orientation - checked again when shown); the page and the lever value stay
+function fitAll() {
+    const def = LANDSCAPE.matches ? 4 : 2;
+    for (const p of pages) {
+        if (p === pages[cur]) fitCols(p);
+        else if (p.cols !== def) renderPageGrid(p, def);
+    }
+}
+LANDSCAPE.addEventListener?.("change", fitAll);
+window.addEventListener("resize", fitAll);
 
 // swipe left / right on the page area (never on the lever: #thr is outside #panel); the click after a swipe is swallowed
 let swipe = null;
@@ -229,10 +266,6 @@ const fsSupported = !!(document.fullscreenEnabled || document.webkitFullscreenEn
 const standalone = () => navigator.standalone === true ||
     ["fullscreen", "standalone"].some((m) => matchMedia(`(display-mode: ${m})`).matches);
 
-function lockPortrait() {
-    try { screen.orientation?.lock?.("portrait").catch(() => {}); } catch { /* not supported */ }
-}
-
 function refreshFs() {
     fsBtn.hidden = !fsSupported || standalone() || !!(document.fullscreenElement || document.webkitFullscreenElement);
 }
@@ -243,7 +276,6 @@ fsBtn.addEventListener("click", async () => {
         if (html.requestFullscreen) await html.requestFullscreen({ navigationUI: "hide" });
         else html.webkitRequestFullscreen?.();
     } catch { /* refused */ }
-    lockPortrait();
     refreshFs();
 });
 document.addEventListener("fullscreenchange", refreshFs);
@@ -284,7 +316,6 @@ document.getElementById("thr").outerHTML = leverHtml();
 initThrottle({ feedback });
 updateStatus();
 refreshFs();
-if (standalone()) lockPortrait();
 connect({ pauseWhenHidden: true });
 scheduleHealth();
 

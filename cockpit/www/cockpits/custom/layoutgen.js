@@ -92,7 +92,9 @@ export const THRCOL_GAP = 12;
 //   { k: "hole", gi, pos }                          an empty half cell: before a full-width button that follows a half
 //                                                   row, or at the end of a group that ends half-way (pos = the list
 //                                                   index a button dropped there is inserted at) - only the editor shows it
-export function listFlow(groups, index) {
+// cols (default 2): the landscape phone page flows the same list into 4 columns = two 2-column rows side by side (a
+// wide button fills a pair of cells starting at an even column; a hole per empty cell). With 2 the result is unchanged.
+export function listFlow(groups, index, cols = 2) {
     const out = [];
     (groups || []).forEach((g, gi) => {
         if (g.name) out.push({ k: "head", gi, g });
@@ -102,15 +104,16 @@ export function listFlow(groups, index) {
             if (!item) return;
             const wide = !!e.wide || item.span === 2;
             if (wide) {
-                if (col === 1) out.push({ k: "hole", gi, pos });
-                out.push({ k: "item", gi, pos, e, item, wide, row0: true });
-                col = 0;
+                if (col % 2 === 1) { out.push({ k: "hole", gi, pos }); col += 1; }
+                if (col >= cols) col = 0;
+                out.push({ k: "item", gi, pos, e, item, wide, row0: col === 0 });
+                col = (col + 2) % cols;
                 return;
             }
             out.push({ k: "item", gi, pos, e, item, wide, row0: col === 0 });
-            col = (col + 1) % 2;
+            col = (col + 1) % cols;
         });
-        if (col === 1) out.push({ k: "hole", gi, pos: (g.items || []).length });
+        for (; col > 0 && col < cols; col++) out.push({ k: "hole", gi, pos: (g.items || []).length });
     });
     return out;
 }
