@@ -57,6 +57,8 @@ try:
 except ImportError:  # not Windows
     winsound = None
 
+import skin as skinmod  # GET/PUT /skin, GET /skin/events, game pipe x4_skin (skin.py, same folder)
+
 VERSION = "1.1.0"
 HERE = Path(__file__).resolve().parent
 log = logging.getLogger("x4cockpit_helper")
@@ -531,6 +533,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         route = url.path.rstrip("/") or "/"
         try:
+            if route.startswith("/skin"):
+                return skinmod.route(self, self.skin, "GET", route)
             if route == "/health":
                 self._json({"ok": True, "beep": self.beeper.ok, "throttle_ready": self.throttle.ready,
                             "throttle_active": self.throttle.active, "version": VERSION})
@@ -599,6 +603,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         route = url.path.rstrip("/") or "/"
         try:
+            if route.startswith("/skin"):
+                return skinmod.route(self, self.skin, "PUT", route)
             if route != "/layout":
                 return self._json({"error": "not found"}, 404)
             device = (parse_qs(url.query).get("device") or [""])[0]
@@ -660,17 +666,20 @@ def main(argv=None) -> int:
         Handler.throttle = Throttle()
         www = Path(a.www) if a.www and Path(a.www).is_dir() else None
         Handler.layouts = Layouts(HERE / "state", www)
+        Handler.skin = skinmod.Skin(HERE / "state", www)
         httpd = Server((a.host, a.port), Handler)
     except Exception:
         log.exception("startup failed")
         return 1
     log.info("helper %s listening on %s:%d (beep=%s, wav=%s, throttle_ready=%s, controller NOT created yet, www=%s)",
              VERSION, a.host, a.port, Handler.beeper.ok, a.wav, Handler.throttle.ready, Handler.layouts.www)
+    Handler.skin.start_pipe()
     try:
         httpd.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
         pass
     finally:
+        Handler.skin.stop()
         Handler.throttle.release()
         httpd.server_close()
         log.info("helper stopped")
