@@ -32,6 +32,8 @@ the helper in `helper/helper.py` (`VERSION`), its skin part in `helper/skin.py` 
 - One skin for the tablet, the phone and the admin page, stored by the PC helper and pushed live (Server-Sent Events).
 - Accent presets blue (the game's own), purple, yellow, red, green, generated from the game's colour ids.
 - Options: font (registry), glow, corners, panels, density, text size; the defaults are the look before the skin layer.
+- Fonts: Titillium Web (default), System UI, Exo 2, Chakra Petch, Saira Semi Condensed, Oxanium, JetBrains Mono
+  (SIL OFL 1.1, @fontsource 5.3.0, latin + latin-ext, 400/600/700; Hungarian letters checked in every file).
 - The game's accent, reported through the x4_skin pipe, wins for every page; an admin save never reaches the game.
 - Admin Skin tab with a live preview of the real tablet / phone page.
 
