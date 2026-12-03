@@ -7,6 +7,7 @@
 import { fetchCatalog, fetchSaved, saveLayout, HELPER } from "../cockpits/custom/ckshell.js";
 import { createEditor } from "../cockpits/custom/editor.js";
 import { confirmSheet } from "../cockpits/custom/ui/sheet.js";
+import { SKIN_TAB, createSkinTab } from "./skin-tab.js";
 
 // Device profiles. id = the helper's storage id (/layout?device=<id>); kind = the layout type the editor and the
 // runtime understand ("tablet": the custom cockpit's bottom blocks, "phone": the phone page's button grid).
@@ -16,6 +17,8 @@ export const PROFILES = [
     { id: "tablet", kind: "tablet", name: "Tablet", hint: "Cockpit - panels, columns, buttons", open: "./?cockpit=custom&style=ven" },
     { id: "phone", kind: "phone", name: "Phone", hint: "Phone page - pages, lever, buttons", open: "./phone.html" },
 ];
+// the tabs: the device layouts + the shared skin (admin/skin-tab.js, admin.html?device=skin)
+const TABS = [...PROFILES, SKIN_TAB];
 
 const devsEl = document.getElementById("adm-devs");
 const infoEl = document.getElementById("adm-info");
@@ -57,11 +60,11 @@ function relative(d) {
     return REL_FMT.format(Math.round(n), u);
 }
 
-function info(saved) {
+function info(saved, helperUrl = HELPER) {
     infoEl.textContent = "";
     const helper = document.createElement("span");
     helper.className = saved.ok ? "is-ok" : "is-err";
-    helper.textContent = saved.ok ? "PC helper online" : `PC helper offline (${HELPER})`;
+    helper.textContent = saved.ok ? "PC helper online" : `PC helper offline (${helperUrl})`;
     const when = document.createElement("span");
     if (saved.ok && saved.savedAt) {
         const d = parseSavedAt(saved.savedAt);
@@ -80,7 +83,7 @@ function info(saved) {
 function tabs() {
     const hadFocus = devsEl.contains(document.activeElement) ? document.activeElement.dataset.dev : null;
     devsEl.textContent = "";
-    for (const p of PROFILES) {
+    for (const p of TABS) {
         const b = document.createElement("button");
         b.type = "button";
         b.id = `adm-tab-${p.id}`;
@@ -121,7 +124,7 @@ async function load(p) {
         loading = true;                                           // no second sheet from another tab press meanwhile
         const ok = await confirmSheet({
             title: `Discard the unsaved ${current.name.toLowerCase()} changes?`,
-            text: `Opening the ${p.name.toLowerCase()} layout drops the changes that are not saved yet.`,
+            text: `Opening ${p.kind === "skin" ? "the skin settings" : `the ${p.name.toLowerCase()} layout`} drops the changes that are not saved yet.`,
             confirm: "Discard changes", danger: true, cancel: "Keep editing",
         });
         loading = false;
@@ -134,11 +137,18 @@ async function load(p) {
         current = p;
         tabs();
         openEl.href = p.open;
-        openEl.textContent = `Open ${p.name.toLowerCase()} page`;
+        openEl.textContent = p.openText || `Open ${p.name.toLowerCase()} page`;
         const u = new URL(location.href);
         u.searchParams.set("device", p.id);
         history.replaceState(null, "", u);
         msg("Loading…");
+        if (p.kind === "skin") {
+            editor = createSkinTab({ onInfo: info });              // same contract for this file: el, dirty, show, destroy
+            stage.textContent = "";
+            stage.append(editor.el);
+            editor.show();
+            return;
+        }
         const [saved, base] = await Promise.all([
             fetchSaved(p.id),
             p.kind === "tablet"
@@ -172,7 +182,7 @@ window.addEventListener("beforeunload", (e) => {
 try {
     catalog = await fetchCatalog();
     const want = new URLSearchParams(location.search).get("device");
-    await load(PROFILES.find((p) => p.id === want) || PROFILES[0]);
+    await load(TABS.find((p) => p.id === want) || PROFILES[0]);
 } catch (e) {
     console.error("layout admin", e);
     msg(`Could not load the button catalog: ${e.message || e}`, true);

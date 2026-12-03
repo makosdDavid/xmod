@@ -17,8 +17,8 @@
 
 /* ---------- a skin change fades the colours (skin.js adds html.skin-fading for ~240 ms after the first apply) ---------- */
 html.skin-fading, html.skin-fading *, html.skin-fading *::before, html.skin-fading *::after {
-    -webkit-transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, outline-color 0.18s ease, fill 0.18s ease, stroke 0.18s ease !important;
-    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, outline-color 0.18s ease, fill 0.18s ease, stroke 0.18s ease !important;
+    -webkit-transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, outline-color 0.18s ease, fill 0.18s ease, stroke 0.18s ease !important;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, outline-color 0.18s ease, fill 0.18s ease, stroke 0.18s ease !important;
 }
 @media (prefers-reduced-motion: reduce) {
     html.skin-fading, html.skin-fading *, html.skin-fading *::before, html.skin-fading *::after { -webkit-transition: none !important; transition: none !important; }

@@ -216,8 +216,7 @@ function openEvents() {
     src.onerror = () => {
         src.close();
         if (es === src) es = null;
-        const s = Math.round(backoff / 1000);
-        setError(`PC helper not reachable at ${HELPER} (skin events; retry in ${s} s) - the last skin stays`);
+        setError(`PC helper not reachable at ${HELPER} (skin events, retrying) - the last skin stays`);   // logged once per outage
         retryTimer = setTimeout(openEvents, backoff);
         backoff = Math.min(backoff * 2, 30000);
     };
