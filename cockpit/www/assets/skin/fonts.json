@@ -17,6 +17,46 @@
    "css": null,
    "source": "the device's own UI font, no files",
    "license": null
+  },
+  {
+   "id": "exo-2",
+   "name": "Exo 2",
+   "family": "\"Exo 2\", \"X4UI\", \"Segoe UI\", Arial, sans-serif",
+   "css": "fonts/exo-2/font.css",
+   "source": "@fontsource/exo-2 5.3.0 (latin + latin-ext, weights 400/600/700)",
+   "license": "SIL OFL 1.1"
+  },
+  {
+   "id": "chakra-petch",
+   "name": "Chakra Petch",
+   "family": "\"Chakra Petch\", \"X4UI\", \"Segoe UI\", Arial, sans-serif",
+   "css": "fonts/chakra-petch/font.css",
+   "source": "@fontsource/chakra-petch 5.3.0 (latin + latin-ext, weights 400/600/700)",
+   "license": "SIL OFL 1.1"
+  },
+  {
+   "id": "saira-semi-condensed",
+   "name": "Saira Semi Condensed",
+   "family": "\"Saira Semi Condensed\", \"X4UI\", \"Segoe UI\", Arial, sans-serif",
+   "css": "fonts/saira-semi-condensed/font.css",
+   "source": "@fontsource/saira-semi-condensed 5.3.0 (latin + latin-ext, weights 400/600/700)",
+   "license": "SIL OFL 1.1"
+  },
+  {
+   "id": "oxanium",
+   "name": "Oxanium",
+   "family": "\"Oxanium\", \"X4UI\", \"Segoe UI\", Arial, sans-serif",
+   "css": "fonts/oxanium/font.css",
+   "source": "@fontsource/oxanium 5.3.0 (latin + latin-ext, weights 400/600/700)",
+   "license": "SIL OFL 1.1"
+  },
+  {
+   "id": "jetbrains-mono",
+   "name": "JetBrains Mono",
+   "family": "\"JetBrains Mono\", \"X4UI\", Consolas, \"Courier New\", monospace",
+   "css": "fonts/jetbrains-mono/font.css",
+   "source": "@fontsource/jetbrains-mono 5.3.0 (latin + latin-ext, weights 400/600/700)",
+   "license": "SIL OFL 1.1"
   }
  ]
 }
