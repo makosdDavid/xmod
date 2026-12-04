@@ -2,12 +2,14 @@
 // its cells are tiles / slots / group areas with the same data-* as the cards, so tap-to-place and drop work on it.
 // Tablet: the canvas geometry is layoutgen.js TABLET (the generator's own numbers); phone: a 412 x 915 phone.
 // A narrow page (NARROW, editor.css: the admin layout stacks) shows the preview only on request: the toggle above it.
+// Wider pages put it in its own resizable pane (editor/panes.js: root[data-panes] = "wide" | "mid"): pane = a header bar
+// (name, scale, the fold button panes.js adds) + the host, and the canvas scales to fit the host in both directions.
 
 import { t } from "../../../core/engine/i18n.js";
-import { BLOCK_IDS, MAX_CELLS, PANEL_MFD, TABLET, columnOf, listFlow, panelHidden, panelTabs, thrcolFreeRows } from "../layoutgen.js";
+import { BLOCK_IDS, MAX_CELLS, PANEL_MFD, TABLET, THRCOL_ROW, columnOf, panelHidden, panelTabs } from "../layoutgen.js";
 import { h, px } from "./dom.js";
 import { icon } from "../../../assets/ui/icons.js";
-import { tileAt } from "./cards.js";
+import { gridCells, tileAt } from "./cards.js";
 import * as M from "./model.js";
 
 const PHONE = { w: 412, h: 915 };
@@ -18,6 +20,12 @@ export function createPreview(ed, main) {
     const host = h("div", "cked-pvhost", { id: `cked-pv-${Math.random().toString(36).slice(2, 8)}` });
     const box = h("div", "cked-pvbox");
     host.append(box);
+    // the pane (admin wide / mid): header bar + host
+    const pane = h("section", "cked-pvpane", { "aria-label": `${ed.devName} preview` });
+    const bar = h("div", "cked-pvbar");
+    const scale = h("span", "cked-pvscale", { title: "Preview scale (the device's own pixels = 100 %)" });
+    bar.append(h("span", "cked-pvtitle", { text: `${ed.devName} preview` }), scale);
+    pane.append(bar, host);
     let inner = null;
     const narrow = typeof matchMedia === "function" ? matchMedia(NARROW) : { matches: false };
     // the toggle (shown on a narrow page only): Preview open / closed; closed by default
@@ -76,9 +84,22 @@ export function createPreview(ed, main) {
                 const lever = h("div", "ckpv-tlever");
                 lever.append(h("div", "ckpv-lever"), h("div", "ckpv-tcal", { text: "CAL" }));
                 const side = h("div", "ckpv-tside");
-                const grid = previewGrid(cfg.thrcol.groups, "t");
-                grid.classList.add("ckpv-tgrid");
-                side.append(h("div", "ckpv-tcap", { text: "Throttle" }), grid);
+                // the page shown (view.t; the dots on the tablet = these page buttons here)
+                const pages = cfg.thrcol.groups;
+                const pi = Math.min(ed.view.t || 0, pages.length - 1);
+                const cap = h("div", "ckpv-tcap", { text: pages[pi].name ? t(pages[pi].name) : "Throttle" });
+                if (pages.length > 1) {
+                    const pgs = h("span", "ckpv-tpgs");
+                    pages.forEach((_, k) => {
+                        const d = h("button", "ckpv-pg" + (k === pi ? " is-on" : ""), { type: "button", text: String(k + 1), title: `Show page ${k + 1}`, "data-pvg": `t:${k}` });
+                        d.addEventListener("click", () => ed.showGroup("t", k));
+                        pgs.append(d);
+                    });
+                    cap.append(pgs);
+                }
+                const grid = h("div", "ckpv-pgrid ckpv-tgrid", { "data-gtarget": "", "data-b": "t", "data-gi": pi });
+                gridCells(ed, grid, M.gridAt(ed.ctx, cfg, "t", pi), "t", pi, { row: `${THRCOL_ROW}px` });
+                side.append(cap, grid);
                 thr.append(lever, side);
                 cv.append(frame, thr);
                 continue;
@@ -103,7 +124,7 @@ export function createPreview(ed, main) {
             const headRow = h("div", "ckpv-head");
             if (blk.groups.length > 1) {
                 blk.groups.forEach((_, k) => {
-                    const d = h("button", "ckpv-pg" + (k === gi ? " is-on" : ""), { type: "button", text: String(k + 1), title: `Show group ${k + 1}` });
+                    const d = h("button", "ckpv-pg" + (k === gi ? " is-on" : ""), { type: "button", text: String(k + 1), title: `Show group ${k + 1}`, "data-pvg": `${b}:${k}` });
                     d.addEventListener("click", () => ed.showGroup(b, k));
                     headRow.append(d);
                 });
@@ -136,40 +157,6 @@ export function createPreview(ed, main) {
         return cv;
     }
 
-    // a 2-column list grid (phone page / tablet throttle column): layoutgen.js listFlow, as on the device
-    function previewGrid(groups, b) {
-        const grid = h("div", "ckpv-pgrid");
-        const rows = [];
-        const row = b === "t" ? "120px" : "minmax(64px, 1fr)";
-        const hole = (gi, pos) => h("div", "cked-slot cked-phole", { "data-k": "slot", "data-b": b, "data-gi": gi, "data-pos": pos, title: "Empty cell" });
-        for (const f of listFlow(groups, ed.index)) {
-            if (f.k === "head") {
-                grid.append(h("div", "ckpv-phead", { text: t(f.g.name), "data-gtarget": "", "data-b": b, "data-gi": f.gi }));
-                rows.push(b === "t" ? "40px" : "auto");
-                continue;
-            }
-            if (f.k === "hole") { grid.append(hole(f.gi, f.pos)); continue; }   // the empty cell before a full-width button / at a group's end
-            const tile = tileAt(ed, f.item, b, f.gi, f.pos);
-            if (f.wide) tile.classList.add("is-wide");
-            if (f.row0) {
-                rows.push(row);
-                if (!f.wide) tile.style.gridColumnStart = "1";
-            }
-            grid.append(tile);
-        }
-        if (b === "t") {                                              // the free cells down to the bottom of the column
-            const gi = groups.length - 1;
-            const free = thrcolFreeRows(groups, ed.index);
-            for (let k = 0; k < free * 2; k++) {
-                const slot = hole(gi, groups[gi].items.length);
-                if (k % 2 === 0) { rows.push(row); slot.style.gridColumnStart = "1"; }
-                grid.append(slot);
-            }
-        }
-        grid.style.gridTemplateRows = rows.join(" ") || row;
-        return grid;
-    }
-
     function previewPhone() {
         const cfg = ed.cfg;
         const cur = ed.page();
@@ -183,11 +170,13 @@ export function createPreview(ed, main) {
         if (!page.lever) ph.classList.add("no-lever");
         const panel = h("div", "ckpv-ppanel" + (page.panel ? " has-panel" : ""));
         if (page.panel) panel.append(h("div", "ckpv-pmfd", { text: ed.panelName(page.panel) }));
-        panel.append(previewGrid(page.groups, "p"));
+        // the page's cell grid (portrait: 4 unit columns; a lever page shows 2-unit cells)
+        const grid = h("div", "ckpv-pgrid", { "data-gtarget": "", "data-b": "p", "data-gi": 0 });
+        panel.append(gridCells(ed, grid, M.gridAt(ed.ctx, cfg, "p", 0), "p", 0, { row: "minmax(64px, 1fr)" }));
         if (cfg.pages.length > 1) {                                   // page dots, as on the phone
             const dots = h("div", "ckpv-pdots");
             cfg.pages.forEach((_, i) => {
-                const d = h("button", "ckpv-pdot" + (i === cur ? " is-on" : ""), { type: "button", title: `Show page ${i + 1}` });
+                const d = h("button", "ckpv-pdot" + (i === cur ? " is-on" : ""), { type: "button", title: `Show page ${i + 1}`, "data-i": i });
                 d.addEventListener("click", () => ed.showPageTab(i));
                 dots.append(d);
             });
@@ -202,6 +191,19 @@ export function createPreview(ed, main) {
     function fit() {
         if (!inner) return;
         const W = ed.isTablet ? TABLET.w : PHONE.w, H = ed.isTablet ? TABLET.h : PHONE.h;
+        const panes = main.closest(".cked")?.dataset.panes;
+        if (panes === "wide" || panes === "mid") {                    // its own pane: the host's size is the pane's (CSS)
+            host.style.width = "";
+            host.style.height = "";
+            const cw = host.clientWidth, ch = host.clientHeight;
+            if (!cw || !ch) return;                                    // folded / not laid out
+            const k = Math.max(0.05, Math.min((cw - 16) / W, (ch - 16) / H));
+            box.style.width = `${Math.floor(W * k)}px`;
+            box.style.height = `${Math.floor(H * k)}px`;
+            inner.style.transform = `scale(${k})`;
+            scale.textContent = `${Math.round(k * 100)} %`;
+            return;
+        }
         const mr = main.getBoundingClientRect();
         if (narrow.matches) {                                          // stacked: the preview's own height, full width
             host.style.width = "";
@@ -219,10 +221,11 @@ export function createPreview(ed, main) {
     if (typeof ResizeObserver === "function") {
         ro = new ResizeObserver(() => fit());
         ro.observe(main);
+        ro.observe(host);
     }
 
     const onNarrow = () => fit();
     narrow.addEventListener?.("change", onNarrow);
 
-    return { host, toggle, render, fit, destroy() { ro?.disconnect(); narrow.removeEventListener?.("change", onNarrow); } };
+    return { host, pane, bar, toggle, render, fit, destroy() { ro?.disconnect(); narrow.removeEventListener?.("change", onNarrow); } };
 }

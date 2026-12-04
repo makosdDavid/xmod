@@ -80,7 +80,14 @@ function placeElement(el, f) {
         el.style.width = o.w;
         return;
     }
-    const nl = Math.round(f(o.x)), nr = Math.round(f(o.x + o.wd));
+    let nl = Math.round(f(o.x));
+    const nr = Math.round(f(o.x + o.wd));
+    if (el.classList.contains("thrpage")) {
+        // a throttle-column page (layoutgen.js THRCOL_SIDE) stands beside the lever, which keeps its width: its left
+        // edge keeps its distance to the column's content start, the whole extra width goes to the grid
+        const s = STRETCH.find(([p, q]) => o.x >= p && o.x < q);
+        if (s) nl = Math.round(f(s[0]) + (o.x - s[0]));
+    }
     el.style.left = `${nl}px`;
     el.style.width = `${nr - nl}px`;
     const delta = (nr - nl) - o.wd;

@@ -104,9 +104,18 @@ body.helper-off .ckthr-cal { color: var(--x4-text-off); }
 .ckthr-calbtn:active { background: var(--x4-button-click); }
 body.helper-off .ckthr-calbtn { color: var(--x4-text-off); }
 
-/* right side: caption row + the button grid: fixed rows from the top (--row / --head = layoutgen.js THRCOL_ROW /
-   THRCOL_HEAD; 1048 px under the caption = 8 button rows - the editor allows only what fits; scrolls if it ever does not) */
+/* right side: caption row + the button grid, one PAGE per element (layoutgen.js columnElements: ck_thrpage_<k>, class
+   g<k>, paged like a bottom block's groups by custom.js - swipe / page dots; nothing scrolls). The page element sits
+   beside the lever (canvas x + 278, 269 x 1100): .ckthr-page fills it. A cell grid of 8 fixed rows (--row =
+   layoutgen.js THRCOL_ROW; 8 x 120 + 7 x 12 = 1044 of the 1048 px under the caption) x 2 columns; every button at its
+   own cell (inline grid-area), empty cells stay empty. */
 .ckthr-gside { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.ckthr-page {
+    position: absolute; inset: 0;
+    font-family: var(--x4-font);
+    color: var(--x4-text);
+    -webkit-user-select: none; user-select: none;
+}
 .ckthr-colcap {
     flex: none; height: 40px;
     display: flex; align-items: center;
@@ -116,8 +125,10 @@ body.helper-off .ckthr-calbtn { color: var(--x4-text-off); }
     font-size: 20px; font-weight: 700;
     white-space: nowrap; overflow: hidden;
 }
-/* left column: the sound button (hand-made bx_sound, normally in the left bottom block) at the end of the caption row */
+/* left column: the sound button (hand-made bx_sound, normally in the left bottom block) at the end of the caption row
+   (the page dots, pager_l, stand left of it) */
 body.ckthrcol-l .ckthr-colcap { margin-right: 46px; }
+.ck2-el.thrpage .ckthr-colcap { text-overflow: ellipsis; }
 body.ckthrcol-l [data-id="bx_sound"] { left: calc(535px + var(--ck-dc, 0px)) !important; top: 56px !important; }   /* --ck-dc: wider canvas (ckwide.js) */
 
 /* the grid: phone/phone.css .pgrid / .pb at the tablet scale (x 1.53); colours from x4ui.css */
@@ -128,9 +139,8 @@ body.ckthrcol-l [data-id="bx_sound"] { left: calc(535px + var(--ck-dc, 0px)) !im
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-content: start;
     gap: 12px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    touch-action: pan-y;
+    overflow: hidden;              /* a page never scrolls: more buttons = another page */
+    touch-action: pan-y;           /* horizontal = page swipe (custom.js) */
 }
 .ckthr-grid.is-empty { display: none; }
 .ckthr-grid .pg-head {

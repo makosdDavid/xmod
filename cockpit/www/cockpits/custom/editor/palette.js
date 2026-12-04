@@ -1,5 +1,6 @@
 // Layout editor - the button palette: search, category chips, the catalog's tiles by category (data-k="new": pick /
-// drag source; a roving-tabindex box: arrow keys move, Space picks up), a check mark on the ones the layout uses, and
+// drag source; a roving-tabindex box: arrow keys move, Space picks up), a use counter ("2×") on the ones the layout
+// uses - a button may be placed more than once -, and
 // the remove drop zone (data-drop="trash": placed buttons and info-panel pages) shown while such a thing is dragged.
 //
 // o.sheet (the phone's on-device editor, portrait): the palette is a bottom sheet over the layout. Lowered ("peek") it
@@ -61,7 +62,7 @@ export function createPalette(o) {
                 const tile = h("div", "x4-tile cked-tile cked-ptile", { "data-k": "new", "data-id": it.id, role: "button", tabindex: "-1" });
                 tileContent(tile, it, o.isTablet);
                 tile.setAttribute("aria-label", it.spacer ? "Empty cell" : it.name || it.text || it.id);
-                tile.append(icon("check", { cls: "cked-used" }));        // shown while the layout uses it (.is-used)
+                tile.append(h("span", "cked-used cked-count", { "aria-hidden": "true" }));   // "2×" while the layout uses it (.is-used)
                 grid.append(tile);
             }
             list.append(grid);
@@ -73,8 +74,16 @@ export function createPalette(o) {
     }
     search.addEventListener("input", build);
 
+    // used: Map id -> how often the layout has it
     function markUsed(used) {
-        for (const tl of list.querySelectorAll(".cked-ptile")) tl.classList.toggle("is-used", used.has(tl.dataset.id) && !o.index.get(tl.dataset.id)?.spacer);
+        for (const tl of list.querySelectorAll(".cked-ptile")) {
+            const n = o.index.get(tl.dataset.id)?.spacer ? 0 : used.get(tl.dataset.id) || 0;
+            tl.classList.toggle("is-used", n > 0);
+            const c = tl.querySelector(".cked-count");
+            if (c) c.textContent = n ? `${n}×` : "";
+            const name = tl.dataset.name || (tl.dataset.name = tl.getAttribute("aria-label") || "");
+            tl.setAttribute("aria-label", n ? `${name} (placed ${n}×)` : name);
+        }
     }
 
     // ------------------------------------------------------------ bottom sheet (phone portrait)

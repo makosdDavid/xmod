@@ -5,15 +5,25 @@
 //             columns: { l|c|r: "panel"|"throttle" },       (missing = "panel"; at most one "throttle")
 //             panels: { l|c|r: [pageId, ...] },             (info-panel pages of the column's MFD, 1..MAX_PANEL_PAGES of
 //                                                            PANEL_PAGES, first = default page; missing = DEFAULT_PANELS)
-//             thrcol: { groups: [ { name, items: [ { id, wide } ] } ] },   (the throttle column's 2-column button grid,
-//                                                            phone-page model and limits; missing = DEFAULT_THRCOL)
+//             thrcol: { groups: [ { name, items: [ { id, r, c, w } ] } ] },   (the throttle column's button grid beside
+//                                                            the lever: each group = one PAGE of THRCOL_ROWS x 2 cells,
+//                                                            swiped left / right like a bottom block's groups; name =
+//                                                            the caption over that page; missing = DEFAULT_THRCOL)
 //             blocks: { l|c|r: { kind: "buttons"|"throttle", groups: [ { name, row2, cells: [itemId, ...] } ] } } }
-//   phone:  { v: 2, device: "phone", mode: "cockpit"|"map",
-//             pages: [ { lever: true|false, panel: null|<PHONE_PANELS id>, groups: [ { name, items: [ { id, wide } ] } ] } ] }
+//   phone:  { v: 3, device: "phone", mode: "cockpit"|"map",
+//             pages: [ { lever: true|false, panel: null|<PHONE_PANELS id>, items: [ { id, r, c, w } | { head, r, c: 0, w: 4 } ] } ] }
 //           1..MAX_PHONE_PAGES pages; lever = the throttle lever on the left half; panel = an MFD page over the buttons.
 //           The former v1 phone config { v: 1, ..., groups } is read as one page (lever on, no panel).
-//           STORED (helper PUT) as storedConfig(): v 1 + "groups" (= page 1) + "pages", because the PC helper's
+//           STORED (helper PUT) as storedConfig(): v 1 + "groups" (= page 1, flowed) + "pages", because the PC helper's
 //           check_config accepts only v 1 with a groups list - it ignores the extra "pages" key.
+// CELL GRIDS (2026-12-03): the throttle column's pages and the phone pages are POSITION-BASED - every item has its cell
+// (r = row, c = column) and width w; empty cells stay empty, nothing is re-flowed or compacted. A throttle-column page
+// is THRCOL_ROWS x 2 cells (w 1 = half, 2 = full). A phone page is a grid of PHONE_UNITS (4) unit columns x
+// phoneRows(page) rows (at least PHONE_ROWS = 7): a page without the lever uses all 4 (w 1, 2 or 4), a page with the
+// lever shows 2 columns = 2-unit cells (w 2 = half, 4 = full). A { head } item is a header row (a group name of the old
+// lists). The flowed lists of before (groups of { id, wide } in 2 columns, listFlow) are converted 1:1 by normalize()
+// (migrateThrcol / migratePhonePage): same rows, same cells; the old list form is still written next to the new one
+// by storedConfig() so an older page can read a stored layout.
 // Only ONE throttle lever per tablet layout (ids thr, thr-rail, btn-cal ...): a throttle column OR a throttle block.
 // buildTabletLayout() turns a tablet config + catalog.json + the current layout.json into a complete layout.json:
 // everything outside the three bottom blocks (info panels, maximize, close, sound, lamps, frames, script_init) is kept
@@ -83,8 +93,8 @@ export const THRCOL_H = 1048;
 export const THRCOL_ROW = 120;
 export const THRCOL_HEAD = 40;
 export const THRCOL_GAP = 12;
-// The 2-column list flow of the phone page and the throttle column grid - the ONE place its rules live (phone/grid.js,
-// thrcolGridHtml, listRows, the editor's group cards and preview use it): a group name = a header row; a full-width
+// The 2-column list flow of the OLD phone page / throttle column lists - the ONE place its rules live; since the cell
+// grids (2026-12-03) only used to convert an old list 1:1 (flowRows / migratePhonePage / migrateThrcol): a group name = a header row; a full-width
 // button (wide, or a composite with span 2) = a row of its own; the others fill 2 columns; every group starts on a new
 // row. Unknown items are skipped. Returns the grid cells in order:
 //   { k: "head", gi, g }                            the group-name row
@@ -136,6 +146,39 @@ export function thrcolFreeRows(groups, index) {
     return Math.max(0, Math.floor((THRCOL_H - h + (h ? 0 : THRCOL_GAP)) / (THRCOL_ROW + THRCOL_GAP)));
 }
 export const THRCOL_MAX_ROWS = Math.floor((THRCOL_H + THRCOL_GAP) / (THRCOL_ROW + THRCOL_GAP));
+// ---- cell grids (see the head of this file)
+export const THRCOL_ROWS = THRCOL_MAX_ROWS;          // rows of a throttle-column page (8 x 120 px + gaps fill 1048 px)
+export const THRCOL_COLS = 2;
+export const MAX_THRCOL_PAGES = 12;
+export const PHONE_ROWS = 7;                         // rows of a phone page (more only when an old layout had more)
+export const PHONE_UNITS = 4;                        // unit columns of a phone page (the lever's page: 2-unit cells)
+export const MAX_PHONE_ROWS = 20 * 41;                 // never fewer than the old lists could fill (20 groups x (name + 40 rows))
+// the rows a phone page shows: PHONE_ROWS, or more when its items need them
+export function phoneRows(page) {
+    let n = PHONE_ROWS;
+    for (const e of page?.items || []) n = Math.max(n, e.r + 1);
+    return Math.min(n, MAX_PHONE_ROWS);
+}
+// the cell grid of a throttle-column page (kind "t") or a phone page (kind "p"): cols, rows, step (the start columns
+// of a lever page's cells: 0 / 2), the widths allowed, comp = the narrowest a composite (4 weapon-group buttons) may be
+export function gridSpec(kind, page) {
+    if (kind === "t") return { cols: THRCOL_COLS, rows: THRCOL_ROWS, step: 1, widths: [1, 2], comp: 2 };
+    const lever = page?.lever !== false;
+    return { cols: PHONE_UNITS, rows: phoneRows(page), step: lever ? 2 : 1, widths: lever ? [2, 4] : [1, 2, 4], comp: lever ? 4 : 2 };
+}
+// cell -> index of the item covering it (-1 = free); cols x rows cells, row by row
+export function cellMap(items, cols, rows) {
+    const m = new Array(cols * rows).fill(-1);
+    items.forEach((e, i) => { for (let k = 0; k < e.w; k++) if (e.r < rows) m[e.r * cols + e.c + k] = i; });
+    return m;
+}
+// w cells from (r, c) inside the grid and free (the items listed in ignore do not count)
+export function cellsFree(map, cols, rows, r, c, w, ignore) {
+    if (r < 0 || r >= rows || c < 0 || c + w > cols) return false;
+    for (let k = 0; k < w; k++) { const v = map[r * cols + c + k]; if (v !== -1 && !(ignore && ignore.includes(v))) return false; }
+    return true;
+}
+const byCell = (a, z) => a.r - z.r || a.c - z.c;
 // helper check_layout: at most 20000 characters of html per element
 export const MAX_HTML = 20000;
 // hand-made elements used by every column (close buttons of a maximized panel / expanded block, sound toggle,
@@ -193,13 +236,134 @@ export const fits = (cells, index) => flow(cells, index) !== null;
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
+// ---- migration of the old flowed lists (listFlow) to cell grids: the same rows and cells as they were drawn
+// -> [ { gi, head } | { gi, cells: [ { id, c, w } ] } ] - one entry per drawn row of the 2-column list; c 0 / 1, w 1 / 2;
+// an "Empty cell" spacer and a hole stay empty cells (a row of nothing stays a row)
+export function flowRows(groups, index) {
+    const rows = [];
+    let row = null, col = 0;
+    for (const f of listFlow(groups, index)) {
+        if (f.k === "head") { rows.push({ gi: f.gi, head: f.g.name }); row = null; continue; }
+        if (f.k === "hole") { col++; continue; }
+        if (f.row0 || !row) { row = { gi: f.gi, cells: [] }; rows.push(row); col = 0; }
+        if (f.wide) col = 0;
+        if (!f.item.spacer) row.cells.push({ id: f.e.id, c: col, w: f.wide ? 2 : 1 });
+        col += f.wide ? 2 : 1;
+    }
+    return rows;
+}
+// old phone page groups -> { items } of the 4-unit grid: a half cell = 2 units (c 0 / 2), full width = 4, a group
+// name = a header row
+export function migratePhonePage(groups, index) {
+    const items = [];
+    let r = 0;
+    for (const row of flowRows(groups, index)) {
+        if (row.head !== undefined) items.push({ head: row.head, r, c: 0, w: PHONE_UNITS });
+        else for (const x of row.cells) items.push({ id: x.id, r, c: x.c * 2, w: x.w * 2 });
+        r++;
+    }
+    return items;
+}
+// old throttle-column groups -> pages of THRCOL_ROWS x 2: the rows as they were, a page full -> the next page (what
+// scrolled before is now page 2); a named group starts a page (its name = the page caption, no header row); an unnamed
+// group goes on (it started on a new row before too)
+export function migrateThrcol(groups, index) {
+    const pages = [];
+    let cur = null, gi = -1;
+    for (const row of flowRows(groups, index)) {
+        if (row.gi !== gi) {
+            gi = row.gi;
+            const name = groups[gi]?.name || "";
+            if (!cur || (name && (cur.used || cur.name))) { cur = { name, items: [], used: 0 }; pages.push(cur); }
+            else if (name && !cur.name) cur.name = name;
+        }
+        if (row.head !== undefined) continue;
+        if (cur.used >= THRCOL_ROWS) { cur = { name: cur.name, items: [], used: 0 }; pages.push(cur); }
+        for (const x of row.cells) cur.items.push({ id: x.id, r: cur.used, c: x.c, w: x.w });
+        cur.used++;
+    }
+    if (!pages.length) pages.push({ name: "", items: [], used: 0 });
+    return pages.map((p) => ({ name: p.name, items: p.items }));
+}
+// the old list form of a cell grid page (what storedConfig() writes beside it for an older page / the PC helper's check):
+// row by row, 2 columns; an empty half = "Empty cell" spacer so the cells keep their places; full width = wide
+function legacyGroups(items, cols, spacer) {
+    const groups = [{ name: "", items: [] }];
+    let g = groups[0];
+    const half = cols / 2;
+    const last = items.reduce((m, e) => Math.max(m, e.r), -1);
+    for (let r = 0; r <= last; r++) {
+        const row = items.filter((e) => e.r === r).sort(byCell);
+        const head = row.find((e) => e.head !== undefined);
+        if (head) {
+            if (g.items.length || g.name) { g = { name: head.head, items: [] }; groups.push(g); } else g.name = head.head;
+            continue;
+        }
+        const add = [];
+        if (row.length === 1 && row[0].w >= cols) add.push({ id: row[0].id, wide: true });
+        else {
+            for (let h = 0; h < 2; h++) {
+                const inHalf = row.filter((e) => e.c >= h * half && e.c < (h + 1) * half);
+                if (!inHalf.length) add.push({ id: spacer });
+                for (const e of inHalf) add.push({ id: e.id });
+            }
+        }
+        // at most MAX_PHONE_ITEMS per group (the helper's check): the next row goes into a new unnamed group - a group
+        // starts on a new row anyway, so it is drawn the same
+        if (g.items.length + add.length > MAX_PHONE_ITEMS) { g = { name: "", items: [] }; groups.push(g); }
+        g.items.push(...add);
+    }
+    // the page's trailing empty cells need no spacers (a group's last row ends half-way the same way)
+    const z = groups[groups.length - 1];
+    while (z.items.length && z.items[z.items.length - 1].id === spacer) z.items.pop();
+    return groups.slice(0, MAX_PHONE_GROUPS);
+}
+// a cell-grid page from a config (already the new form): items checked (catalog, width, inside the grid, no overlap);
+// one that does not fit where it says goes to the first free cell that fits (warning) - nothing is dropped silently.
+// spec = gridSpec(); rowsMax = how far rows may grow (phone) or spec.rows (throttle column: the rest -> next page)
+// carry = items that did not fit an earlier page (throttle column); returns { items, rest } (rest = no free cell here)
+function cleanGrid(src, spec, rowsMax, allowed, index, warnings, heads, carry = []) {
+    const items = [], loose = [], rest = [];
+    const str = (s) => (typeof s === "string" ? s.slice(0, 60) : "");
+    const num = (v) => (Number.isInteger(v) && v >= 0 ? v : -1);
+    for (const it of Array.isArray(src) ? src : []) {
+        if (!it || typeof it !== "object") continue;
+        if (heads && it.head !== undefined) { items.push({ head: str(it.head), r: num(it.r), c: 0, w: spec.cols }); continue; }
+        const item = index.get(it.id);
+        if (!allowed(item)) { warnings.push(`unknown button "${it.id}" removed`); continue; }
+        let w = spec.widths.includes(it.w) ? it.w : spec.widths[0];
+        if (spanOf(item) === 2) w = Math.max(w, spec.comp);
+        items.push({ id: it.id, r: num(it.r), c: num(it.c), w });
+    }
+    const out = [];
+    const map = () => cellMap(out, spec.cols, rowsMax);
+    for (const e of items) {
+        if (e.r >= 0 && e.c >= 0 && cellsFree(map(), spec.cols, rowsMax, e.r, e.c, e.w)) out.push(e);
+        else loose.push(e);
+    }
+    for (const e of [...loose, ...carry]) {
+        const m = map();
+        let at = -1;
+        for (let p = 0; p < spec.cols * rowsMax && at < 0; p++) {
+            const r = Math.floor(p / spec.cols), c = p % spec.cols;
+            if (c % (e.head !== undefined ? spec.cols : 1) === 0 && cellsFree(m, spec.cols, rowsMax, r, c, e.w)) at = p;
+        }
+        if (at < 0) { rest.push(e); continue; }
+        if (e.r >= 0 && !carry.includes(e)) warnings.push(`${e.id || "header"}: its cell was taken or outside the grid - moved to a free cell`);
+        e.r = Math.floor(at / spec.cols);
+        e.c = at % spec.cols;
+        out.push(e);
+    }
+    return { items: out.sort(byCell), rest };
+}
+
 // Cleans a config: unknown items dropped, limits applied. Returns { config, warnings }.
 export function normalize(config, catalog, device) {
     const index = catalogIndex(catalog);
     const warnings = [];
     const base = clone(catalog.defaults[device]);
     const c = config && typeof config === "object" ? clone(config) : base;
-    const out = { v: device === "phone" ? 2 : 1, device, mode: c.mode === "map" ? "map" : "cockpit" };
+    const out = { v: device === "phone" ? 3 : 1, device, mode: c.mode === "map" ? "map" : "cockpit" };
     const str = (s) => (typeof s === "string" ? s.slice(0, 60) : "");
     // groups of a 2-column list (phone page, tablet throttle column): [ { name, items: [ { id, wide } ] } ]
     const listGroups = (src, allowed) => {
@@ -251,8 +415,29 @@ export function normalize(config, catalog, device) {
             out.panels[b] = res;
         }
         out.panels = { l: out.panels.l, c: out.panels.c, r: out.panels.r };
-        out.thrcol = { groups: listGroups(c.thrcol && typeof c.thrcol === "object" ? c.thrcol.groups : DEFAULT_THRCOL.groups, forThrcol) };
-        if (thrcolHeight(out.thrcol.groups, index) > THRCOL_H) warnings.push("the throttle column's buttons do not fit its height - the grid scrolls");
+        // the throttle column's pages: the cell-grid form (items with r / c) or an old flowed list (converted 1:1)
+        const tsrc = c.thrcol && typeof c.thrcol === "object" && Array.isArray(c.thrcol.groups) ? c.thrcol.groups : DEFAULT_THRCOL.groups;
+        const tspec = gridSpec("t");
+        if (isGridForm(tsrc)) {
+            const pages = [];
+            let carry = [];
+            const srcPages = tsrc.slice(0, MAX_THRCOL_PAGES);
+            if (tsrc.length > MAX_THRCOL_PAGES) warnings.push(`throttle column: at most ${MAX_THRCOL_PAGES} pages - the rest removed`);
+            for (let k = 0; k < srcPages.length || (carry.length && pages.length < MAX_THRCOL_PAGES); k++) {
+                const g = srcPages[k] || { name: "", items: [] };
+                const res = cleanGrid(g?.items, tspec, THRCOL_ROWS, forThrcol, index, warnings, false, carry);
+                if (res.rest.length) warnings.push(`throttle column page ${k + 1}: ${res.rest.length} button(s) did not fit - moved to the next page`);
+                carry = res.rest;
+                pages.push({ name: str(g?.name), items: res.items });
+            }
+            if (carry.length) warnings.push(`throttle column: ${carry.length} button(s) removed - all pages full`);
+            if (!pages.length) pages.push({ name: "", items: [] });
+            out.thrcol = { groups: pages };
+        } else {
+            const pages = migrateThrcol(listGroups(tsrc, forThrcol), index);
+            if (pages.length > MAX_THRCOL_PAGES) warnings.push(`throttle column: at most ${MAX_THRCOL_PAGES} pages - the rest removed`);
+            out.thrcol = { groups: pages.slice(0, MAX_THRCOL_PAGES) };
+        }
         out.blocks = {};
         for (const b of BLOCK_IDS) {
             const src = c.blocks?.[b] || base.blocks[b];
@@ -284,18 +469,43 @@ export function normalize(config, catalog, device) {
                 if (PHONE_PANELS.includes(pg.panel)) panel = pg.panel;
                 else warnings.push(`unknown panel "${pg.panel}" removed`);
             }
-            out.pages.push({ lever: pg.lever !== false, panel, groups: listGroups(pg.groups, (it) => forDevice(it, "phone")) });
+            const lever = pg.lever !== false;
+            const onPhone = (it) => forDevice(it, "phone");
+            // the cell-grid form (items) or an old flowed page (groups, converted 1:1); widths: any of 1 / 2 / 4 here
+            // (the editor keeps a lever page at 2 / 4), a composite at least 4 on a lever page, else 2
+            let items;
+            if (Array.isArray(pg.items)) {
+                const spec = { cols: PHONE_UNITS, widths: [1, 2, 4], comp: lever ? 4 : 2 };
+                const res = cleanGrid(pg.items, spec, MAX_PHONE_ROWS, onPhone, index, warnings, true);
+                if (res.rest.length) warnings.push(`${res.rest.length} button(s) removed - the page is full`);
+                items = res.items;
+            } else items = migratePhonePage(listGroups(pg.groups, onPhone), index);
+            out.pages.push({ lever, panel, items });
         }
     }
     return { config: out, warnings };
 }
 
+// a throttle-column group list in the cell-grid form: its items carry their cell (an old list has only { id, wide })
+function isGridForm(groups) {
+    return (groups || []).some((g) => (g?.items || []).some((e) => e && typeof e === "object" && Number.isInteger(e.r)));
+}
+
 // The config as the PC helper stores it (PUT body "config"). Phone: the helper's check_config accepts only
 // { v: 1, groups: [...] } - so it gets v 1, page 1's groups as "groups" (also what an older phone page shows) and
-// every page in "pages" (normalize() reads "pages" first). Tablet: unchanged.
+// every page in "pages" (normalize() reads "pages" first). Cell grids (2026-12-03): every phone page also carries its
+// old list form as "groups" (an older phone page reads that; "groups" at the top = page 1's, for the helper's check),
+// and a full-width throttle-column item also "wide": true - normalize() reads the cells (items r / c / w) first.
+const SPACER_ID = "spacer";
 export function storedConfig(config) {
-    if (config?.device !== "phone") return config;
-    return { v: 1, device: "phone", mode: config.mode, groups: clone(config.pages[0].groups), pages: clone(config.pages) };
+    if (config?.device !== "phone") {
+        if (!config?.thrcol) return config;
+        const c = clone(config);
+        for (const g of c.thrcol.groups) for (const e of g.items) if (e.w >= THRCOL_COLS) e.wide = true;
+        return c;
+    }
+    const pages = config.pages.map((p) => ({ ...clone(p), groups: legacyGroups(p.items, PHONE_UNITS, SPACER_ID) }));
+    return { v: 1, device: "phone", mode: config.mode, groups: clone(pages[0].groups), pages };
 }
 
 // Column (l / c / r) a hand-made tablet element belongs to: its centre inside the column's frame width; null = shared
@@ -314,8 +524,9 @@ function isGenerated(e) {
     return / g\d+ /.test(cls) || / pager /.test(cls) || / bxopen /.test(cls) || / ckthr /.test(cls);
 }
 
-function pagerHtml(b, n) {
-    const dots = n <= (b === "c" ? 3 : 8);
+// col: the throttle column's pages (dots up to 8 in every column; the centre BLOCK's header row has room for 3)
+function pagerHtml(b, n, col = false) {
+    const dots = n <= (b === "c" && !col ? 3 : 8);
     let inner;
     if (dots) {
         inner = "";
@@ -329,8 +540,9 @@ function pagerHtml(b, n) {
     return `<button type="button" class="ck-max ck-pg ckpg" data-n="${n}" data-ck-page="${b}">${inner}</button>`;
 }
 
-function pagerWidth(b, n) {
-    if (b === "c") return 46;
+function pagerWidth(b, n, col = false) {
+    if (b === "c" && !col) return 46;
+    if (col && n > 8) return 64;                    // "k/n"
     return Math.max(64, 13 * n + 20);
 }
 
@@ -385,39 +597,30 @@ function gridButtonHtml(item, wide, text, extra, unavail) {
     return `<button ${s.attrs.map(([k, v]) => `${esc(k)}="${esc(v)}"`).join(" ")}><span class="sym">${s.svg}</span><span class="lbl">${esc(s.label)}</span></button>`;
 }
 
-// The throttle column's button grid: phone/phone.js renderGrid() as static markup (2 columns; a group name = a header
-// row; wide / composite = a full row; a group starts on a new row). Rows: ckmodules.css --row / --head (fixed heights,
-// THRCOL_ROW / THRCOL_HEAD: the editor allows only as many rows as fit the column, see thrcolHeight).
-export function thrcolGridHtml(groups, index) {
-    const rows = [];
+// One page of the throttle column's button grid (cell grid: THRCOL_ROWS x 2, every button at its own cell - empty cells
+// stay empty) under its caption (the page name, else "Throttle"); the same button markup as the phone page
+// (phone/grid.js). Rows: ckmodules.css --row (THRCOL_ROW). capPad = room for the page dots at the caption's right end.
+export function thrcolPageHtml(page, index, capPad = 0) {
     const out = [];
-    for (const f of listFlow(groups, index)) {
-        if (f.k === "head") {
-            out.push(`<div class="pg-head">${esc(f.g.name)}</div>`);
-            rows.push("var(--head)");
-            continue;
-        }
-        if (f.k !== "item") continue;
-        const item = f.item;
-        if (f.wide) {
-            rows.push("var(--row)");
-            if (item.span === 2) {
-                const parts = item.parts.map((p, k) => gridButtonHtml({ id: p.id, def: p.def }, false, String(k + 1), "mini", item.show)).join("");
-                out.push(`<div class="pb-set wide"><span class="pb-set-cap">${esc(item.text || item.name)}</span><div class="pb-set-row">${parts}</div></div>`);
-            } else out.push(gridButtonHtml(item, true));
-            continue;
-        }
-        const start = f.row0 ? ` style="grid-column-start:1"` : "";
-        if (f.row0) rows.push("var(--row)");
-        out.push(item.spacer ? `<div class="pb-gap"${start}></div>` : gridButtonHtml(item, false).replace("<button ", `<button${start} `));
+    for (const e of [...(page.items || [])].sort(byCell)) {
+        const item = index.get(e.id);
+        if (!item || item.spacer) continue;
+        const full = e.w >= THRCOL_COLS;
+        const area = ` style="grid-area:${e.r + 1} / ${e.c + 1} / span 1 / span ${e.w}"`;
+        if (item.span === 2) {
+            const parts = item.parts.map((p, k) => gridButtonHtml({ id: p.id, def: p.def }, false, String(k + 1), "mini", item.show)).join("");
+            out.push(`<div class="pb-set${full ? " wide" : ""}"${area}><span class="pb-set-cap">${esc(item.text || item.name)}</span><div class="pb-set-row">${parts}</div></div>`);
+        } else out.push(gridButtonHtml(item, full).replace("<button ", `<button${area} `));
     }
-    return `<div class="ckthr-grid${rows.length ? "" : " is-empty"}" style="grid-template-rows:${rows.join(" ") || "var(--row)"}">${out.join("")}</div>`;
+    const cap = `<div class="ckthr-colcap"${capPad ? ` style="padding-right:${capPad}px"` : ""}>${esc(page.name || "Throttle")}</div>`;
+    return `<div class="ckthr-gside ckthr-page">${cap}<div class="ckthr-grid${out.length ? "" : " is-empty"}" style="grid-template-rows:repeat(${THRCOL_ROWS},var(--row))">${out.join("")}</div></div>`;
 }
 
 // Throttle module markup: the same lever as the phone page (phone/throttle.js drives it) + CAL and full ahead / stop / back.
 // col = the full-height throttle column (ckmodules.css .ckthr-col: phone-sized lever on the tablet screen): the lever with
-// CAL under it (outside #thr - the whole #thr is the drag area) and side = the button grid (thrcolGridHtml) under a caption.
-export function throttleHtml(col = false, side = "") {
+// CAL under it (outside #thr - the whole #thr is the drag area); its button grid pages are elements of their own
+// (columnElements: thrcolPageHtml, swiped like a bottom block's groups).
+export function throttleHtml(col = false) {
     if (col) {
         return [
             `<div class="ckthr-mod ckthr-col">`,
@@ -425,7 +628,6 @@ export function throttleHtml(col = false, side = "") {
             leverHtml(),
             `<button type="button" class="ckthr-calbtn" id="btn-cal" title="Calibrate throttle (ship moves briefly: stop, 1 step forward, reverse, stop)">CAL</button>`,
             `</div>`,
-            `<div class="ckthr-gside"><div class="ckthr-colcap">Throttle</div>${side}</div>`,
             `</div>`,
         ].join("");
     }
@@ -523,12 +725,27 @@ function blockElements(b, block, index, uid) {
 // Throttle column: one frame over the whole column height (info panel + bottom block: y 24 .. 1176) and the lever
 // module inside it (content inset 26 like the other frames). Class b<col> + ckthr: hidden while another block is
 // expanded (cockpit.css body.bxp-*), never a swipe area (custom.js blockOf).
+// Beside the lever (ckmodules.css: lever 236 px + 16 px gap) each page of the button grid is an element of its own with
+// the class g<k> of a bottom block's group: custom.js pages them exactly like the groups (swipe left / right on the
+// grid, the page dots pager_<col> in the caption row, body.pg-<col><k>); nothing scrolls, nothing is hidden.
+export const THRCOL_SIDE = { dx: 26 + 252, y: 50, w: 521 - 252, h: 1100, lever: 236 };
 function columnElements(b, thrcol, index) {
     const x = FRAME_X[b];
-    return [
+    const pages = thrcol.groups;
+    const n = pages.length;
+    const out = [
         { id: "gl_thrcol", type: "frame", frame: "mfd", screen: true, x, y: 24, w: FRAME_W, h: 1152, class: `b${b} thrcol`, gen: 1 },
-        { id: "ck_thrcol", type: "html", x: x + 26, y: 50, w: 521, h: 1100, class: `b${b} ckthr thrcol`, gen: 1, html: throttleHtml(true, thrcolGridHtml(thrcol.groups, index)) },
+        { id: "ck_thrcol", type: "html", x: x + 26, y: 50, w: THRCOL_SIDE.lever, h: 1100, class: `b${b} ckthr thrcol`, gen: 1, html: throttleHtml(true) },
     ];
+    // the dots at the right end of the caption row (left column: left of the sound button, ckmodules.css)
+    const pw = pagerWidth(b, n, true);
+    const right = x + 26 + 521 - (b === "l" ? 46 : 0) - 6;
+    pages.forEach((p, k) => {
+        out.push({ id: `ck_thrpage_${k + 1}`, type: "html", x: x + THRCOL_SIDE.dx, y: THRCOL_SIDE.y, w: THRCOL_SIDE.w, h: THRCOL_SIDE.h,
+            class: `b${b} thrpage g${k + 1}`, gen: 1, html: thrcolPageHtml(p, index, n > 1 ? pw + 12 : 0) });
+    });
+    if (n > 1) out.push({ id: `pager_${b}`, type: "html", x: right - pw, y: 56, w: pw, h: 28, class: `b${b} pager`, gen: 1, html: pagerHtml(b, n, true) });
+    return out;
 }
 
 // ---- info panels
@@ -637,7 +854,7 @@ export function checkLayout(layout) {
         ids.add(e.id);
         if (typeof e.x !== "number" || typeof e.y !== "number") errs.push(`${e.id}: no position`);
         if (typeof e.html === "string" && e.html.length > MAX_HTML) {
-            errs.push(e.id === "ck_thrcol" ? `the throttle column has too many buttons (${e.html.length} of ${MAX_HTML} characters)` : `${e.id}: html too long`);
+            errs.push(/^ck_thrpage_/.test(e.id) ? `throttle column page ${e.id.slice(11)}: too many buttons (${e.html.length} of ${MAX_HTML} characters)` : `${e.id}: html too long`);
         }
     }
     for (const need of ["script_init", "mfd1", "mfd_target", "mfd3", "gl_l", "gl_c", "gl_r"]) {

@@ -1,9 +1,12 @@
-// The button grid of a phone page (phone.js): one page's button groups -> its 2-column grid (4 on a landscape phone). The flow rules
-// (header rows, full-width rows, new row per group) are layoutgen.js listFlow(); the button markup is layoutgen.js
-// gridButtonSpec() - the same description the tablet's throttle column grid is generated from (thrcolGridHtml).
-// No side effects at import: phone.js passes fill = core/engine/symbols.js fillSymbol.
+// The button grid of a phone page (phone.js): one page's cell grid (layoutgen.js: items { id, r, c, w } / { head, r },
+// PHONE_UNITS = 4 unit columns x phoneRows(page) rows) -> its grid element; every button at its own cell, an empty cell
+// stays empty. The button markup is layoutgen.js gridButtonSpec() - the same description the tablet's throttle column
+// pages are generated from (thrcolPageHtml). No side effects at import: phone.js passes fill = core/engine/symbols.js
+// fillSymbol.
+// paired (landscape phone, phone.js decides): two portrait rows side by side - 8 unit columns, row 2k on the left half,
+// row 2k + 1 on the right half (as the old 4-column landscape flow); a header row stays a full row and starts a new pair.
 
-import { listFlow, gridButtonSpec } from "../cockpits/custom/layoutgen.js";
+import { gridButtonSpec, phoneRows, PHONE_UNITS } from "../cockpits/custom/layoutgen.js";
 
 const ROW = "minmax(var(--row-min), 1fr)";
 
@@ -22,10 +25,10 @@ function gridButton(item, wide, text, extra, unavail) {
     return b;
 }
 
-// a composite (4 narrow weapon-group buttons): one full-width row with its caption
-function gridSet(item) {
+// a composite (4 narrow weapon-group buttons) with its caption; full = it spans the whole row
+function gridSet(item, full) {
     const set = document.createElement("div");
-    set.className = "pb-set wide";
+    set.className = "pb-set" + (full ? " wide" : "");
     const cap = document.createElement("span");
     cap.className = "pb-set-cap";
     cap.textContent = item.text || item.name;
@@ -37,45 +40,47 @@ function gridSet(item) {
     return set;
 }
 
-// cols: 2 (portrait; the markup is unchanged) or 4 (landscape phone: two 2-column rows side by side, every cell placed
-// at its column explicitly because an empty cell must stay empty)
-export function renderGrid(grid, groups, index, fill, cols = 2) {
-    grid.textContent = "";
-    const rows = [];
-    let col = 0;                                       // the column of the next cell (used with more than 2 columns)
-    for (const f of listFlow(groups, index, cols)) {
-        if (f.k === "head") {
-            const head = document.createElement("div");
-            head.className = "pg-head";
-            head.textContent = f.g.name;
-            grid.append(head);
-            rows.push("auto");
-            col = 0;
-            continue;
-        }
-        if (f.k !== "item") { col++; continue; }       // an empty cell: nothing on the phone
-        if (f.row0) col = 0;
-        if (f.wide && cols === 2) {
-            rows.push(ROW);
-            grid.append(f.item.span === 2 ? gridSet(f.item) : gridButton(f.item, true));
-            continue;
-        }
-        let el;
-        if (f.wide) el = f.item.span === 2 ? gridSet(f.item) : gridButton(f.item, true);
-        else if (f.item.spacer) {
-            el = document.createElement("div");
-            el.className = "pb-gap";
-        } else el = gridButton(f.item, false);
-        if (f.row0) {
-            rows.push(ROW);
-            if (cols === 2) el.style.gridColumnStart = "1";    // a new row (also after a group that ended half-way)
-        }
-        if (cols !== 2) el.style.gridColumn = `${col + 1} / span ${f.wide ? 2 : 1}`;
-        col += f.wide ? 2 : 1;
-        grid.append(el);
+// where each portrait row of a page goes: [{ lr (grid row), off (unit column offset), head }] + the grid's row count
+export function phoneRowPlan(page, paired) {
+    const n = phoneRows(page);
+    const heads = new Set((page.items || []).filter((e) => e.head !== undefined).map((e) => e.r));
+    const plan = [];
+    let lr = -1, half = 1;
+    for (let r = 0; r < n; r++) {
+        if (heads.has(r)) { plan.push({ lr: ++lr, off: 0, head: true }); half = 1; continue; }
+        if (!paired || half === 1) { lr++; half = 0; } else half = 1;
+        plan.push({ lr, off: paired ? half * PHONE_UNITS : 0, head: false });
     }
-    grid.style.gridTemplateRows = rows.join(" ") || ROW;
-    if (cols !== 2 || grid.style.gridTemplateColumns) grid.style.gridTemplateColumns = cols === 2 ? "" : `repeat(${cols}, minmax(0, 1fr))`;
-    grid.classList.toggle("is-empty", !rows.length);
+    return { plan, rows: lr + 1 };
+}
+
+export function renderGrid(grid, page, index, fill, paired = false) {
+    grid.textContent = "";
+    const { plan, rows } = phoneRowPlan(page, paired);
+    const kinds = new Array(rows).fill(ROW);
+    let n = 0;
+    for (const e of [...(page.items || [])].sort((a, z) => a.r - z.r || a.c - z.c)) {
+        const p = plan[e.r];
+        if (!p) continue;
+        let el;
+        if (e.head !== undefined) {
+            el = document.createElement("div");
+            el.className = "pg-head";
+            el.textContent = e.head;
+            el.style.gridArea = `${p.lr + 1} / 1 / span 1 / -1`;
+            kinds[p.lr] = "auto";
+        } else {
+            const item = index.get(e.id);
+            if (!item || item.spacer) continue;
+            const full = e.w >= PHONE_UNITS;
+            el = item.span === 2 ? gridSet(item, full) : gridButton(item, full);
+            el.style.gridArea = `${p.lr + 1} / ${e.c + p.off + 1} / span 1 / span ${e.w}`;
+        }
+        grid.append(el);
+        n++;
+    }
+    grid.style.gridTemplateRows = kinds.join(" ") || ROW;
+    grid.style.gridTemplateColumns = `repeat(${paired ? PHONE_UNITS * 2 : PHONE_UNITS}, minmax(0, 1fr))`;
+    grid.classList.toggle("is-empty", !n);
     for (const el of grid.querySelectorAll("[data-sym]")) fill(el.querySelector(".sym"), el.dataset.sym);
 }

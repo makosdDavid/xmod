@@ -70,8 +70,9 @@ export async function putLayout(device, body) {
 }
 
 // Saves one device's config through the helper. Tablet: also the complete layout.json, generated from the config, the
-// catalog and the current layout.json on disk. Phone: stored as layoutgen.js storedConfig() (the form the helper
-// accepts). Used by the admin page (admin.html) and the tablet cockpit (ckapp.js).
+// catalog and the current layout.json on disk. Stored as layoutgen.js storedConfig() (phone: the form the helper
+// accepts; both: the old list form beside the cell grids for an older page). Used by the admin page (admin.html) and the
+// tablet cockpit (ckapp.js).
 export async function saveLayout(device, config, catalog) {
     const { buildTabletLayout, checkLayout, storedConfig } = await import("./layoutgen.js");
     if (device !== "tablet") return putLayout(device, { config: storedConfig(config) });
@@ -80,7 +81,7 @@ export async function saveLayout(device, config, catalog) {
     const layout = buildTabletLayout(config, catalog, await r.json());
     const errs = checkLayout(layout);
     if (errs.length) throw new Error(errs.slice(0, 3).join("; "));
-    return putLayout("tablet", { config, layout });
+    return putLayout("tablet", { config: storedConfig(config), layout });
 }
 
 // true = no save loaded (editor allowed)

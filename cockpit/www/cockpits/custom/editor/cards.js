@@ -5,8 +5,8 @@
 // sig. Drag and drop markup: the ui/dnd.js contract (data-k / data-li / data-list / data-rove / data-drop).
 
 import { t } from "../../../core/engine/i18n.js";
-import { BLOCK_IDS, BLOCK_NAMES, MAX_CELLS, MAX_PHONE_ITEMS, MAX_PHONE_PAGES, PHONE_PANELS, PANEL_PAGES, MAX_PANEL_PAGES,
-    DEFAULT_PANELS, listFlow, THRCOL_H, THRCOL_MAX_ROWS, thrcolHeight, thrcolFreeRows } from "../layoutgen.js";
+import { BLOCK_IDS, BLOCK_NAMES, MAX_CELLS, MAX_PHONE_PAGES, MAX_THRCOL_PAGES, PHONE_PANELS, PANEL_PAGES, MAX_PANEL_PAGES,
+    DEFAULT_PANELS, THRCOL_ROWS } from "../layoutgen.js";
 import { h, btn, seg, meter, tileContent, sync } from "./dom.js";
 import { icon } from "../../../assets/ui/icons.js";
 import { openMenu, openPopover } from "../ui/menu.js";
@@ -21,6 +21,50 @@ export function tileAt(ed, item, b, gi, pos, li) {
     tile.setAttribute("aria-label", ed.nameOf(item.id));
     return tile;
 }
+// the catalog item a grid entry shows (a header row: a pseudo item with its text)
+export const entryItem = (ed, e) => (M.isHead(e) ? { id: "_head", head: true, text: e.head || "Header", name: "Header row" } : ed.index.get(e.id));
+
+// A cell grid (throttle column page / phone page): every entry at its cell (CSS grid-area), every free cell a slot
+// (a lever page: 2-unit cells). G = editor/model.js gridAt(). wbtn: the width button on the tiles. pv: preview styling.
+export function gridCells(ed, grid, G, b, gi, o = {}) {
+    grid.style.setProperty("--cols", String(G.cols));
+    grid.style.gridTemplateRows = `repeat(${G.rows}, ${o.row || "var(--cked-row, 52px)"})`;
+    const map = new Array(G.cols * G.rows).fill(false);
+    for (const e of G.items) {
+        for (let k = 0; k < e.w; k++) map[e.r * G.cols + e.c + k] = true;
+        const item = entryItem(ed, e);
+        if (!item) continue;
+        const pos = M.posOf(G, e);
+        const tile = tileAt(ed, item, b, gi, pos);
+        tile.style.gridArea = `${e.r + 1} / ${e.c + 1} / span 1 / span ${e.w}`;
+        if (e.w >= G.cols) tile.classList.add("is-wide");
+        if (M.isHead(e)) tile.classList.add("is-head");
+        tile.dataset.w = String(e.w);
+        const ws = M.widthsFor(ed.ctx, G, e);
+        if (o.wbtn && ws.length > 1) {
+            // width button right on the tile: the next allowed width (grows in place; refused when there is no room)
+            const next = M.nextWidth(ed.ctx, G, e);
+            const wb = btn({ icon: next > e.w ? "width-full" : "width-half", size: "xs", cls: "cked-wbtn x4-hit", fk: `w:${b}:${gi}:${pos}`,
+                title: `Make it ${M.widthName(G, next)}` });
+            wb.tabIndex = -1;
+            wb.addEventListener("click", (ev) => { ev.stopPropagation(); ed.setWidth({ b, gi, pos, id: e.id || "_head" }, next); });
+            tile.append(wb);
+        }
+        grid.append(tile);
+    }
+    for (let r = 0; r < G.rows; r++) {
+        for (let c = 0; c < G.cols; c += G.step) {
+            let freeAll = true;
+            for (let k = 0; k < G.step; k++) if (map[r * G.cols + c + k]) freeAll = false;
+            if (!freeAll) continue;
+            const slot = h("div", "cked-slot cked-phole", { "data-k": "slot", "data-b": b, "data-gi": gi, "data-pos": r * G.cols + c, title: "Empty cell",
+                role: "button", tabindex: "-1", "aria-label": `Empty cell, row ${r + 1}, column ${c / G.step + 1}` });
+            slot.style.gridArea = `${r + 1} / ${c + 1} / span 1 / span ${G.step}`;
+            grid.append(slot);
+        }
+    }
+    return grid;
+}
 
 // ed: the editor's internal API (editor.js): cfg, index, isTablet, admin, devName, view, page, ctx, tv (texts version),
 // commit, say, pushUndo, refreshTools, renderPreview, moveGroup, deleteGroup, addGroup, showPageTab, addPage,
@@ -33,9 +77,8 @@ export function createCards(ed) {
     const J = (o) => JSON.stringify(o);
 
     // ------------------------------------------------------------ a group card
-    // everything a card shows besides its group (thrcol: the free cells it offers)
-    const cardExtra = (b, gi, count) => (b === "t" ? [thrcolFreeRows(ed.cfg.thrcol.groups, ed.index), gi === count - 1] : 0);
-    const cardSig = (b, g, gi, count) => J([g, gi, count, cardExtra(b, gi, count), ed.tv()]);
+    // everything a card shows besides its group (a phone page: its lever decides the grid)
+    const cardSig = (b, g, gi, count) => J([g, gi, count, b === "p" ? [ed.page(), g.lever] : 0, ed.tv()]);
     const slotAttrs = (b, gi, pos) => ({ "data-k": "slot", "data-b": b, "data-gi": gi, "data-pos": pos, title: "Empty cell", role: "button", tabindex: "-1", "aria-label": "Empty cell" });
 
     function cellsGrid(b, g, gi) {
@@ -58,65 +101,25 @@ export function createCards(ed) {
             }
             return grid;
         }
-        // The 2-column flow of the phone page (layoutgen.js listFlow): a wide button starts a new row, so a half row
-        // before it (or at the end) is a real empty CELL - shown as a slot you can tap / drop on (data-pos = list index
-        // to insert at). The phone page's grid is a list-insert zone: dragging opens a gap between the buttons (the
-        // middle of a button = swap with it); the throttle column's grid stays a cell grid (fixed height).
-        const phone = b === "p";
-        const grid = h("div", "cked-pgrid", { "data-rove": "", "data-list": phone ? "buttons" : undefined, "data-swap": phone ? "" : undefined,
-            "data-b": b, "data-gi": gi, "data-len": g.items.length });
-        const hole = (pos) => h("div", "cked-slot cked-phole", slotAttrs(b, gi, pos));
-        const newRow = () => {
-            const s = h("div", "cked-slot cked-pslot", { ...slotAttrs(b, gi, g.items.length), title: undefined, "aria-label": "New row" });
-            if (g.items.length) s.append(icon("plus"), h("span", "", { text: "new row" }));
-            else s.textContent = "Empty group - drop or place a button here";
-            return s;
-        };
-        const flowOf = listFlow([{ name: "", items: g.items }], ed.index);
-        const endHole = flowOf.length && flowOf[flowOf.length - 1].k === "hole" && flowOf[flowOf.length - 1].pos === g.items.length;
-        for (const f of flowOf) {
-            if (f.k === "hole") { if (f.pos < g.items.length) grid.append(hole(f.pos)); continue; }
-            const tile = tileAt(ed, f.item, b, gi, f.pos, phone);
-            if (f.wide) tile.classList.add("is-wide");
-            if (!f.item.spacer && f.item.span !== 2) {
-                // width toggle right on the tile: full width <-> half width
-                const wb = btn({ icon: f.wide ? "width-half" : "width-full", size: "xs", cls: "cked-wbtn x4-hit", fk: `w:${b}:${gi}:${f.pos}`,
-                    title: f.wide ? "Half width (frees the cell beside it)" : "Full width" });
-                wb.tabIndex = -1;
-                const pos = f.pos, id = f.e.id, wide = f.wide;
-                wb.addEventListener("click", (ev) => {
-                    ev.stopPropagation();
-                    ed.commit((d) => M.toggleWide(ed.ctx, d, b, gi, pos), wide ? `${ed.nameOf(id)}: half width` : `${ed.nameOf(id)}: full width`);
-                });
-                tile.append(wb);
-            }
-            grid.append(tile);
-        }
-        if (b === "t") {
-            // throttle column: the free cells up to the column's height (the last group shows all of them)
-            const free = thrcolFreeRows(ed.cfg.thrcol.groups, ed.index);
-            const last = gi === ed.cfg.thrcol.groups.length - 1;
-            if (endHole) grid.append(hole(g.items.length));
-            if (last) for (let k = 0; k < free * 2; k++) grid.append(hole(g.items.length));
-            else if (free > 0) grid.append(newRow());
-            return grid;
-        }
-        if (endHole && g.items.length < MAX_PHONE_ITEMS) grid.append(hole(g.items.length));
-        else if (g.items.length < MAX_PHONE_ITEMS) grid.append(newRow());
-        return grid;
+        // a cell grid (throttle column page / phone page): position-based, free cells are slots (editor/model.js)
+        const G = M.gridAt(ed.ctx, ed.cfg, b, gi);
+        const grid = h("div", "cked-pgrid cked-cgrid" + (b === "p" && G.step === 1 ? " is-4" : ""), { "data-rove": "", "data-b": b, "data-gi": gi });
+        return gridCells(ed, grid, G, b, gi, { wbtn: true });
     }
 
     function groupCard(b, g, gi, count) {
         const key = `${b}:${gi}`;
-        const card = h("div", "cked-group" + (ed.admin && !isList(b) && ed.view[b] === gi ? " is-view" : ""), { "data-gtarget": "", "data-li": "", "data-b": b, "data-gi": gi });
+        const viewable = !isList(b) || b === "t";             // admin preview: shows one group / page of it
+        const card = h("div", "cked-group" + (ed.admin && viewable && ed.view[b] === gi ? " is-view" : ""), { "data-gtarget": "", "data-li": "", "data-b": b, "data-gi": gi });
         const head = h("div", "cked-ghead");
+        const what = b === "t" ? "Page" : "Group";
         const grip = h("div", "cked-grip", { "data-k": "group", "data-grip": "", "data-b": b, "data-gi": gi, role: "button", tabindex: "0",
-            "data-fk": `grip:${key}`, "aria-label": `Group ${gi + 1}: drag to move, Space picks it up`,
-            title: "Drag to move (also into another block) · tap, then another group's handle = swap" });
+            "data-fk": `grip:${key}`, "aria-label": `${what} ${gi + 1}: drag to move, Space picks it up`,
+            title: b === "t" ? "Drag to reorder the pages · tap, then another page's handle = swap" : "Drag to move (also into another block) · tap, then another group's handle = swap" });
         grip.append(icon("grip", { cls: "cked-dots" }), h("span", "cked-gnum", { text: String(gi + 1) }));
         const name = h("input", "x4-field cked-gname", {
             type: "text", maxlength: 60, "aria-label": "Group name", enterkeyhint: "done", "data-fk": `name:${key}`,
-            placeholder: ed.isTablet && b === "c" ? "Name (editor only)" : "Group name",
+            placeholder: b === "t" ? "Page caption (empty = Throttle)" : ed.isTablet && b === "c" ? "Name (editor only)" : "Group name",
         });
         name.value = t(g.name || "");
         // typing is one undo step per focus; the card keeps its element (its sig follows the typed name)
@@ -130,7 +133,7 @@ export function createCards(ed) {
             typed();
         });
         name.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); });
-        const del = btn({ icon: "trash", size: "sm", variant: "danger", title: "Delete group", fk: `del:${key}` });
+        const del = btn({ icon: "trash", size: "sm", variant: "danger", title: b === "t" ? "Delete page" : "Delete group", fk: `del:${key}` });
         del.addEventListener("click", () => ed.deleteGroup(b, gi));
         head.append(grip, name, del);
         card.append(head, cellsGrid(b, g, gi));
@@ -147,7 +150,7 @@ export function createCards(ed) {
             });
             card.append(row2);
         }
-        if (ed.admin && !isList(b)) card.addEventListener("pointerdown", () => { if (ed.view[b] !== gi) ed.showGroup(b, gi); });
+        if (ed.admin && viewable) card.addEventListener("pointerdown", () => { if (ed.view[b] !== gi) ed.showGroup(b, gi); });
         return card;
     }
 
@@ -158,7 +161,7 @@ export function createCards(ed) {
             key: `g:${page}${b}:${gi}`, sig: cardSig(b, g, gi, groups.length), make: () => groupCard(b, g, gi, groups.length),
         }));
         items.push({ key: `add:${b}`, sig: addTitle, make: () => {
-            const add = btn({ icon: "plus", text: "Group", cls: "cked-add", title: addTitle, fk: `add:${b}` });
+            const add = btn({ icon: "plus", text: b === "t" ? "Page" : "Group", cls: "cked-add", title: addTitle, fk: `add:${b}` });
             add.addEventListener("click", () => ed.addGroup(b));
             return add;
         } });
@@ -172,8 +175,8 @@ export function createCards(ed) {
         if (cfg.columns[b] === "throttle") {
             return [
                 "One full-height throttle lever - the phone's lever: the same wheel-step control, model per ship, live speed - with CAL under it.",
-                "Beside it these buttons in 2 columns, as on the phone; the arrows on a button switch full / half width. Any palette button fits here, also Full ahead / Full back (category Throttle).",
-                `Room for ${THRCOL_MAX_ROWS} rows of 2 buttons; a group name takes a third of a row.`,
+                `Beside it a button grid in the phone's look: pages of ${THRCOL_ROWS} rows x 2 cells - on the tablet a swipe left / right (or the dots) changes the page. Every button stays in the cell you put it in; the arrows on a button switch half / full width (if the cell beside it is free).`,
+                "Any palette button fits here, also Full ahead / Full back (category Throttle). A page's caption replaces the word Throttle over it.",
                 ...(b === "c" ? ["The warning lamps Attack · Missile · Locking are hidden with this column."] : []),
                 { text: "The info panel and the button groups of this column are kept for when you switch back.", dim: true },
             ];
@@ -312,20 +315,18 @@ export function createCards(ed) {
         const blk = cfg.blocks[b];
         const items = [{ key: "colhead", sig: J([cfg.columns[b]]), make: () => colHead(b) }];
         if (cfg.columns[b] === "throttle") {
-            // capacity of the grid beside the lever: cells in use of THRCOL_MAX_ROWS rows of 2
-            const free = thrcolFreeRows(cfg.thrcol.groups, ed.index);
-            const over = thrcolHeight(cfg.thrcol.groups, ed.index) > THRCOL_H;
-            const used = over ? THRCOL_MAX_ROWS * 2 + 1 : (THRCOL_MAX_ROWS - free) * 2;
-            items.push({ key: "thrcap", sig: J([used, over]), make: () => {
-                const r = h("div", "cked-thrcap" + (over ? " is-over" : ""));
-                r.append(h("span", "cked-thrcaptext", { text: over ? "Too many rows - remove a button or a group name" : "Beside the lever" }),
-                    meter(Math.min(used, THRCOL_MAX_ROWS * 2 + 1), THRCOL_MAX_ROWS * 2, `Cells in use beside the lever (${THRCOL_MAX_ROWS} rows of 2; a group name takes a third of a row)`));
+            // the pages of the grid beside the lever (each THRCOL_ROWS x 2; swiped on the tablet)
+            const n = cfg.thrcol.groups.length;
+            items.push({ key: "thrcap", sig: J([n]), make: () => {
+                const r = h("div", "cked-thrcap");
+                r.append(h("span", "cked-thrcaptext", { text: `Beside the lever: ${n} page${n > 1 ? "s" : ""} of ${THRCOL_ROWS} x 2 - swipe on the tablet` }),
+                    meter(n, MAX_THRCOL_PAGES, "Pages of the throttle column's grid"));
                 return r;
             } });
             items.push({
                 key: "groups-t", sig: "t",
                 make: () => h("div", "cked-groups cked-thrgroups" + (ed.admin ? "" : " cked-scroll"), { "data-list": "groups", "data-axis": "y", "data-b": "t", "data-sk": "gt" }),
-                kids: () => groupItems("t", ed.cfg.thrcol.groups, "Add a group (a group name = a header row)"),
+                kids: () => groupItems("t", ed.cfg.thrcol.groups, "Add a page (swipe left / right on the tablet)"),
             });
             return items;
         }
@@ -369,7 +370,13 @@ export function createCards(ed) {
         add.disabled = cfg.pages.length >= MAX_PHONE_PAGES;
         add.addEventListener("click", () => ed.addPage());
         row.append(tabs, add);
-        bar.append(row);
+        // the shown page's lever, right here (also in the page menu): off = a 4 x 7 grid over the whole width
+        const p = cfg.pages[cur];
+        const lev = h("div", "cked-prow cked-plever");
+        lev.append(h("span", "cked-plabel", { text: `Page ${cur + 1}` }), icon("lever"),
+            seg([["on", "Lever on"], ["off", "Lever off"]], p.lever !== false ? "on" : "off", (v) => ed.setLever(cur, v === "on"), "x4-seg--xs cked-leverseg", "lever"),
+            h("span", "cked-hint", { text: p.lever !== false ? "2 columns" : "4 x 7 cells" }));
+        bar.append(row, lev);
         return bar;
     }
 
@@ -381,7 +388,7 @@ export function createCards(ed) {
         const items = [
             { head: `Page ${i + 1}` },
             { label: "Throttle lever", checked: !!p.lever, hint: p.lever ? "on" : "off",
-                run: () => set((q) => { q.lever = !p.lever; }, `Page ${i + 1}: ${p.lever ? "no lever - panel and buttons use the whole width" : "throttle lever on the left half"}`) },
+                run: () => ed.setLever(i, !p.lever) },
             { sep: true, head: "Panel on top" },
             { label: "None", checked: !p.panel, run: () => { if (p.panel) set((q) => { q.panel = null; }, `Page ${i + 1}: no panel`); } },
             ...PHONE_PANELS.map((id) => ({ label: ed.panelName(id), checked: p.panel === id,
@@ -414,17 +421,20 @@ export function createCards(ed) {
             });
         } else {
             items.push({ key: "pagebar", sig: J([cfg.pages.map((p) => [p.lever, p.panel]), ed.page(), ed.tv()]), make: pageBar });
-            items.push({
-                key: "groups-p", sig: "p", make: () => h("div", "cked-groups", { "data-list": "groups", "data-axis": "y", "data-b": "p" }),
-                kids: () => groupItems("p", M.pageOf(ed.ctx, ed.cfg).groups, "Add a group"),
-            });
+            // the shown page: ONE cell grid (no groups: a former group name is a header row in it)
+            const page = M.pageOf(ed.ctx, cfg);
+            items.push({ key: "pagegrid", sig: J([page, ed.page(), ed.tv()]), make: () => {
+                const card = h("div", "cked-group cked-pagecard", { "data-gtarget": "", "data-b": "p", "data-gi": 0 });
+                card.append(cellsGrid("p", page, 0));
+                return card;
+            } });
         }
         sync(el, items);
     }
 
     // the group shown in each block of the admin preview
     function markView() {
-        for (const c of el.querySelectorAll(".cked-group")) c.classList.toggle("is-view", ed.admin && !isList(c.dataset.b) && ed.view[c.dataset.b] === +c.dataset.gi);
+        for (const c of el.querySelectorAll(".cked-group")) c.classList.toggle("is-view", ed.admin && (!isList(c.dataset.b) || c.dataset.b === "t") && ed.view[c.dataset.b] === +c.dataset.gi);
     }
 
     return { el, render, markView, pageMenu, phonePageMenu };
