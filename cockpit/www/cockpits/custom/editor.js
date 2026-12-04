@@ -128,7 +128,7 @@ export function createEditor(opts) {
         get base() { return opts.base; },
         commit, say, pushUndo, refreshTools, renderPreview: () => preview?.render(), panelName, nameOf,
         moveGroup, deleteGroup, addGroup, showPageTab, addPage, deletePage, showGroup, setMode: (m) => setMode(m), setLever,
-        setWidth, headEntry,
+        setWidth, headEntry, quarterPage,
         panel: { place: placePanel, remove: removePanel },
     };
     const palette = createPalette({ catalog, index, isTablet, onPalette, after: () => { markUsed(); applySel(); dnd?.refresh(); },
@@ -263,17 +263,23 @@ export function createEditor(opts) {
         return commit((d) => M.moveItemToPage(ctx, d, src, i), `${nameOf(src.id)} ${src.k === "new" ? "added" : "moved"} to page ${i + 1} (its first free cell)`);
     }
 
-    // width of a grid entry (tile button = the next allowed width; selection bar = a chosen one): grows in place or
-    // is refused (editor/model.js setWidth)
+    // width of a grid entry (the tile's ¼ / ½ / 1 buttons, the selection bar): wider pushes out what is in the way
+    // (removed - the message says what, Undo brings it back), narrower frees cells (editor/model.js setWidth)
     function setWidth(loc, w) {
         const G = M.gridAt(ctx, cfg, loc.b, loc.gi);
         if (!G) return false;
-        return commit((d) => M.setWidth(ctx, d, loc.b, loc.gi, loc.pos, w), `${nameOf(loc.id)}: ${M.widthName(G, w)}`, sel && sameLoc(sel, loc));
+        const out = M.evictedBy(ctx, cfg, loc.b, loc.gi, loc.pos, w).map((x) => (M.isHead(x) ? "a header" : nameOf(x.id)));
+        const msg = `${nameOf(loc.id)}: ${M.widthName(G, w)}` + (out.length ? ` - ${out.join(", ")} removed (Undo brings ${out.length > 1 ? "them" : "it"} back)` : "");
+        return commit((d) => M.setWidth(ctx, d, loc.b, loc.gi, loc.pos, w), msg, sel && sameLoc(sel, loc));
     }
     // a phone page's lever on / off (page bar toggle, page menu)
     function setLever(i, on) {
         return commit((d) => M.setLever(ctx, d, i, on),
             `Page ${i + 1}: ${on ? "throttle lever on the left half - 2 button columns" : "no lever - a 4 x 7 button grid over the whole width"}`);
+    }
+    // "4 per row" (page bar, page without the lever): ½-wide buttons -> ¼, laid out again in order (editor/model.js)
+    function quarterPage(i) {
+        return commit((d) => M.quarterPage(ctx, d, i), `Page ${i + 1}: 4 buttons per row`);
     }
     // the stored entry at a grid location (its width / header text)
     function headEntry(loc) {

@@ -774,3 +774,28 @@
 .ckpv-tpgs { display: inline-flex; gap: 6px; pointer-events: auto; }
 .ckpv-tgrid { flex: none; }
 .ckpv-pgrid .cked-slot { position: relative; }
+
+/* ---------- 2026-12-04: width choice on the tiles + clearer empty cells ---------- */
+/* the widths of a grid tile, one small button each (¼ / ½ / 1; the current one lit) - top right of the tile */
+.cked-wsel { position: absolute; top: 2px; right: 2px; display: flex; gap: 2px; z-index: 2; }
+.cked-wopt {
+    min-width: 22px; height: 20px; padding: 0 3px;
+    background: var(--x4-button-bg); color: var(--x4-text);
+    border: 1px solid var(--x4-button-border); border-radius: 0;
+    font: inherit; font-size: 12px; font-weight: 700; line-height: 1;
+    cursor: pointer;
+}
+.cked-wopt.is-on { background: var(--x4-button-hover); border-color: var(--x4-row-highlight); cursor: default; }
+@media (hover: hover) { .cked-wopt:not(.is-on):hover { border-color: var(--x4-azure-bright); } }
+.cked-wopt:active { background: var(--x4-button-click); }
+@media (pointer: coarse) { .cked-wopt { min-width: 30px; height: 28px; font-size: 14px; } }
+.cked-gtile .lbl, .cked-gtile .x4-tile-label { padding-top: 2px; }
+/* an empty cell: a dashed frame with a + (tap or drop a button here) */
+.cked-phole { background: var(--x4-tint-08); border: 1px dashed var(--x4-tint-45); color: var(--x4-azure-bright); }
+.cked-phole::after { content: "+"; font-size: 20px; font-weight: 400; opacity: 0.6; }
+@media (hover: hover) { .cked-phole:hover { background: var(--x4-tint-25); border-style: solid; } .cked-phole:hover::after { opacity: 1; } }
+
+/* the width buttons show on the selected tile (tap it) and on mouse-over - they never cover a tile at rest */
+.cked-cards .cked-wsel { display: none; }
+.cked-cards .cked-gtile.is-sel .cked-wsel { display: flex; }
+@media (hover: hover) { .cked-cards .cked-gtile:hover .cked-wsel { display: flex; } }

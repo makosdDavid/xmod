@@ -244,8 +244,23 @@ export function removeIn(ctx, d, loc) {
     g.cells = fromCells(arr, ctx.spacer);
 }
 
-// width w for the entry at loc: it grows in place - from its own first cell to the right, else (that side taken or the
-// row ends) to the left over free cells, always covering the cell it is in; nothing else moves. Not possible = refused.
+// where width w puts the entry: from its own first cell to the right; when the row ends there, it starts further left
+// so it stays in its row (a lever page: on the 0 / 2 grid). Shrinking keeps the first cell.
+function widthStart(G, e, w) {
+    let s = e.c;
+    if (s + w > G.cols) s = G.cols - w;
+    return s - (s % G.step);
+}
+// the entries a width change would push out (they share a cell of the new span) - for the editor's message
+export function evictedBy(ctx, d, b, gi, pos, w) {
+    const G = gridAt(ctx, d, b, gi);
+    const i = G ? itemAtPos(G, pos) : -1;
+    if (i < 0) return [];
+    const e = G.items[i], s = widthStart(G, e, w);
+    return G.items.filter((x, k) => k !== i && x.r === e.r && x.c < s + w && x.c + x.w > s);
+}
+// width w for the entry at loc (the user's choice, both ways): wider = it takes the cells it needs and whatever sits there
+// is pushed out of the grid (removed - Undo brings it back); narrower = it keeps its first cell, the rest becomes empty.
 export function setWidth(ctx, d, b, gi, pos, w) {
     const G = gridAt(ctx, d, b, gi);
     const i = G ? itemAtPos(G, pos) : -1;
@@ -253,10 +268,12 @@ export function setWidth(ctx, d, b, gi, pos, w) {
     if (!e || isHead(e) || e.w === w) return false;
     const name = ctx.nameOf(e.id);
     if (!widthsFor(ctx, G, e).includes(w)) return okIn(ctx, G, e, w) || `${name} cannot be ${widthName(G, w)} here`;
-    for (let s = e.c; s >= 0 && s > e.c - w; s -= G.step) {
-        if (s + w <= G.cols && freeAt(G, e.r, s, w, [i])) { e.c = s; e.w = w; sortCells(G.items); return; }
-    }
-    return `No room for ${widthName(G, w)} here - the cell beside ${name} is taken`;
+    const s = widthStart(G, e, w);
+    const out = new Set(G.items.filter((x, k) => k !== i && x.r === e.r && x.c < s + w && x.c + x.w > s));
+    for (let k = G.items.length - 1; k >= 0; k--) if (out.has(G.items[k])) G.items.splice(k, 1);
+    e.c = s;
+    e.w = w;
+    sortCells(G.items);
 }
 // the next width of the tile's width button: the allowed widths in a cycle
 export function nextWidth(ctx, G, e) {
@@ -426,6 +443,29 @@ export function setLever(ctx, d, i, on) {
         }
     }
     p.lever = on;
+}
+// "4 per row" on a page without the lever - run only by the user's own button (page bar), undoable: every ½-wide
+// button becomes ¼ wide and the page is laid out again in its current order, 4 units per row (a full-width button and
+// a header keep their whole row, a 4-button set stays ½). Refused when the page has the lever or would need more rows.
+export function quarterPage(ctx, d, i) {
+    const p = d.pages[i];
+    if (!p) return false;
+    if (p.lever !== false) return "4 per row needs the page without the lever - switch Lever off first";
+    const G = pageGrid(d, i);
+    const half = (e) => !isHead(e) && e.w === 2 && spanOf(ctx.index.get(e.id)) !== 2;
+    if (!p.items.some(half)) return "No ½-wide buttons on this page";
+    const out = [];
+    let r = 0, c = 0;
+    for (const e of [...p.items].sort((a, z) => a.r - z.r || a.c - z.c)) {
+        const w = isHead(e) ? G.cols : half(e) ? 1 : e.w;
+        if ((isHead(e) || c + w > G.cols) && c > 0) { r++; c = 0; }
+        out.push({ ...e, r, c, w });
+        c += w;
+        if (isHead(e) || c >= G.cols) { r++; c = 0; }
+    }
+    const rows = c > 0 ? r + 1 : r;
+    if (rows > G.rows) return `4 per row needs ${rows} rows - this page has ${G.rows}`;
+    p.items = out;
 }
 // a button onto another page (dropped on its tab): the first free cell there that fits it (no cell was chosen); a
 // palette button is added, a placed one moves

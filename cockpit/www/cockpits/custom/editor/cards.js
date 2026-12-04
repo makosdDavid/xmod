@@ -42,13 +42,19 @@ export function gridCells(ed, grid, G, b, gi, o = {}) {
         tile.dataset.w = String(e.w);
         const ws = M.widthsFor(ed.ctx, G, e);
         if (o.wbtn && ws.length > 1) {
-            // width button right on the tile: the next allowed width (grows in place; refused when there is no room)
-            const next = M.nextWidth(ed.ctx, G, e);
-            const wb = btn({ icon: next > e.w ? "width-full" : "width-half", size: "xs", cls: "cked-wbtn x4-hit", fk: `w:${b}:${gi}:${pos}`,
-                title: `Make it ${M.widthName(G, next)}` });
-            wb.tabIndex = -1;
-            wb.addEventListener("click", (ev) => { ev.stopPropagation(); ed.setWidth({ b, gi, pos, id: e.id || "_head" }, next); });
-            tile.append(wb);
+            // the widths right on the tile, one button each (¼ / ½ / 1, the current one lit): a choice, not a cycle -
+            // wider pushes out what is in the way (Undo brings it back), narrower frees cells
+            const wsel = h("div", "cked-wsel", { role: "group", "aria-label": "Width" });
+            for (const w of ws) {
+                const lbl = w >= G.cols ? "1" : G.cols === 4 && w === 1 ? "¼" : "½";
+                const wb = h("button", "cked-wopt" + (w === e.w ? " is-on" : ""), { type: "button", text: lbl, tabindex: "-1",
+                    title: w === e.w ? `${M.widthName(G, w)} (now)` : `Make it ${M.widthName(G, w)}`, "aria-pressed": w === e.w ? "true" : "false",
+                    "data-fk": `w:${b}:${gi}:${pos}:${w}` });
+                wb.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+                wb.addEventListener("click", (ev) => { ev.stopPropagation(); if (w !== e.w) ed.setWidth({ b, gi, pos, id: e.id || "_head" }, w); });
+                wsel.append(wb);
+            }
+            tile.append(wsel);
         }
         grid.append(tile);
     }
@@ -376,6 +382,13 @@ export function createCards(ed) {
         lev.append(h("span", "cked-plabel", { text: `Page ${cur + 1}` }), icon("lever"),
             seg([["on", "Lever on"], ["off", "Lever off"]], p.lever !== false ? "on" : "off", (v) => ed.setLever(cur, v === "on"), "x4-seg--xs cked-leverseg", "lever"),
             h("span", "cked-hint", { text: p.lever !== false ? "2 columns" : "4 x 7 cells" }));
+        // no lever: one tap turns the ½-wide buttons into ¼ and lays them out 4 per row (only on this tap; Undo)
+        if (p.lever === false) {
+            const q = btn({ text: "4 per row", size: "xs", cls: "cked-quarter", fk: "quarter",
+                title: "Every ½-wide button becomes ¼ wide, laid out 4 per row in the current order (Undo brings it back)" });
+            q.addEventListener("click", () => ed.quarterPage(cur));
+            lev.append(q);
+        }
         bar.append(row, lev);
         return bar;
     }
