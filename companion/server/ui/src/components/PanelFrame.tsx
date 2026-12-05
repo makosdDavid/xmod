@@ -124,7 +124,9 @@ export function PanelFrame({ id, mode, collapsed = false, parentDir = null, titl
           </Tooltip>
         )}
         <Icon className="size-4 shrink-0 text-foreground" aria-hidden />
-        {titleRef ? <span ref={titleRef} className="min-w-0 truncate text-(length:--x4-fs-title) font-bold" />
+        {/* the map header holds the map's own tools: its title is the header-row size (helper.lua:546, 10 : 9), not the
+            panel-title size, so the map keeps the room (redesign plan section 7) */}
+        {titleRef ? <span ref={titleRef} className="min-w-0 truncate text-(length:--x4-fs-header) font-bold" data-map-title />
                   : <h2 className="min-w-0 flex-1 truncate text-center text-(length:--x4-fs-title) font-bold">{title}</h2>}
         {toolsRef && <span ref={toolsRef} className="panel-tools ml-auto flex min-w-0 items-center gap-1.5 overflow-hidden" />}
         <span className={cn("flex shrink-0 items-center", !toolsRef && "ml-auto")}>

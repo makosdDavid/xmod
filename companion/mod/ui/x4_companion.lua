@@ -85,7 +85,7 @@ local C = rawget(_G, "__X4COMPANION_TEST_C") or ffi.C
 local K = ffi.C   -- Windows kernel32 (QueryPerformanceCounter) - not a game function
 
 local MOD = "x4_companion"
-local VERSION = "131"   -- v1.3: mission guidance ("gd" in the player message); .1: route without back-steps
+local VERSION = "140"   -- v1.3: mission guidance ("gd"); .1: route without back-steps; 1.40: BRIDGE-1.40-CONTRACT.md
 
 -------------------------------------------------------------------------------
 -- ffi declarations: only what is still missing. Vanilla menus declare all of these
@@ -157,6 +157,21 @@ deffn("uint32_t GetMessages(MessageInfo* result, uint32_t resultlen, size_t star
 deffn("uint32_t GetNumCurrentMissionOffers(bool showninbbs);")
 deffn("uint32_t GetCurrentMissionOffers(uint64_t* result, uint32_t resultlen, bool showninbbs);")
 deffn("uint64_t GetActiveMissionID();")
+-- v1.4 (BRIDGE-1.40-CONTRACT.md): mission details / objective steps / group (menu_map.lua:146-187, :659-663),
+-- relation ranges (menu_diplomacy.lua:117-120, :167), contested sector (menu_map.lua:843), the account balance
+-- curve and credits due (helper.lua:86-90, :329-330, :349)
+deftype("MissionDetails", [[typedef struct { const char* missionName; const char* missionDescription; int difficulty; int upkeepalertlevel; const char* threadType; const char* mainType; const char* subType; const char* subTypeName; const char* faction; int64_t reward; const char* rewardText; size_t numBriefingObjectives; int activeBriefingStep; const char* opposingFaction; const char* license; float timeLeft; double duration; bool abortable; bool hasObjective; UniverseID associatedComponent; UniverseID threadMissionID; } MissionDetails;]])
+deftype("MissionObjectiveStep3", [[typedef struct { const char* text; const char* actiontext; const char* detailtext; int step; bool failed; bool completedoutofsequence; } MissionObjectiveStep3;]])
+deftype("MissionGroupDetails2", [[typedef struct { const char* id; const char* name; bool isstory; } MissionGroupDetails2;]])
+deftype("MoneyLogEntry", [[typedef struct { double time; int64_t money; int64_t entryid; } MoneyLogEntry;]])
+deffn("MissionDetails GetMissionIDDetails(uint64_t missionid);")
+deffn("MissionObjectiveStep3 GetMissionObjectiveStep3(uint64_t missionid, size_t objectiveIndex);")
+deffn("MissionGroupDetails2 GetMissionGroupDetails2(MissionID missionid);")
+deffn("RelationRangeInfo GetRelationRangeInfo(int32_t uirelation);")
+deffn("bool IsContestedSector(UniverseID sectorid);")
+deffn("uint32_t GetMoneyLog(MoneyLogEntry* result, size_t resultlen, UniverseID componentid, double starttime, double endtime);")
+deffn("int64_t GetCreditsDueFromPlayerBuilds(void);")
+deffn("int64_t GetCreditsDueFromPlayerTrades(void);")
 -- v1.3 mission guidance: declared by vanilla menu_missionbriefing.lua:71 (identical text), not called by any
 -- vanilla Lua - its index base and range are probed (see guidance below), every call inside pcall
 deffn("UniverseID GetMissionIDObjectiveTarget(uint64_t missionid, size_t targetIndex);")
@@ -731,7 +746,7 @@ end
 
 local function knownName(id)
     local unlocked = S("c.unlock", C.IsInfoUnlockedForPlayer, id, "name")
-    if unlocked == false then return "???" end
+    if unlocked == false then return "???", true end
     return cstr(S("c.name", C.GetComponentName, id))
 end
 
@@ -1025,7 +1040,15 @@ defchan("player", { every = 0.25, max = 1.0, budget = 0.05, start = function(ch,
     m.gametime = round(S("p.gametime", C.GetCurrentGameTime), 1)
 
     local sec = sectorOf(pid)
-    if sec ~= 0 then m.sector = { id = idstr(sec), name = cstr(S("c.name", C.GetComponentName, sec)) } end
+    if sec ~= 0 then
+        m.sector = { id = idstr(sec), name = cstr(S("c.name", C.GetComponentName, sec)) }
+        -- 1.40: contested sector (C.IsContestedSector, menu_map.lua:843 / :7824), asked every 5 s or on a sector change
+        if sec ~= W.ct_sec or now >= (W.ct_at or 0) or now < (W.ct_at or 0) - 5 then
+            W.ct_sec, W.ct_at = sec, now + 5
+            W.ct = S("p.contested", C.IsContestedSector, sec) and true or nil
+        end
+        m.sector.ct = W.ct
+    end
     -- v1.2 (M6): on a sector change the galaxy (owner, cluster, a just-discovered sector) and the new
     -- sector's scan go out at once instead of on their next interval (galaxy: up to 60 s later)
     if sec ~= 0 and sec ~= W.player_sector then
@@ -1136,6 +1159,16 @@ defchan("player", { every = 0.25, max = 1.0, budget = 0.05, start = function(ch,
     -- v1.3: the active mission's / plotted course's guidance (target + route as the game computes it)
     m.gd = guidanceField(now, am, gcomp, sec, where.dockedid)
     m.watch = W.watch ~= 0 and idstr(W.watch) or nil
+    -- 1.40: own objects the game reported "under attack" in the last 120 game-seconds (logbook channel, ua entries)
+    if W.attacks and #W.attacks > 0 then
+        local gt = m.gametime or 0
+        local ua = arr()
+        for i = #W.attacks, 1, -1 do
+            local a = W.attacks[i]
+            if gt - a.t > 120 then table.remove(W.attacks, i) elseif #ua < 20 then ua[#ua + 1] = a end
+        end
+        if #ua > 0 then m.ua = ua end
+    end
     send(m)
     return true
 end })
@@ -1351,7 +1384,9 @@ local function onSectorInfo(_, param)
     W.si_fresh_hw = true
     W.sectorinfo[sid] = { core = (core and core > 0) and round(core, 0) or nil,
                           cx = round(tonumber(list[3]) or 0, 0), cz = round(tonumber(list[4]) or 0, 0),
-                          contested = (list[5] == true or list[5] == 1) }
+                          contested = (list[5] == true or list[5] == 1),
+                          size = tonumber(list[6]) and round(tonumber(list[6]), 0) or nil,      -- 1.40: MD sector.size
+                          safe = tonumber(list[7]) and round(tonumber(list[7]), 0) or nil }     -- 1.40: MD sector.safesize
     sendSectorInfo(sid)
     if CH.resources and not CH.resources.job then CH.resources.want = true; CH.resources.next_due = 0 end
 end
@@ -1370,7 +1405,8 @@ local function sectorExtras(sid, n)
     local out = {}
     local si = W.sectorinfo[sid]
     if si and (W.si_fresh or n % 10 == 0) then
-        out[#out + 1] = { id = "si:" .. sid, c = "x4c_sectorinfo", core = si.core, cx = si.cx, cz = si.cz, contested = si.contested }
+        out[#out + 1] = { id = "si:" .. sid, c = "x4c_sectorinfo", core = si.core, cx = si.cx, cz = si.cz, contested = si.contested,
+                          size = si.size, safe = si.safe }
         W.si_fresh = false
     end
     local hws = W.highways[sid]
@@ -1484,6 +1520,16 @@ local HOLO_NAMES = { "productioncolor", "buildcolor", "storagecolor", "radarcolo
 local UI_COLORS = { "text_normal", "text_inactive", "text_player", "text_enemy", "text_hostile", "text_mission",
     "icon_normal", "row_background_selected", "table_row_highlight", "frame_background_semitransparent",
     "shieldhullbar_shield", "shieldhullbar_hull", "resource_map_default" }
+-- 1.40 (BRIDGE-1.40-CONTRACT.md, E): more colors.xml mappings, read with rawget - an unknown id would make the
+-- game's Color metatable log an error (widget_fullscreen.lua:884-893). GetHoloMapColors' "radarcolor" is the
+-- colour of radar MODULES in the station view (helper.lua:13070: production / build / storage / radar /
+-- dronedock / efficiency / defence come first), not the radar coverage; the holomap draws discovered space
+-- natively with no coverage id - the two sector background colours are sent instead.
+local UI_COLORS_140 = { "holomap_sectorbg", "holomap_fogofwar_periphery", "holomap_radar_range", "holomap_radar_range_reduced",
+    "holomap_missiontarget", "holomap_inactivemissiontarget", "holomap_visitor", "holomap_highway", "holomap_superhighway",
+    "holomap_jumpgate_line", "holomap_selected", "holomap_orderline_active", "holomap_orderline_inactive",
+    "text_logbook_highlight", "text_positive", "text_negative", "text_ally", "text_friend", "text_relation_neutral",
+    "transactionlog_graph_data" }
 
 local function colorOf(c)
     if type(c) ~= "table" then return nil end
@@ -1502,6 +1548,10 @@ defchan("theme", { every = 30, max = 120, budget = 0.05,
             for _, name in ipairs(UI_COLORS) do
                 local ok, c = pcall(function() return Col[name] end)
                 if ok then m.ui[name] = colorOf(c) end
+            end
+            for _, name in ipairs(UI_COLORS_140) do
+                local ok, c = pcall(rawget, Col, name)
+                if ok and c ~= nil then m.ui[name] = colorOf(c) end
             end
         end
         local js = json(m)
@@ -1608,8 +1658,9 @@ defchan("sector", { every = 1.0, max = 8.0, budget = 0.12, steps = 6,
                         S("s.data", GetComponentData, o, "owner", "uirelation", "isplayerowned", "isenemy", "ishostile", "isknown", "isradarvisible", "iswreck", "primarypurpose")
                     if objVisible(o, cls, isplayer, known, radar) then
                         local x, y, z, yaw = posOf(o)
-                        local e = { id = idstr(o), c = cls, n = knownName(o), o = owner, r = rel,
-                                    x = x, y = y, z = z }
+                        local nm, locked = knownName(o)
+                        local e = { id = idstr(o), c = cls, n = nm, o = owner, r = rel,
+                                    x = x, y = y, z = z, nl = locked or nil }
                         if isplayer then
                             e.pl = true
                             e.rr = radarRange(o, now)
@@ -1620,20 +1671,24 @@ defchan("sector", { every = 1.0, max = 8.0, budget = 0.12, steps = 6,
                             e.yaw = yaw
                             e.p = purpose
                             -- icon + ismissiontarget as the object list asks them (menu_map.lua:7301)
-                            local hull, code, ic, mt = S("s.ship", GetComponentData, o, "hullpercent", "idcode", "icon", "ismissiontarget")
-                            e.hull = round(hull, 0); e.code = code; e.ic = ic; e.mt = mt or nil
+                            local hull, code, ic, mt, online = S("s.ship", GetComponentData, o, "hullpercent", "idcode", "icon", "ismissiontarget", "isonlineobject")
+                            e.hull = round(hull, 0); e.code = code; e.ic = ic; e.mt = mt or nil; e.vis = online or nil
                         elseif cls == "gate" or cls == "highwayentrygate" then
                             local dest = to64(S("s.gate", GetComponentData, o, "destination"))
                             local ds = dest ~= 0 and sectorOf(dest) or 0
                             if ds ~= 0 and sectorKnown(ds, now) then e.ds = idstr(ds) else e.du = true end
                             e.ic = iconOf(o, cls)
                         elseif cls == "station" then
-                            local code, ic, mt, hull = S("s.code", GetComponentData, o, "idcode", "icon", "ismissiontarget", "hullpercent")
-                            e.code = code; e.ic = ic; e.mt = mt or nil; e.hull = round(hull, 0)
+                            local code, ic, mt, hull, online = S("s.code", GetComponentData, o, "idcode", "icon", "ismissiontarget", "hullpercent", "isonlineobject")
+                            e.code = code; e.ic = ic; e.mt = mt or nil; e.hull = round(hull, 0); e.vis = online or nil
                         else
                             e.ic = iconOf(o, cls)
                         end
                         if e.ic == "" then e.ic = nil end
+                        -- 1.40: target of the ACTIVE mission (mt alone = target of any accepted mission)
+                        if e.mt and GD.targets then
+                            for _, t in ipairs(GD.targets) do if t == o then e.mta = true; break end end
+                        end
                         chunkAdd(job.ck, e)
                     else
                         job.hidden = job.hidden + 1
@@ -1813,6 +1868,52 @@ local function logKey(e)
     return sfmt("%.3f|%s|%s", tonumber(e.time) or 0, tostring(e.title), tostring(e.text))
 end
 
+-- 1.40 (BRIDGE-1.40-CONTRACT.md, A): the related object's sector (is), the exact spot of a
+-- "showlocationonmap" entry (ix/iz: interactionposition is an offset from the interaction component, the map
+-- gets it as its focus offset - menu_playerinfo.lua:861, menu_map.lua:29466), and the game's "<object> is
+-- under attack." notice (ua; md/notifications.xml PlayerOwnedAttacked writes it to "upkeep" with
+-- interaction "showonmap", object = the attacked own object, title {1016,37} with $ATTACKED$)
+local uaPattern = nil
+local function underAttackPattern()
+    if uaPattern ~= nil then return uaPattern end
+    uaPattern = false
+    local txt = S("l.uatext", ReadText, 1016, 37)
+    if type(txt) == "string" and sfind(txt, "$ATTACKED$", 1, true) then
+        local a, b = sfind(txt, "$ATTACKED$", 1, true)
+        local esc = function(x) return (sgsub(x, "[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")) end
+        uaPattern = "^" .. esc(ssub(txt, 1, a - 1)) .. ".+" .. esc(ssub(txt, b + 1)) .. "$"
+    end
+    return uaPattern
+end
+W.attacks = {}
+local function logExtras(it, e, ic, now)
+    local isSector = S("c.issector", C.IsComponentClass, ic, "sector") and true or false
+    local sec = isSector and ic or sectorOf(ic)
+    if sec == 0 then return end
+    if not sectorKnown(sec, now) then
+        -- 1.40: an object / spot in an undiscovered sector: its id does not leave the bridge either (1.31 sent ic as is)
+        it.ic = nil
+        return
+    end
+    it.is = idstr(sec)
+    if it.ia == "showlocationonmap" and type(e.interactionposition) == "table" then
+        local ox, oz = tonumber(e.interactionposition.x) or 0, tonumber(e.interactionposition.z) or 0
+        if isSector then it.ix, it.iz = round(ox, 0), round(oz, 0)
+        else
+            local x, _, z = posOf(ic)
+            if x then it.ix, it.iz = round(x + ox, 0), round(z + oz, 0) end
+        end
+    end
+    if it.cat == "upkeep" and it.ia == "showonmap" and type(it.ti) == "string" then
+        local pat = underAttackPattern()
+        if pat and sfind(it.ti, pat) then
+            it.ua = true
+            W.attacks[#W.attacks + 1] = { id = it.ic, s = it.is, t = it.t }
+            if #W.attacks > 50 then table.remove(W.attacks, 1) end
+        end
+    end
+end
+
 defchan("logbook", { every = 2, max = 15, budget = 0.06, steps = 2,
     on_resync = function(ch) ch.state.cats = {} end,
     start = function(ch, now)
@@ -1844,11 +1945,13 @@ defchan("logbook", { every = 2, max = 15, budget = 0.06, steps = 2,
                 st.order[#st.order + 1] = k
                 if #st.order > 300 then st.recent[table.remove(st.order, 1)] = nil end
                 local ic = e.interactioncomponent and to64(e.interactioncomponent) or 0
-                items[#items + 1] = { cat = cat, t = round(e.time, 2), ti = e.title, tx = e.text,
+                local it = { cat = cat, t = round(e.time, 2), ti = e.title, tx = e.text,
                     en = (e.entityname ~= "") and e.entityname or nil, fa = (e.factionname ~= "") and e.factionname or nil,
                     mo = (e.money and e.money ~= 0) and e.money or nil, bo = (e.bonus and e.bonus ~= 0) and e.bonus or nil,
                     hl = e.highlighted or nil, ia = (e.interaction and e.interaction ~= "") and e.interaction or nil,
                     ic = ic ~= 0 and idstr(ic) or nil }
+                if ic ~= 0 then logExtras(it, e, ic, now) end
+                items[#items + 1] = it
             end
         end
         if #items > 0 then
@@ -1925,16 +2028,64 @@ defchan("messages", { every = 5, max = 30, budget = 0.03,
 -------------------------------------------------------------------------------
 -- Channel: missions (accepted)
 
+-- 1.40 (BRIDGE-1.40-CONTRACT.md, C): the group of the game's mission menu, mission group, time left, briefing
+-- steps. C.GetMissionIDDetails / GetMissionGroupDetails2 / GetMissionObjectiveStep3 (menu_map.lua:659-663,
+-- :18681, :28099-28146); grouping = menu.addMissionToList (menu_map.lua:18766-18844). Steps and group are cached
+-- per mission and asked again when the active step / step count changes or after 30 s.
+local MX = {}
+local MISSION_CATS = { { "plot", 3341, "mapst_mission_main" }, { "guild", 3333, "mapst_mission_guild" }, { "other", 3334, "mapst_mission_other" },
+                       { "upkeep", 3305, "mapst_mission_upkeep" }, { "guidance", 3329, "mapst_mission_guidance" } }
+local missionCatNames = nil
+local function missionCategory(maintype, gid)
+    if maintype == "upkeep" or maintype == "guidance" or maintype == "plot" then return maintype end
+    if gid and gid ~= "" then return "guild" end
+    return "other"
+end
+local function missionExtras(it, mid, maintype, gt, now)
+    local d = S("mi.idd", C.GetMissionIDDetails, mid)
+    local as, nb, tl = nil, 0, nil
+    if d then as = tonumber(d.activeBriefingStep); nb = tonumber(d.numBriefingObjectives) or 0; tl = tonumber(d.timeLeft) end
+    local c = MX[mid]
+    if not c or c.as ~= as or c.nb ~= nb or (now - c.at) > 30 or now < c.at then
+        c = { at = now, as = as, nb = nb }
+        local g = S("mi.group", C.GetMissionGroupDetails2, mid)
+        if g then c.gid = cstr(g.id); c.gn = cstr(g.name); c.gs = g.isstory and true or nil end
+        if nb > 0 then
+            local steps = arr()
+            for i = 1, math.min(nb, 12) do
+                local o = S("mi.step", C.GetMissionObjectiveStep3, mid, i)
+                if o then steps[#steps + 1] = { s = tonumber(o.step), tx = cstr(o.text), f = o.failed or nil, co = o.completedoutofsequence or nil } end
+            end
+            c.steps = steps
+        end
+        MX[mid] = c
+    end
+    c.seen = now
+    it.cat = missionCategory(maintype, c.gid)
+    if c.gid and c.gid ~= "" then it.gid, it.gn, it.gs = c.gid, c.gn, c.gs end
+    if tl and tl > -1 then it.tl = round(tl, 0); if gt then it.te = round(gt + tl, 1) end end
+    if c.steps and #c.steps > 0 then it.steps = c.steps; it.as = c.as end
+end
+
 defchan("missions", { every = 3, max = 20, budget = 0.05, steps = 2,
     start = function(ch, now)
         local n = tonumber(S("mi.num", GetNumMissions)) or 0
-        return { n = n, i = 1, out = arr(), active = S("mi.active", GetActiveMission) }
+        if missionCatNames == nil then
+            missionCatNames = { n = {}, i = {} }
+            for _, c in ipairs(MISSION_CATS) do
+                local t = S("mi.catname", ReadText, 1001, c[2])
+                missionCatNames.n[c[1]] = type(t) == "string" and t or c[1]
+                missionCatNames.i[c[1]] = c[3]
+            end
+        end
+        return { n = n, i = 1, out = arr(), active = S("mi.active", GetActiveMission), gt = tonumber(S("p.gametime", C.GetCurrentGameTime)) }
     end,
     step = function(ch, job, now)
         for _ = 1, 5 do
             local i = job.i
             if i > job.n then
-                send({ type = "missions", items = job.out })
+                for k, c in pairs(MX) do if c.seen ~= now and (now - (c.seen or 0)) > 60 then MX[k] = nil end end
+                send({ type = "missions", items = job.out, catn = missionCatNames.n, cati = missionCatNames.i })
                 return true
             end
             job.i = i + 1
@@ -1962,6 +2113,8 @@ defchan("missions", { every = 3, max = 20, budget = 0.05, steps = 2,
                     th = thread ~= 0 and idstr(thread) or nil,
                     ac = assoc ~= 0 and idstr(assoc) or nil,
                     acs = (assoc ~= 0 and sectorKnown(sectorOf(assoc), now)) and idstr(sectorOf(assoc)) or nil }
+                local m64 = to64(missionID)
+                if m64 ~= 0 then missionExtras(job.out[#job.out], m64, maintype, job.gt, now) end
             end
         end
         return false
@@ -2014,7 +2167,19 @@ defchan("factions", { every = 20, max = 120, budget = 0.04, steps = 2,
     start = function(ch, now)
         local lib = S("f.lib", GetLibrary, "factions")
         if type(lib) ~= "table" then return true end
-        return { list = lib, i = 1, out = arr() }
+        -- 1.40: the game's relation ranges on the UI scale, sampled once (C.GetRelationRangeInfo, menu_diplomacy.lua:167, :1774)
+        if ch.state.ranges == nil then
+            local ranges, cur = arr(), nil
+            for v = -30, 30 do
+                local ri = S("f.range", C.GetRelationRangeInfo, v)
+                local n, col = ri and cstr(ri.name) or nil, ri and cstr(ri.colorid) or nil
+                if n == nil then ranges = nil; break end
+                if cur and cur.n == n and cur.col == col then cur.hi = v
+                else cur = { lo = v, hi = v, n = n, col = col }; ranges[#ranges + 1] = cur end
+            end
+            ch.state.ranges = ranges or false
+        end
+        return { list = lib, i = 1, out = arr(), ld = {}, ldn = 0 }
     end,
     step = function(ch, job, now)
         for _ = 1, 2 do
@@ -2022,25 +2187,43 @@ defchan("factions", { every = 20, max = 120, budget = 0.04, steps = 2,
             if f == nil then
                 local js = json(job.out)
                 if ch.resync or js ~= ch.state.last or (now - (ch.state.at or 0)) > 120 then
-                    if send({ type = "factions", items = job.out }) then ch.state.last = js; ch.state.at = now end
+                    local m = { type = "factions", items = job.out, ranges = ch.state.ranges or nil }
+                    -- licence descriptions once per type; left out if the message would not fit the pipe
+                    if job.ldn > 0 and #js + job.ldn < CFG.max_msg - 4000 then m.ld = job.ld end
+                    if send(m) then ch.state.last = js; ch.state.at = now end
                 end
                 return true
             end
             job.i = job.i + 1
             local id = type(f) == "table" and f.id or nil
             if type(id) == "string" and id ~= "player" then
-                local short, enemy, hostile, locked, color = S("f.data", GetFactionData, id, "shortname", "isenemy", "ishostile", "isrelationlocked", "color")
+                local short, enemy, hostile, locked, color, dip, lockshort, lockreason, claim, police, prio =
+                    S("f.data", GetFactionData, id, "shortname", "isenemy", "ishostile", "isrelationlocked", "color",
+                      "isdiplomacyactive", "relationlockshortreason", "relationlockreason", "willclaimspace", "policefaction",
+                      "prioritizedrelationrangename")
                 local rr2 = S("f.relname", C.GetUIRelationName, "player", id)
+                local nz = function(v) return (type(v) == "string" and v ~= "") and v or nil end
+                -- 1.40: GetFactionData "isdiplomacyactive", "relationlockshortreason" (menu_diplomacy.lua:1198),
+                -- "relationlockreason", "willclaimspace", "policefaction" (:1567), "prioritizedrelationrangename" (:1224)
                 local e = { id = id, n = f.name, sn = short, rel = S("f.rel", GetUIRelation, id),
-                            rn = rr2 and cstr(rr2.name) or nil, e = enemy or nil, h = hostile or nil, lk = locked or nil }
+                            rn = rr2 and cstr(rr2.name) or nil, e = enemy or nil, h = hostile or nil, lk = locked or nil,
+                            dip = dip and true or nil, lr = locked and nz(lockshort) or nil, lrl = locked and nz(lockreason) or nil,
+                            wcs = claim and true or nil, pol = nz(police), rr = nz(prio) }
                 if type(color) == "table" then e.col = { r = color.r, g = color.g, b = color.b } end
                 local lic = S("f.licences", GetOwnLicences, id)
                 if type(lic) == "table" then
                     local ls = arr()
                     for _, l in ipairs(lic) do
                         if type(l) == "table" then
+                            -- 1.40: id, precursor, isbasic, desc (GetOwnLicences fields, menu_diplomacy.lua:1762-1837)
+                            local pre = l.precursor
+                            if pre == false or pre == "" then pre = nil end
                             ls[#ls + 1] = { t = l.type, n = l.name, has = S("f.has", HasLicence, "player", l.type, id) and true or false,
-                                            pr = l.price, mr = l.minrelation }
+                                            pr = l.price, mr = l.minrelation, id = l.id, pre = pre, bas = l.isbasic and true or nil }
+                            if type(l.desc) == "string" and l.desc ~= "" and type(l.type) == "string" and job.ld[l.type] == nil then
+                                job.ld[l.type] = l.desc
+                                job.ldn = job.ldn + #l.desc + #l.type + 6
+                            end
                         end
                     end
                     e.lic = ls
@@ -2062,7 +2245,7 @@ defchan("economy", { every = 30, max = 300, budget = 0.04, steps = 2,
         local t0 = math.max(0, gt - 3600)
         local n = tonumber(S("e.num", C.GetNumTransactionLog, pid, t0, gt)) or 0
         n = math.min(n, 3000)
-        local job = { n = 0, i = 0, inc = 0, exp = 0, bytype = {}, top = {}, partners = {}, gt = gt, t0 = t0 }
+        local job = { n = 0, i = 0, inc = 0, exp = 0, bytype = {}, top = {}, partners = {}, gt = gt, t0 = t0, pid = pid }
         if n > 0 then
             job.buf = ffi.new("TransactionLogEntry[?]", n)
             job.n = tonumber(S("e.get", C.GetTransactionLog, job.buf, n, pid, t0, gt)) or 0
@@ -2090,7 +2273,67 @@ defchan("economy", { every = 30, max = 300, budget = 0.04, steps = 2,
             end
         end
         job.i = stop
-        if job.i >= job.n then
+        if job.i >= job.n and job.phase == nil then
+            -- 1.40 (BRIDGE-1.40-CONTRACT.md, D): the newest transactions with partner / ware ids (helper.lua:10619-10646),
+            -- the balance curve (C.GetMoneyLog, helper.lua:10736), credits due (helper.lua:10124-10125); then the own
+            -- stations' own accounts, two per step
+            local tx = arr()
+            for i = job.n - 1, math.max(0, job.n - 60), -1 do
+                local e = job.buf[i]
+                local pa, by, se = to64(e.partnerid), to64(e.buyerid), to64(e.sellerid)
+                local w = cstr(e.ware)
+                tx[#tx + 1] = { t = round(e.time, 1), mo = (tonumber(e.money) or 0) / 100, ty = cstr(e.eventtype), tn = cstr(e.eventtypename),
+                                pa = pa ~= 0 and idstr(pa) or nil, pn = (cstr(e.partnername) ~= "") and cstr(e.partnername) or nil,
+                                pc = (cstr(e.partneridcode) ~= "") and cstr(e.partneridcode) or nil,
+                                w = (w and w ~= "") and w or nil, am = (w and w ~= "") and tonumber(e.amount) or nil,
+                                pr = (w and w ~= "") and (tonumber(e.price) or 0) / 100 or nil,
+                                by = by ~= 0 and idstr(by) or nil, se = se ~= 0 and idstr(se) or nil }
+            end
+            local wn = {}
+            for _, t in ipairs(tx) do
+                if t.w then
+                    if wn[t.w] == nil then wn[t.w] = S("e.ware", GetWareData, t.w, "name") or false end
+                    t.wn = wn[t.w] or nil
+                end
+            end
+            job.tx = tx
+            local mb = ffi.new("MoneyLogEntry[100]")
+            local nb = tonumber(S("e.moneylog", C.GetMoneyLog, mb, 100, job.pid, job.t0, job.gt)) or 0
+            local bal = arr()
+            for i = 0, nb - 1 do bal[#bal + 1] = arr({ round(mb[i].time, 1), (tonumber(mb[i].money) or 0) / 100 }) end
+            job.bal = bal
+            local dt, db = S("e.duetr", C.GetCreditsDueFromPlayerTrades), S("e.duebu", C.GetCreditsDueFromPlayerBuilds)
+            if dt ~= nil or db ~= nil then job.due = { tr = (tonumber(dt) or 0) / 100, bu = (tonumber(db) or 0) / 100 } end
+            job.phase = "st"
+            job.st, job.si, job.sts = arr(), 1, {}
+            local ns = tonumber(S("pr.nst", C.GetNumAllFactionStations, "player")) or 0
+            if ns > 0 then
+                local sb = ffi.new("UniverseID[?]", ns)
+                ns = tonumber(S("pr.st", C.GetAllFactionStations, sb, ns, "player")) or 0
+                for i = 0, math.min(ns, 40) - 1 do job.sts[#job.sts + 1] = to64(sb[i]) end
+            end
+            return false
+        end
+        if job.phase == "st" then
+            for _ = 1, 2 do
+                local sid = job.sts[job.si]
+                if sid == nil then job.phase = "done"; break end
+                job.si = job.si + 1
+                local n = math.min(tonumber(S("e.stnum", C.GetNumTransactionLog, sid, job.t0, job.gt)) or 0, 2000)
+                local inc, exp = 0, 0
+                if n > 0 then
+                    local b = ffi.new("TransactionLogEntry[?]", n)
+                    n = tonumber(S("e.stget", C.GetTransactionLog, b, n, sid, job.t0, job.gt)) or 0
+                    for i = 0, n - 1 do
+                        local mo = (tonumber(b[i].money) or 0) / 100
+                        if mo >= 0 then inc = inc + mo else exp = exp - mo end
+                    end
+                end
+                job.st[#job.st + 1] = { id = idstr(sid), n = cstr(S("c.name", C.GetComponentName, sid)), inc = round(inc, 0), exp = round(exp, 0), c = n }
+            end
+            if job.phase ~= "done" then return false end
+        end
+        if job.phase == "done" then
             for _, t in ipairs(job.top) do
                 if t.w and t.w ~= "" then t.wn = S("e.ware", GetWareData, t.w, "name") end
             end
@@ -2104,7 +2347,7 @@ defchan("economy", { every = 30, max = 300, budget = 0.04, steps = 2,
             job.buf = nil
             send({ type = "economy", window = 3600, gt = job.gt, count = job.n, inc = round(job.inc, 0), exp = round(job.exp, 0),
                    bytype = arr(bytype), top = arr(job.top), partners = arr(partners),
-                   money = S("p.money", GetPlayerMoney) })
+                   money = S("p.money", GetPlayerMoney), tx = job.tx, bal = job.bal, due = job.due, st = job.st })
             return true
         end
         return false

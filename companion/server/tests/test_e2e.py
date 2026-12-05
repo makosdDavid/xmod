@@ -183,6 +183,10 @@ async def main() -> int:
     r = subprocess.run([PY, str(ROOT / "tests" / "test_layouts.py")], capture_output=True, text=True, encoding="utf-8", errors="replace")
     last = [l for l in r.stdout.splitlines() if "checks passed" in l]
     check(r.returncode == 0, f"saved layouts store (save/load/delete/malformed): {last[-1] if last else r.stdout[-300:]}")
+    # economy: the player balance history store (server.py EconomyHistory) - Economy task section
+    r = subprocess.run([PY, str(ROOT / "tests" / "test_econ_history.py")], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    last = [l for l in r.stdout.splitlines() if "checks passed" in l]
+    check(r.returncode == 0, f"balance history store (bounded, restart, pause, malformed, endpoint): {last[-1] if last else r.stdout[-300:]}")
 
     # LAN mode (server.py --host / state\server.json): a peer that is not this PC is view-only - no control,
     # no commands (in-process: the request's TCP peer and the hub's command guard)
@@ -472,8 +476,17 @@ async def main() -> int:
             check("Harc 2" in d["items"] and d["default"] == "Harc 2", "[server restart] saved layouts and the start layout survive")
         async with s.ws_connect(BASE + "/ws", origin=ORIGIN) as raw:
             ws = WS(raw)
-            got = await ws.pump(10, until=lambda d: d["type"] == "galaxy")
-            check(got is not None and ws.of("player"), "[server restart] game reconnects by itself and resends everything")
+            # Race: if the game reconnects before this websocket, the server already holds the resent galaxy and player
+            # and puts them into the first ("init") message; the separate "galaxy" message only comes on the next 60 s
+            # cycle. Either path proves the reconnect + full resend.
+            def resent(d):
+                if d["type"] == "galaxy":
+                    return True
+                return d["type"] == "init" and bool(d.get("galaxy")) and bool(d.get("player"))
+            got = await ws.pump(10, until=resent)
+            have_player = bool(ws.of("player")) or bool(got and got.get("type") == "init" and got.get("player"))
+            check(got is not None and have_player,
+                  f"[server restart] game reconnects by itself and resends everything (via {got and got.get('type')})")
         stop(sim)
 
         # 5b) v1.3 mission guidance scenarios (sim --guidance = what the new bridge sends as player.gd), through the
@@ -515,6 +528,12 @@ async def main() -> int:
         async with s.get(BASE + "/api/state") as r:
             snap = await r.json()
             check(snap["type"] == "init" and len(snap["property"]) >= 900 and snap["galaxy"], f"/api/state snapshot ({len(snap['property'])} property entries)")
+        # economy (Economy task section): the server kept the simulator's balance over game time
+        async with s.get(BASE + "/api/economy/history") as r:
+            eh = await r.json()
+            pts = eh.get("pts") or []
+            check(r.status == 200 and len(pts) >= 3 and all(b[0] >= a[0] for a, b in zip(pts, pts[1:])) and isinstance(pts[-1][1], int),
+                  f"/api/economy/history: balance points over game time from the player messages ({len(pts)} points, key {eh.get('key')!r})")
 
         # 7b) nothing undiscovered ever reached a browser
         async with s.get(BASE + "/api/state") as r:

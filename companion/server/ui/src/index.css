@@ -97,6 +97,18 @@
   --x4-glow: rgba(77, 181, 255, 0.5);
   --x4-glow-shadow: 0 0 8px var(--x4-glow);
   --x4-glow-inset: inset 0 0 10px rgba(77, 181, 255, 0.45);
+  /* ---- Economy view charts (game graph colours, colors.xml) */
+  --x4-graph-grid: rgba(96, 96, 96, 0.753);      /* graph_grid :458 -> grey_96_alpha_192 :76 */
+  --x4-graph-balance: #ffff99;                   /* transactionlog_graph_data :518 -> yellow_very_bright_glow :159 (the game's balance line) */
+  /* transaction categories: NOT game values - the game has no per-type colours; the dataviz reference dark steps
+     (blue, orange, aqua, yellow, magenta), validated as an adjacent set on #000 (validate_palette.js: band, chroma,
+     CVD >= 8.4, normal >= 19.3, contrast >= 3:1). Red / green stay reserved for money in / out. */
+  --econ-cat-1: #3987e5;                         /* trade */
+  --econ-cat-2: #d95926;                         /* trade orders */
+  --econ-cat-3: #199e70;                         /* missions */
+  --econ-cat-4: #c98500;                         /* ships */
+  --econ-cat-5: #d55181;                         /* transfers */
+  --econ-cat-other: #808080;                     /* other -> text_inactive grey_128 :77 */
 
   /* ---- shadcn tokens, all mapped onto the game colours */
   --radius: 0.125rem;
@@ -297,4 +309,42 @@
   background-color: var(--x4-black);
   border: 1px solid var(--x4-button-border);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.6);
+}
+
+/* ---- shared motion of the redesign (section 7): a changed value flashes once, skeleton rows breathe.
+   Only opacity / background-colour; prefers-reduced-motion switches both off (map.css). */
+@keyframes x4-flash-kf {
+  0%   { background-color: color-mix(in srgb, var(--x4-row-highlight) 40%, transparent); }
+  100% { background-color: transparent; }
+}
+@utility x4-flash {
+  animation: x4-flash-kf 1.2s cubic-bezier(0.2, 0, 0, 1) 1;
+}
+@keyframes x4-skel-kf {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 0.8; }
+}
+@utility x4-skel {
+  background-color: var(--x4-grey-32);
+  animation: x4-skel-kf 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .x4-flash { animation: none; }
+  .x4-skel { animation: none; opacity: 0.6; }
+}
+
+/* Mobile map mode (core/mobile.ts sets html.x4c-mobile): smaller type by token (>= 12 px at 100 %), and the
+   thumb buttons of the map (44 CSS px, independent of the UI text size). */
+:root.x4c-mobile {
+  --x4-fs-text: 0.8125rem;
+  --x4-fs-header: 0.875rem;
+  --x4-fs-title: 0.9375rem;
+}
+:root.x4c-mobile body { font-size: var(--x4-fs-text); }
+@utility x4c-thumb {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border: 1px solid var(--x4-button-border); border-radius: var(--radius-sm);
+  background: var(--x4-button-bg); color: var(--foreground);
+  &:hover { background: var(--x4-button-hover); }
+  &:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 }

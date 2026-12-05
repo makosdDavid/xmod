@@ -62,6 +62,26 @@ function ensure(): Parts {
 
 export function getMap(): MapView | null { return view; }
 
+/** the map's own tools element (Sector/Galaxy switch + follow selector): the mobile menu re-parents it */
+export function mapToolsEl(): HTMLElement { return ensure().tools; }
+/** the map's tools element goes back to its hidden parking spot (it is never destroyed) */
+export function parkMapTools() { if (parts && parking) parking.append(parts.tools); }
+
+type Rect = { x: number; y: number; w: number; h: number };
+type HostHooks = { setInsets?: (i: { top?: number } | null) => void; setReserved?: (r: Rect[]) => void; setZoomButtons?: (o: boolean) => void };
+/** mobile chrome on the map (map v1.4.1 setInsets / setReserved / setZoomButtons, each behind a presence
+ *  check): `top` = the host bar's band, `reserved` = the host's own controls (container px); null = desktop again.
+ *  Returns false when the map has none of the hooks (the shell's CSS fallback then applies, map.css). */
+export function setMapChrome(c: { top: number; reserved: Rect[] } | null): boolean {
+  const v = view as unknown as HostHooks | null;
+  if (!v) return false;
+  let any = false;
+  if (typeof v.setInsets === "function") { v.setInsets(c ? { top: c.top } : null); any = true; }
+  if (typeof v.setReserved === "function") { v.setReserved(c ? c.reserved : []); any = true; }
+  if (typeof v.setZoomButtons === "function") { v.setZoomButtons(!c); any = true; }
+  return any;
+}
+
 /** "show on map" for the active mission guidance: the map view (sector or galaxy, as the map decides) */
 export function showGuidanceOnMap(): boolean {
   ensure();
@@ -69,6 +89,20 @@ export function showGuidanceOnMap(): boolean {
   const ok = view.showGuidance();
   if (ok) setView(view.mode === "galaxy" ? "galaxy" : "map");
   return ok;
+}
+
+/** can the map highlight several sectors at once (map module v1.4 highlightSectors)? */
+export function canHighlightSectors(): boolean {
+  return typeof (MapView.prototype as { highlightSectors?: unknown }).highlightSectors === "function";
+}
+/** "show all on map": the galaxy view framing the given sectors, `label` in the map's banner; 0 = nothing shown */
+export function highlightSectorsOnMap(ids: string[], label?: string): boolean {
+  ensure();
+  if (!view || typeof view.highlightSectors !== "function" || !ids.length) return false;
+  setView("galaxy");
+  // the map panel attaches (and measures) on the next render: frame the sectors after that
+  setTimeout(() => { if (view && view.highlightSectors) { view.resize(); view.highlightSectors(ids, { fit: true, label }); } }, 80);
+  return true;
 }
 
 /** sector the map currently shows (falls back to the player's sector when no map is on screen) */

@@ -2,7 +2,8 @@
 // Same storage as the old shell: localStorage x4c.log = { cat, read: { <cat>: <game time read up to> } }.
 import { bus, S, type Any } from "./store";
 
-export const LOG_TABS = ["all", "alerts", "general", "missions", "news", "diplomacy", "upkeep", "tips", "ticker", "inbox"] as const;
+// the game's logbook tab order (menu_playerinfo.lua:380-391) + the companion's messages
+export const LOG_TABS = ["all", "general", "missions", "news", "diplomacy", "alerts", "upkeep", "tips", "ticker", "inbox"] as const;
 export type LogTab = (typeof LOG_TABS)[number];
 
 interface LogCfg { cat: LogTab; read: Partial<Record<LogTab, number>> }

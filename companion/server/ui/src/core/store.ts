@@ -34,8 +34,11 @@ export interface State {
   links: { a: string; b: string; kind: string }[]; stubs: Any[]; gates: Any[]; gatesBySector: Map<string, Any[]>;
   scans: Record<string, Any>; resources?: Record<string, Any>; sectorInfo?: Record<string, Any>; property: Map<string, Any>; propertyMeta: Any; details: Record<string, Any | null | undefined>;
   log: Any[]; ticker: Any[]; messages: Any | null; missions: Any[]; offers: Any[]; factions: Record<string, Any>; factionList: Any[];
+  factionsMeta: Any | null;   // bridge 1.40 message-level faction data (ranges, ld), FactionsPanel
   economy: Any | null; stats: Any | null; player: Any | null; playerAt: number; prevPlayer: Any | null; speedEst: number | null;
   yaw: { a: number; b: number; c: number }; selected: Selection | null; lastAck: Any | null; icons: number; iconsLoaded: boolean;
+  /** message types received this session (panels tell "still loading" from "empty", lib/panelState.ts) */
+  got: Set<string>;
 }
 
 export const S: State = {
@@ -43,9 +46,10 @@ export const S: State = {
   liveGalaxy: null, hwlinks: [], staticMap: null,
   sectors: new Map(), clusters: new Map(), sectorByMacro: new Map(), links: [], stubs: [], gates: [], gatesBySector: new Map(),
   scans: {}, property: new Map(), propertyMeta: {}, details: {},
-  log: [], ticker: [], messages: null, missions: [], offers: [], factions: {}, factionList: [],
+  log: [], ticker: [], messages: null, missions: [], offers: [], factions: {}, factionList: [], factionsMeta: null,
   economy: null, stats: null, player: null, playerAt: 0, prevPlayer: null, speedEst: null,
   yaw: { a: 0, b: 0, c: 0 }, selected: null, lastAck: null, icons: 0, iconsLoaded: false,
+  got: new Set(),
 };
 (window as unknown as Any).__x4c = S; // for debugging in the browser console
 
@@ -167,8 +171,10 @@ export function cmdLabel(cmd: string): string {
 }
 
 function apply(m: Any) {
+  if (m && typeof m.type === "string") S.got.add(m.type);
   switch (m.type) {
     case "init":
+      if (Array.isArray(m.log) && m.log.length) S.got.add("logbook");
       S.hwlinks = m.hwlinks || [];
       S.staticMap = m.staticmap || null;
       S.hello = m.hello;
@@ -226,6 +232,7 @@ function apply(m: Any) {
     case "offers": S.offers = m.items || []; bus.emit("missions"); break;
     case "factions":
       S.factionList = m.items || [];
+      S.factionsMeta = { ranges: m.ranges, ld: m.ld };
       S.factions = Object.fromEntries(S.factionList.map((f) => [f.id, f]));
       bus.emit("factions");
       break;

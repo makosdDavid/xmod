@@ -18,7 +18,7 @@ import { clampScale, wheelFactor, applyBias, zoomAt, fitScale, pinchFactor } fro
 import { iconEl } from "./icons.js";
 import { objColor, holo, rgb, INACTIVE_GATE, iconFor, iconSize, isShip, drawIcon, hexCellsInRange, radarCell, route,
          headingFromYaw, galaxyGeometry, staticClusterIndex, insideHex, overlayModes, sectorMarkerSpots, isOwnerlessShip, OWNERLESS_COLOR, sectorHexApothem, hexRadiusOfApothem, hexPoints, RESOURCE_COLOR, resourceCategory, CLUSTER_R,
-         guidanceModel, guidanceRuns, LabelField, LABEL_PRI, edgePoint } from "./mapstyle.js";
+         guidanceModel, guidanceRuns, LabelField, LABEL_PRI, edgePoint, MotionTracker, INACTIVE_MISSION, UNKNOWN_OBJECT } from "./mapstyle.js";
 import { withFallback } from "./map-strings.js";
 
 const HEX = CLUSTER_R;           // cluster grid edge length (vanilla menu_mapeditor.lua:163)
@@ -31,7 +31,28 @@ let FONT = DEFAULT_FONT;
 const DEFAULT_MINI = { fill: "rgba(6,12,24,0.86)", stroke: "rgba(120,170,230,0.25)", radius: 8 };
 // the v1.1 defaults, unchanged (stored settings are not migrated)
 const DEFAULTS = { labels: "auto", npc: true, grid: true, mini: true, radar: true, lines: true, hull: true,
-                   factioncol: false, rotate: false, iconscale: 1, mode: "sector", ret: 8, legend: false, ownerless: true, resources: true, highways: true };
+                   factioncol: false, rotate: false, iconscale: 1, mode: "sector", ret: 8, legend: false, ownerless: true, resources: true, highways: true,
+                   // v1.4 quick filters (the column at the map's left edge): kinds and relations, all shown by default
+                   qf_station: true, qf_ship: true, qf_deploy: true, qf_own: true, qf_hostile: true, qf_other: true, visitors: false,
+                   // "Smooth motion": glide even when the system asks for reduced motion (default: follow the system)
+                   glide: false };
+// Quick filter column (v1.4). The game map's object list has the tabs All / Stations / Ships / Deployables
+// (menu_map.lua:1134-1137); its own / enemy split is the relation colour. Icons: the game's mapst_ol_* tab
+// icons are not in the exported icon set (map object + ship icons only), so each button shows a map icon
+// of its kind / a ship in its relation colour.
+export const QUICK_FILTERS = [
+  { key: "qf_station", group: "kind", icon: "mapob_factory", color: null },
+  { key: "qf_ship", group: "kind", icon: "ship_s_fight_01", color: null },
+  { key: "qf_deploy", group: "kind", icon: "mapob_satellite_01", color: null },
+  { key: "qf_own", group: "rel", icon: "ship_m_fight_01", color: "playercolor" },
+  { key: "qf_hostile", group: "rel", icon: "ship_m_fight_01", color: "hostilecolor" },
+  { key: "qf_other", group: "rel", icon: "ship_m_fight_01", color: "friendcolor" },
+];
+// selection emphasis: how much of the others remains (the game's holomap_lowlight is grey_64 = 25 %; a
+// little more here so relation colours stay readable on a second screen), and how fast it fades
+const DIM_ALPHA = 0.32, DIM_MS = 160;
+const ALERT_MS = 20000;          // a log alert pulses this long (renewed by every further alert)
+const FRESH_MS = 1400;           // one-time discovery highlight
 
 export function migrateMapSettings(raw) {
   const cfg = Object.assign({}, DEFAULTS, raw || {});
@@ -70,7 +91,18 @@ export class MapView {
     this.lastInteract = 0;
     this.focusObj = null;
     this.hover = null;
-    this.pulses = new Map();
+    this.alerts = new Map();          // object id -> { until, since, sid, text } (under attack / log alert)
+    this.fresh = new Map();           // object id -> first-seen time (one-time discovery highlight)
+    this.freshSectors = new Map();    // sector id -> first-seen time
+    this.seenObjs = new Map();        // sector id -> { ids: Set of gate / station ids, at }
+    this.seenSectors = null;          // Set of sector ids the galaxy data has reported
+    this.hl = null;                   // highlightSectors: { ids: Set, label }
+    this.motion = new MotionTracker();
+    this._mp = { x: 0, z: 0, yaw: 0 };
+    this._now = performance.now();
+    this._moving = false;
+    this.dimK = 1;                    // selection emphasis: drawn alpha of everything else (eased)
+    this.frameMs = 0;                 // smoothed cost of a drawn frame (ms), frameMax = worst of the last second
     this.dirty = true;
     this.radarCache = { key: "", cells: null, cell: 0 };
     this.staticIdx = null;
@@ -82,8 +114,10 @@ export class MapView {
     this.build();
     this.restoreCam();
     this.bind();
-    this.raf =this.win.requestAnimationFrame((t) => this.frame(t));
+    this.raf = this.win.requestAnimationFrame((t) => { this.raf = 0; this.frame(t); });
   }
+  // legacy name (v1.1-v1.3): the alerts' pulse table
+  get pulses() { return this.alerts; }
 
   // ---------------------------------------------------------------- small helpers
   mk(tag, attrs = {}, ...kids) {
@@ -220,6 +254,7 @@ export class MapView {
     const chip = (key) => {
       const b = this.mk("button", { class: "chip" + (this.cfg[key] ? " on" : ""), onclick: () => {
         this.cfg[key] = !this.cfg[key]; b.classList.toggle("on", !!this.cfg[key]); this.save(); this.dirty = true;
+        if (key.startsWith("qf_")) this.syncQuick();
         if (key === "legend" || key === "mini") { this.legendOpen = this.legendOpen && !!this.cfg.legend; this.renderLegend(); }
       } });
       this.chips[key] = b;
@@ -231,8 +266,24 @@ export class MapView {
     } });
     this.layersBtn = this.mk("button", { class: "chip layers-btn", onclick: () => this.togglePop("layers") });
     this.layers = this.mk("div", { class: "layers", hidden: true },
-      chip("radar"), chip("resources"), chip("highways"), chip("lines"), chip("npc"), chip("ownerless"), chip("hull"), chip("factioncol"), chip("rotate"), chip("grid"), chip("mini"),
-      this.lblBtn, chip("legend"));
+      chip("radar"), chip("resources"), chip("highways"), chip("lines"), chip("npc"), chip("ownerless"), chip("hull"), chip("factioncol"), chip("visitors"), chip("glide"), chip("rotate"), chip("grid"), chip("mini"),
+      this.lblBtn, chip("legend"), ...QUICK_FILTERS.map((q) => chip(q.key)));
+    for (const q of QUICK_FILTERS) { this.chips[q.key].hidden = true; this.chips[q.key].classList.add("qfchip"); }
+    this.chips.visitors.hidden = true;                 // offered once the bridge flags visitors (1.40)
+    // quick filter column (left edge): one square button per kind / relation; Shift- or Alt-click = only this one
+    this.qfBtns = {};
+    this.qfBox = this.mk("div", { class: "qfbox", role: "group" });
+    Object.assign(this.qfBox.style, { position: "absolute", display: "flex", flexDirection: "column", zIndex: "3" });
+    for (const q of QUICK_FILTERS) {
+      const b = this.mk("button", { class: "zbtn qf", type: "button", "data-qf": q.key,
+        onclick: (e) => { e.stopPropagation(); this.setQuick(q.key, undefined, e.shiftKey || e.altKey); } });
+      b._cv = this.mk("canvas", { width: 40, height: 40 });
+      Object.assign(b._cv.style, { width: "70%", height: "70%", pointerEvents: "none" });
+      Object.assign(b.style, { padding: "0", display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto" });
+      b.appendChild(b._cv);
+      this.qfBtns[q.key] = b;
+      this.qfBox.appendChild(b);
+    }
     this.legendBox = this.mk("div", { class: "maplegend2", hidden: true });
     this.followBadge = this.mk("div", { class: "followbadge" });
     this.backBtn = this.mk("button", { class: "backbtn", onclick: () => this.auto() });
@@ -244,10 +295,11 @@ export class MapView {
     if (!body.style.position && this.win.getComputedStyle && this.win.getComputedStyle(body).position === "static") body.style.position = "relative";
     this.layerBox = this.mk("div", { class: "layerbox" }, this.layersBtn, this.layers);
     this.readLook();
-    const kids = [this.canvas, this.info, this.layerBox, this.legendBox, this.zoomBox, this.legendBtn, this.miniBtn, this.followBadge, this.backBtn, this.tip];
+    const kids = [this.canvas, this.info, this.layerBox, this.legendBox, this.zoomBox, this.qfBox, this.legendBtn, this.miniBtn, this.followBadge, this.backBtn, this.tip];
     body.prepend(...kids);
     this._added.push(...kids);
     this.ctx2d = this.canvas.getContext("2d");
+    this.syncQuick(); this.drawQuickIcons();
     this.applyTexts();
     this.setMode(this.cfg.mode || "sector");
   }
@@ -294,6 +346,8 @@ export class MapView {
     for (const [k, b] of Object.entries(this.chips)) set(b, T("map.chip." + k), T("map.chip." + k + ".tip"));
     set(this.lblBtn, T("map.labels." + (this.cfg.labels || "auto")), T("map.labels.tip"));
     set(this.layersBtn, T("map.layers"), T("map.layers.tip"));
+    this.qfBox.setAttribute("aria-label", T("map.qf.title"));
+    for (const q of QUICK_FILTERS) set(this.qfBtns[q.key], undefined, T("map.chip." + q.key) + T("map.qf.tip"));
     this.backBtn.title = T("map.back.tip");
     this.backLbl.textContent = T("map.back");
     this._fbText = null; this._infoKey = null; this._title = null;
@@ -464,23 +518,24 @@ export class MapView {
     if (prevSize && prevSize !== ov.size) { this.legendOpen = false; this.miniOpen = false; }
     const px = (n) => Math.round(n) + "px";
     const st = (e, o) => Object.assign(e.style, o);
-    const M = 10, zb = ov.zoomBtn;
+    const M = 10, zb = this.zoomSize || ov.zoomBtn;
+    const E = this.edges();                 // host insets + safe area (setInsets)
     const rel = (e) => { const r = e.getBoundingClientRect(), b = this.body.getBoundingClientRect(); return { l: r.left - b.left, t: r.top - b.top, r: r.right - b.left, b: r.bottom - b.top }; };
     // tools bar of a plain container (top centre)
-    let top0 = M;
-    if (this.toolsBar) { top0 = M + this.toolsBar.offsetHeight + 6; }
+    let top0 = M + E.t;
+    if (this.toolsBar) { st(this.toolsBar, { top: px(M + E.t) }); top0 = M + E.t + this.toolsBar.offsetHeight + 6; }
     // info: full box or one-line pill (top left)
     const pill = ov.info === "pill";
     this.info.classList.toggle("pill", pill);
     if (pill !== this._pill) { this._pill = pill; this._infoKey = null; }
     // layers button (top right)
-    st(this.layerBox, { top: px(top0), right: px(M) });
+    st(this.layerBox, { top: px(top0), right: px(M + E.r) });
     const lb = rel(this.layersBtn);
     // B7: the info line and the follow banner size to their content and are never cut mid-word. The pill
     // may use the whole row up to the Layers button and drops its least important parts until it fits
     // (fitInfo); the banner takes the gap that is left, in its longest variant that fits, else its own row.
-    const rowW = Math.max(60, lb.l - 8 - M);
-    st(this.info, { top: px(top0), left: px(M), maxWidth: px(pill ? rowW : Math.min(280, W * 0.42)),
+    const rowW = Math.max(60, lb.l - 8 - M - E.l);
+    st(this.info, { top: px(top0), left: px(M + E.l), maxWidth: px(pill ? rowW : Math.min(280, W * 0.42)),
                     whiteSpace: pill ? "nowrap" : "", overflow: "", textOverflow: "",
                     padding: pill ? "3px 10px" : "", borderRadius: pill ? "999px" : "" });
     if (pill) this.fitInfo(rowW);
@@ -488,32 +543,44 @@ export class MapView {
     const row2 = this.fitBanner(ib, lb, top0, W, M, zb);
     // bottom-left: mini galaxy (canvas) or its button
     this.miniBtn.hidden = !(ov.mini === "button" && this.cfg.mini && this.mode === "sector");
-    st(this.miniBtn, { left: px(M), bottom: px(M), width: px(zb), height: px(zb) });
+    {
+      const mb = this.clearOfReserved({ l: M + E.l, t: H - M - E.b - zb, r: M + E.l + zb, b: H - M - E.b });
+      st(this.miniBtn, { left: px(mb.l), bottom: px(H - mb.b), width: px(zb), height: px(zb) });
+    }
     const miniShown = this.cfg.mini && this.mode === "sector" && (ov.mini !== "button" || this.miniOpen);
-    const miniY = H - ov.miniH - (ov.mini === "button" ? zb + M + 6 : 12);
-    this.miniRect = miniShown ? { l: 12, t: miniY, r: 12 + ov.miniW, b: miniY + ov.miniH } : null;
+    const miniY = H - E.b - ov.miniH - (ov.mini === "button" ? zb + M + 6 : 12);
+    this.miniRect = miniShown ? this.clearOfReserved({ l: 12 + E.l, t: miniY, r: 12 + E.l + ov.miniW, b: miniY + ov.miniH }) : null;
+    // back to the ship (centred at the bottom): above the safe area and clear of reserved rectangles
+    if (!this.backBtn.hidden) {
+      const bw = this.backBtn.offsetWidth || 160, bh = this.backBtn.offsetHeight || 40;
+      const br = this.clearOfReserved({ l: W / 2 - bw / 2, t: H - 16 - E.b - bh, r: W / 2 + bw / 2, b: H - 16 - E.b });
+      st(this.backBtn, { bottom: px(H - br.b) });
+    }
     // legend: panel (full) or button + popover (compact), right of centre, above the scale bar
     const legendOn = !!this.cfg.legend;
     this.legendBtn.hidden = !(legendOn && ov.legend === "button");
-    st(this.legendBtn, { right: px(12), bottom: px(40), width: px(zb), height: px(zb) });
+    st(this.legendBtn, { right: px(12 + E.r), bottom: px(40 + E.b), width: px(zb), height: px(zb) });
     const showLegend = legendOn && (ov.legend === "panel" || this.legendOpen);
     this.legendBox.hidden = !showLegend;
     // zoom column (right edge), vertically centred between the top row and the bottom row
     const nz = this.backIcon.hidden ? 3 : 4;
     for (const b of [this.zIn, this.zOut, this.zFit, this.backIcon]) st(b, { width: px(zb), height: px(zb) });
     const colH = nz * zb + (nz - 1) * 6;
-    const zTop = lb.b + 8, zBot = H - 40 - (this.legendBtn.hidden ? 0 : zb + 8);
+    let zBot = H - 40 - E.b - (this.legendBtn.hidden ? 0 : zb + 8);
+    for (const q of this.reserved || []) if (q.l < W - 12 - E.r && q.r > W - 12 - E.r - zb && q.b > lb.b) zBot = Math.min(zBot, q.t - 8);
+    const zTop = lb.b + 8;
     const zt = Math.max(zTop, Math.min(zBot - colH, (zTop + zBot) / 2 - colH / 2));
-    st(this.zoomBox, { top: px(zt), right: px(12), transform: "none" });
-    const zCol = { l: W - 12 - zb, t: zt, r: W - 12, b: zt + colH };
+    this.zoomBox.hidden = !!this.zoomHidden;
+    st(this.zoomBox, { top: px(zt), right: px(12 + E.r), transform: "none" });
+    const zCol = this.zoomHidden ? { l: W, t: H, r: W, b: H } : { l: W - 12 - E.r - zb, t: zt, r: W - 12 - E.r, b: zt + colH };
     // scale bar keeps the bottom-right corner (drawn on the canvas: x up to W-64, y H-30..H-10)
-    const scaleTop = H - 34;
+    const scaleTop = H - 34 - E.b;
     // legend popover / panel
     if (showLegend) {
-      if (ov.legend === "panel") st(this.legendBox, { right: px(60), bottom: px(44), maxHeight: px(Math.max(60, H - 44 - (lb.b + 8))), maxWidth: px(W - 70 - M), overflow: "auto" });
+      if (ov.legend === "panel") st(this.legendBox, { right: px(60 + E.r), bottom: px(44 + E.b), maxHeight: px(Math.max(60, H - 44 - E.b - (lb.b + 8))), maxWidth: px(W - 70 - M - E.l - E.r), overflow: "auto" });
       else {
         const lim = Math.max(row2, lb.b) + 8;
-        st(this.legendBox, { right: px(zb + 24), bottom: px(40), maxHeight: px(Math.max(60, H - 40 - lim)), maxWidth: px(W - zb - 24 - M), overflow: "auto" });
+        st(this.legendBox, { right: px(zb + 24 + E.r), bottom: px(40 + E.b), maxHeight: px(Math.max(60, H - 40 - E.b - lim)), maxWidth: px(W - zb - 24 - M - E.l - E.r), overflow: "auto" });
       }
     }
     // layers popover: under its button if it ends above the zoom column, else left of the column
@@ -542,6 +609,39 @@ export class MapView {
       const L = rel(this.legendBox), m = this.miniRect;
       if (L.l < m.r && L.r > m.l && L.t < m.b && L.b > m.t) this.miniRect = null;
     }
+    // quick filter column (sector view): left edge, centred between the top row(s) and the mini galaxy /
+    // its button; smaller buttons when the room is short; no room at all (or a popover lies over it) -> the
+    // same six filters are offered as chips in the Layers popover instead
+    {
+      const n = QUICK_FILTERS.length, gap = 4, grp = 8;
+      const top = Math.max(ib.b, row2) + 8;
+      let bot = (this.miniRect ? this.miniRect.t : this.miniBtn.hidden ? H - M - E.b : H - M - E.b - zb - 6) - 8;
+      for (const q of this.reserved || []) if (q.l < M + E.l + 38 && q.r > M + E.l && q.b > top) bot = Math.min(bot, q.t - 8);
+      let sz = Math.min(zb, 30);
+      const need = (k) => n * k + (n - 2) * gap + grp;
+      while (sz > 22 && need(sz) > bot - top) sz -= 2;
+      let show = this.mode === "sector" && need(sz) <= bot - top;
+      const colT = Math.max(top, Math.min(bot - need(sz), (top + bot) / 2 - need(sz) / 2));
+      if (show) {
+        const C = { l: M + E.l, t: colT, r: M + E.l + sz, b: colT + need(sz) };
+        const hit = (e) => { if (!e || e.hidden) return false; const r = rel(e); return r.r > r.l && r.l < C.r + 4 && r.r > C.l - 4 && r.t < C.b + 4 && r.b > C.t - 4; };
+        if (hit(this.legendBox) || (!this.layers.hidden && hit(this.layers))) show = false;
+      }
+      this.qfBox.hidden = !show;
+      this.qfBox.style.display = show ? "flex" : "none";
+      if (show) {
+        st(this.qfBox, { left: px(M + E.l), top: px(colT), gap: px(gap) });
+        let first = true, prevGroup = null;
+        for (const q of QUICK_FILTERS) {
+          const b = this.qfBtns[q.key];
+          st(b, { width: px(sz), height: px(sz), marginTop: !first && q.group !== prevGroup ? px(grp - gap) : "0px" });
+          first = false; prevGroup = q.group;
+        }
+      }
+      const chipsOn = !show && this.mode === "sector";
+      for (const q of QUICK_FILTERS) this.chips[q.key].hidden = !chipsOn;
+      this.chips.visitors.hidden = !this.bridge140();
+    }
     this.dirty = true;
   }
 
@@ -564,6 +664,11 @@ export class MapView {
     const b = this.followBadge, px = (n) => Math.round(n) + "px";
     const vars = this._fbVariants && this._fbVariants.length ? this._fbVariants : [b.textContent || ""];
     Object.assign(b.style, { whiteSpace: "nowrap", maxWidth: "none", left: "0px", top: px(top0), transform: "none" });
+    // a host stylesheet may push the banner down with a margin (the mobile shell did, for its top bar): the
+    // second row is measured from the boxes above, which already include that offset - subtract it once
+    let mt = 0;
+    try { mt = parseFloat(this.win.getComputedStyle(b).marginTop) || 0; } catch (e) { mt = 0; }
+    const E = this.edges();
     const widths = vars.map((v) => { b.textContent = v; return b.getBoundingClientRect().width; });
     const show = (i, o) => { b.textContent = vars[i]; this._fbShown = vars[i]; Object.assign(b.style, o); };
     const gapL = ib.r + 10, gapR = lb.l - 10;
@@ -574,10 +679,10 @@ export class MapView {
         return 0;
       }
     }
-    const t = Math.max(ib.b, lb.b) + 6, avail = Math.max(60, W - M - (zb + 24));
+    const t = Math.max(ib.b, lb.b) + 6, avail = Math.max(60, W - M - E.l - E.r - (this.zoomHidden ? M : zb + 24));
     const i = widths.findIndex((w) => w <= avail);
-    if (i >= 0) show(i, { top: px(t), left: px(M) });
-    else show(vars.length - 1, { top: px(t), left: px(M), maxWidth: px(avail), whiteSpace: "normal" });
+    if (i >= 0) show(i, { top: px(t - mt), left: px(M + E.l) });
+    else show(vars.length - 1, { top: px(t - mt), left: px(M + E.l), maxWidth: px(avail), whiteSpace: "normal" });
     return t + (b.offsetHeight || 24);
   }
 
@@ -587,7 +692,13 @@ export class MapView {
     let step = GRID_STEPS[GRID_STEPS.length - 1];
     for (const s of GRID_STEPS) if (s * v.scale >= 80) { step = s; break; }
     const pxl = step * v.scale;
-    const x1 = this.w - 64, x0 = x1 - pxl, y = this.h - 18;
+    const E = this.edges();
+    let x1 = this.w - 64 - E.r, y = this.h - 18 - E.b;
+    if (this.reserved && this.reserved.length) {
+      const R = this.clearOfReserved({ l: x1 - pxl - 4, t: y - 20, r: x1 + 4, b: y + 4 }, "left");
+      x1 = R.r - 4;
+    }
+    const x0 = x1 - pxl;
     const t = this.fmtKm(step);
     g.font = `11px ${FONT}`;
     const tw = g.measureText(t).width, tx = x0 + pxl / 2 - tw / 2;
@@ -599,6 +710,11 @@ export class MapView {
   labelField(g) {
     const F = new LabelField(this.w, this.h);
     const R = this.overlayRects().rects, pad = 3;
+    const E = this.edges();               // host insets: whole bands
+    if (E.t) F.add([-10, -10, this.w + 10, E.t], "overlay", "inset");
+    if (E.b) F.add([-10, this.h - E.b, this.w + 10, this.h + 10], "overlay", "inset");
+    if (E.l) F.add([-10, -10, E.l, this.h + 10], "overlay", "inset");
+    if (E.r) F.add([this.w - E.r, -10, this.w + 10, this.h + 10], "overlay", "inset");
     for (const [k, r] of Object.entries(R)) {
       if (k === "mini" || k === "scale") continue;
       F.add([r.l - pad, r.t - pad, r.r + pad, r.b + pad], "overlay", k);
@@ -626,6 +742,8 @@ export class MapView {
     if (!this.layers.hidden) add("layers", this.layers);
     add("legend", this.legendBox); add("legendBtn", this.legendBtn); add("miniBtn", this.miniBtn);
     add("zoom", this.zoomBox); add("follow", this.followBadge); add("back", this.backBtn); add("tools", this.toolsBar);
+    add("quick", this.qfBox);
+    (this.reserved || []).forEach((q, i) => { out["reserved" + i] = { ...q }; });
     if (this.mode === "sector" && this.miniRect && this.miniDrawn) out.mini = { ...this.miniRect };
     if (this.mode === "sector" && this.scaleRect) out.scale = { ...this.scaleRect };
     return { w: this.w, h: this.h, rects: out };
@@ -684,6 +802,11 @@ export class MapView {
       g2.beginPath(); g2.moveTo(1, 11); g2.lineTo(9, 5); g2.lineTo(14, 7); g2.stroke();
       missionMarker(g2, 17, 7, 4, col);
       box.append(this.mk("span", { class: "lgi" }, cv, this.mk("span", {}, T("map.legend.guidance"))));
+    }
+    {
+      const cv = this.mk("canvas", { width: 22, height: 22 });
+      alertRing(cv.getContext("2d"), 11, 11, 7, holo(th, "hostilecolor"), 0, true);
+      box.append(this.mk("span", { class: "lgi" }, cv, this.mk("span", {}, T("map.legend.alert"))));
     }
     box.append(this.mk("span", { class: "lgi" }, this.mk("span", { class: "swatch radar" }), this.mk("span", {}, T("map.legend.radar"))));
     this.legendBox.replaceChildren(this.mk("div", { class: "lgtitle" }, T("map.legend.title") + (th && !th.sim ? T("map.legend.gameColors") : T("map.legend.approx"))), box);
@@ -767,6 +890,14 @@ export class MapView {
     this.win.addEventListener("x4c-layout", this._onLayout);
     this.win.addEventListener("resize", this._onLayout);
     for (const ev of ["player", "scan", "galaxy", "property", "factions", "status", "details", "icons"]) this.on(ev, () => { this.dirty = true; });
+    // phase E: snapshots feed the motion model at the moment they arrive; new objects / sectors are noted
+    this.on("scan", (sid) => this.feedScan(sid));
+    this.on("player", () => this.feedPlayer());
+    this.on("galaxy", () => this.noteSectors());
+    this.on("hello", () => { if (this.w) this.layoutOverlays(); this.dirty = true; });      // bridge version: 1.40 options
+    this.on("icons", () => this.drawQuickIcons());
+    this.on("theme", () => this.drawQuickIcons());
+    this.feedScan(null); this.feedPlayer(); this.noteSectors();
     this.on("theme", () => { this.dirty = true; this.renderLegend(); });
     this.on("icons", () => this.renderLegend());
     this.on("hotkey", (m) => {
@@ -792,9 +923,16 @@ export class MapView {
       else this.setMode("sector");
     });
     this.on("alert", (items) => {
-      const until = performance.now() + 20000;
-      for (const e of items || []) if (e.ic) this.pulses.set(String(e.ic), until);
+      for (const e of items || []) if (e && e.ic) this.raiseAlert(String(e.ic), e.is, e.ti || e.tx || "");
     });
+    // Esc inside the map: first the sector highlight, then the selection (a host's own Esc handling - the
+    // shell clears the selection, then returns to the ship - still runs when the map had nothing to clear)
+    this._onKey = (e) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (this.hl) { this.clearHighlight(); e.stopPropagation(); e.preventDefault(); }
+      else if (this.S.selected && !this.c.select) { this.select(null); e.stopPropagation(); }
+    };
+    this.root.addEventListener("keydown", this._onKey);
     this.on("resize", () => this.resize());
   }
 
@@ -809,12 +947,274 @@ export class MapView {
     if (this.ro2) this.ro2.disconnect();
     if (this._relayout) this.win.cancelAnimationFrame(this._relayout);
     this.win.removeEventListener("x4c-layout", this._onLayout);
+    if (this._onKey) this.root.removeEventListener("keydown", this._onKey);
+    if (this._rmq && this._rmq.removeEventListener) this._rmq.removeEventListener("change", this._onRm);
     this.win.removeEventListener("resize", this._onLayout);
     for (const u of this._unsub) { try { u(); } catch (e) { /* ignore */ } }
     this._unsub = [];
     for (const e of this._added) if (e && e.parentNode) e.parentNode.removeChild(e);
     this._added = [];
     if (this.body && !this.ownsBody && !this.bodyHadClass) this.body.classList.remove("mapbody");
+  }
+
+  // ---------------------------------------------------------------- phase E: motion, events, highlight
+  // prefers-reduced-motion (a host may force it: map.reduceMotion = true / false, null = the media query):
+  // positions still update with every snapshot, nothing glides, pulses and fades are still images
+  reducedMotion() {
+    if (this.reduceMotion === true || this.reduceMotion === false) return this.reduceMotion;
+    if (this.cfg.glide) return false;         // the user's own choice (Layers: "Smooth motion") beats the system setting
+    if (this._rmq === undefined) {
+      this._rmq = this.win.matchMedia ? this.win.matchMedia("(prefers-reduced-motion: reduce)") : null;
+      if (this._rmq && this._rmq.addEventListener) { this._onRm = () => { this.dirty = true; }; this._rmq.addEventListener("change", this._onRm); }
+    }
+    return !!(this._rmq && this._rmq.matches);
+  }
+  bridge140() { const v = this.S.hello && this.S.hello.ver; return v !== undefined && v !== null && +v >= 140; }
+  // a sector scan arrived (sid null = all): its ships feed the motion model, new gates / stations are noted
+  feedScan(sid) {
+    const S = this.S, now = performance.now();
+    const ids = sid === null || sid === undefined ? Object.keys(S.scans || {}) : [String(sid)];
+    const feed = this._feed || (this._feed = []);
+    for (const k of ids) {
+      const sc = S.scans && S.scans[k];
+      if (!sc) { this.motion.drop(k); continue; }
+      const objs = sc.objs || sc.items || [];
+      feed.length = 0;
+      for (const o of objs) if (isShip(o)) feed.push(o);
+      this.motion.snapshot(k, feed, now);
+      // discoveries: a gate / station that was not in this sector's previous scan (same session, scans
+      // following each other - not the first scan of a sector, not a resync after a pause)
+      const prev = this.seenObjs.get(k), cur = new Set();
+      for (const o of objs) if (o && (o.c === "station" || o.c === "gate" || o.c === "highwayentrygate")) cur.add(o.id);
+      if (prev && now - prev.at < 30000) {
+        let n = 0;
+        for (const id of cur) if (!prev.ids.has(id)) n++;
+        if (n > 0 && n <= 6) for (const id of cur) if (!prev.ids.has(id)) this.fresh.set(id, now);
+      }
+      this.seenObjs.set(k, { ids: cur, at: now });
+    }
+    feed.length = 0;
+  }
+  // the player message arrived: its ship is its own motion group (0.25 s cadence, carries speed + yaw);
+  // a sector change, docking / undocking and changing ships start a new track - never glided across
+  feedPlayer() {
+    const p = this.S.player, o = p && p.object;
+    if (!o || typeof o.x !== "number") { this.motion.drop("player"); this._pKey = null; return; }
+    const w = p.where || {};
+    const key = [p.sector && p.sector.id, w.mode || "", w.docked || "", o.id].join("|");
+    if (key !== this._pKey) { this.motion.drop("player"); this._pKey = key; }
+    const one = this._pfeed || (this._pfeed = [null]);
+    one[0] = o;
+    this.motion.snapshot("player", one, performance.now());
+    one[0] = null;
+  }
+  // the galaxy data arrived: a sector it did not have before is a discovery (not the first load)
+  noteSectors() {
+    const m = this.S.sectors;
+    if (!m || !m.size) return;
+    const now = performance.now();
+    if (this.seenSectors) {
+      let n = 0;
+      for (const id of m.keys()) if (!this.seenSectors.has(id)) n++;
+      if (n > 0 && n <= 6) for (const id of m.keys()) if (!this.seenSectors.has(id)) this.freshSectors.set(String(id), now);
+    }
+    this.seenSectors = new Set(m.keys());
+  }
+  // where a scanned object is drawn right now -> this._mp {x, z, yaw} (shared scratch: copy at once)
+  mp(group, o) {
+    const out = this._mp;
+    const r = this.motion.at(group, o.id, this._now, out, o.x, o.z);
+    if (!r) { out.x = o.x; out.z = o.z; out.yaw = o.yaw; } else if (r === 2) this._moving = true;
+    return out;
+  }
+  // where the player's ship is drawn right now (its own group; the same object for one frame)
+  playerPos() {
+    const p = this.S.player && this.S.player.object;
+    if (!p || typeof p.x !== "number" || typeof p.z !== "number") return null;
+    const c = this._ppos || (this._ppos = { x: 0, z: 0, yaw: 0, at: -1, src: null });
+    if (c.at !== this._now || c.src !== p) {
+      const r = this.motion.at("player", p.id, this._now, c, p.x, p.z);
+      if (!r) { c.x = p.x; c.z = p.z; c.yaw = p.yaw; } else if (r === 2) this._moving = true;
+      c.at = this._now; c.src = p;
+    }
+    return c;
+  }
+  // events on the map: own property under attack. Sources: the log's alert entries (bus "alert", items
+  // with the object "ic"; bridge 1.40 adds the sector "is") and - bridge 1.40 - player.ua, the objects the
+  // game reported under attack in the last 120 game seconds. Selecting the object acknowledges it.
+  raiseAlert(id, sid, text, ms = ALERT_MS) {
+    const now = performance.now(), a = this.alerts.get(id);
+    this.alerts.set(id, { since: a ? a.since : now, until: now + ms, sid: sid ? String(sid) : (a && a.sid) || null, text: text || (a && a.text) || "", ua: false });
+    this.dirty = true;
+  }
+  syncAlerts(now) {
+    const ua = this.S.player && this.S.player.ua;
+    if (Array.isArray(ua)) {
+      const ack = this._ack || (this._ack = new Map());
+      for (const e of ua) {
+        if (!e || e.id === undefined || e.id === null) continue;
+        const id = String(e.id), t = +e.t || 0;
+        if (ack.has(id) && ack.get(id) >= t) continue;                    // the user has seen this one
+        const a = this.alerts.get(id);
+        if (a) { a.until = Math.max(a.until, now + 3000); a.ua = true; a.t = t; if (e.s) a.sid = String(e.s); }
+        else { this.alerts.set(id, { since: now, until: now + 3000, sid: e.s ? String(e.s) : null, text: "", ua: true, t }); this.dirty = true; }
+      }
+    }
+    for (const [id, a] of this.alerts) if (a.until < now) { this.alerts.delete(id); this.dirty = true; }
+    for (const [id, t0] of this.fresh) if (now - t0 > 6000) this.fresh.delete(id);
+    for (const [id, t0] of this.freshSectors) if (now - t0 > 6000) this.freshSectors.delete(id);
+  }
+  ackAlert(id) {
+    const a = this.alerts.get(id);
+    if (!a) return;
+    if (a.ua) (this._ack || (this._ack = new Map())).set(id, a.t || 0);
+    this.alerts.delete(id);
+    this.dirty = true;
+  }
+  // the sector an alerted object is in: the alert's own (bridge 1.40 "is" / ua.s), the property list, a scan
+  alertSector(id, a) {
+    if (a && a.sid) return a.sid;
+    const pr = this.S.property && this.S.property.get(id);
+    return pr && pr.s ? String(pr.s) : this.findScanSector(id);
+  }
+  // v1.4 API (MAP-API.md): the galaxy view frames and outlines the given sectors
+  highlightSectors(ids, opts = {}) {
+    const geo = this.geo(), S = this.S;
+    const list = [...new Set((ids || []).map(String))].filter((id) => geo.sectors.has(id) && S.sectors && S.sectors.get(id));
+    if (!list.length) { if (!ids || !ids.length) this.clearHighlight(); return 0; }
+    this.hl = { ids: new Set(list), label: opts.label ? String(opts.label) : "", fit: opts.fit !== false };
+    if (this.mode !== "galaxy") this.setMode("galaxy");
+    if (this.hl.fit && this.w) this.fitHighlight();
+    this._fbText = null; this.dirty = true;
+    this.emit("maphighlight", list);
+    return list.length;
+  }
+  fitHighlight() {
+    const hl = this.hl, geo = this.geo();
+    if (!hl || !this.w || !this.h) return;
+    hl.fit = false;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, rmax = 0;
+    for (const id of hl.ids) {
+      const gs = geo.sectors.get(id);
+      if (!gs) continue;
+      x0 = Math.min(x0, gs.x - gs.r); x1 = Math.max(x1, gs.x + gs.r); z0 = Math.min(z0, gs.z - gs.r * 0.87); z1 = Math.max(z1, gs.z + gs.r * 0.87);
+      rmax = Math.max(rmax, gs.r);
+    }
+    if (!Number.isFinite(x0)) return;
+    // inside the overlays' frame (info / banner row on top, zoom column right, quick column left), and a
+    // single sector is never blown up beyond half the map
+    const availW = Math.max(120, this.w - 150), availH = Math.max(100, this.h - 120);
+    let sc = Math.min(availW / (x1 - x0), availH / (z1 - z0));
+    sc = Math.min(sc, 0.5 * Math.min(this.w, this.h) / (2 * rmax));
+    this.gview = { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, scale: clampScale(sc, "galaxy") };
+    this.autoZoom = this.autoZoom || {}; this.autoZoom.galaxy = false;
+    if (this.cam !== "manual") this.prevCam = this.cam;
+    this.cam = "manual"; this.manualUntil = Infinity;         // stays put until the highlight is cleared
+    this.lastInteract = performance.now();
+    this.dirty = true;
+  }
+  clearHighlight() {
+    if (!this.hl) return;
+    this.hl = null;
+    if (this.cam === "manual" && this.manualUntil === Infinity && (this.cfg.ret ?? 8) > 0) this.toManual();   // the normal timed return again
+    this._fbText = null; this.dirty = true;
+    this.emit("maphighlight", []);
+  }
+  // ---------------------------------------------------------------- host layout (v1.4.1, mobile shell)
+  // Insets: bands along the container's edges the map keeps its overlays out of (a host's top bar, a side
+  // drawer), in container px. Every overlay is placed inside them, labels / edge indicators keep clear of
+  // them. The device's own `env(safe-area-inset-bottom)` is added to the bottom band by the map itself.
+  setInsets(ins) {
+    const n = (v) => (Number.isFinite(+v) && +v > 0 ? +v : 0);
+    const i = ins || {};
+    this.insets = { top: n(i.top), right: n(i.right), bottom: n(i.bottom), left: n(i.left) };
+    this.root.classList.toggle("x4map-insets", !!ins);     // the host's own CSS offsets step aside (map.css)
+    if (this.w) this.layoutOverlays();
+    this.dirty = true;
+  }
+  // Reserved rectangles: areas a host draws its own controls over (e.g. a thumb cluster), container px
+  // [{x, y, w, h}]. Labels and edge indicators avoid them; the scale bar, back-to-ship button, mini galaxy
+  // and zoom column move out of their way; overlayRects() lists them as reserved0, reserved1, ...
+  setReserved(rects) {
+    this.reserved = (rects || []).filter((r) => r && [r.x, r.y, r.w, r.h].every(Number.isFinite) && r.w > 0 && r.h > 0)
+      .map((r) => ({ l: r.x, t: r.y, r: r.x + r.w, b: r.y + r.h }));
+    if (this.w) this.layoutOverlays();
+    this.dirty = true;
+  }
+  // The map's own zoom column: false hides it (a host with its own zoom buttons), { show, size } also sets
+  // the button size in px (default: by container size, 30-38 px)
+  setZoomButtons(opt) {
+    const o = typeof opt === "object" && opt !== null ? opt : { show: opt !== false };
+    this.zoomHidden = o.show === false;
+    this.zoomSize = Number.isFinite(+o.size) && +o.size >= 20 ? +o.size : null;
+    if (this.w) this.layoutOverlays();
+    this.dirty = true;
+  }
+  // the bands in effect: host insets + the device's bottom safe area (measured with an env() probe)
+  edges() {
+    const i = this.insets || { top: 0, right: 0, bottom: 0, left: 0 };
+    if (this._safeB === undefined || this._safeAt !== this.h) {
+      this._safeAt = this.h;
+      let v = 0;
+      try {
+        const pr = this.doc.createElement("div");
+        pr.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;height:0;padding-bottom:env(safe-area-inset-bottom, 0px)";
+        this.body.appendChild(pr); v = parseFloat(this.win.getComputedStyle(pr).paddingBottom) || 0; pr.remove();
+      } catch (e) { v = 0; }
+      this._safeB = v;
+    }
+    return { t: i.top, r: i.right, b: i.bottom + this._safeB, l: i.left };
+  }
+  // a rectangle {l,t,r,b} moved up / left until it is clear of the reserved rectangles
+  clearOfReserved(R, dir = "up") {
+    let r = { ...R };
+    for (let k = 0; k < 8; k++) {
+      const hit = (this.reserved || []).find((q) => r.l < q.r && r.r > q.l && r.t < q.b && r.b > q.t);
+      if (!hit) break;
+      if (dir === "up") { const d = r.b - (hit.t - 6); r = { l: r.l, r: r.r, t: r.t - d, b: r.b - d }; }
+      else { const d = r.r - (hit.l - 6); r = { l: r.l - d, r: r.r - d, t: r.t, b: r.b }; }
+    }
+    return r;
+  }
+
+  // quick filter column: does an object pass? Gates, the selected object, mission targets and alerted
+  // objects are always shown.
+  passesQuick(o, ship, gate) {
+    const cfg = this.cfg;
+    if (gate || o.mt) return true;
+    const kind = o.c === "station" ? cfg.qf_station : ship ? cfg.qf_ship : cfg.qf_deploy;
+    if (kind === false) return false;
+    const rel = (o.pl || o.o === "player") ? cfg.qf_own : (o.h || o.e) ? cfg.qf_hostile : cfg.qf_other;
+    return rel !== false;
+  }
+  setQuick(key, on, solo = false) {
+    const def = QUICK_FILTERS.find((q) => q.key === key);
+    if (!def) return;
+    if (solo) {       // only this one of its group; again = the whole group back
+      const grp = QUICK_FILTERS.filter((q) => q.group === def.group);
+      const alone = grp.every((q) => (this.cfg[q.key] !== false) === (q.key === key));
+      for (const q of grp) this.cfg[q.key] = alone ? true : q.key === key;
+    } else this.cfg[key] = on === undefined ? this.cfg[key] === false : !!on;
+    this.save(); this.syncQuick(); this.dirty = true;
+  }
+  syncQuick() {
+    for (const q of QUICK_FILTERS) {
+      const on = this.cfg[q.key] !== false;
+      const b = this.qfBtns && this.qfBtns[q.key];
+      if (b) { b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); b.style.opacity = on ? "" : "0.45"; }
+      const c = this.chips[q.key];
+      if (c) c.classList.toggle("on", on);
+    }
+  }
+  drawQuickIcons() {
+    if (!this.qfBtns) return;
+    for (const q of QUICK_FILTERS) {
+      const cv = this.qfBtns[q.key]._cv, g = cv.getContext("2d");
+      g.clearRect(0, 0, cv.width, cv.height);
+      g.save(); g.scale(cv.width / 20, cv.height / 20);
+      drawIcon(g, q.icon, 10, 10, 17, q.color ? holo(this.S.theme, q.color) : { r: 255, g: 255, b: 255 });
+      g.restore();
+    }
   }
 
   v() { return this.mode === "galaxy" ? this.gview : this.view; }
@@ -854,6 +1254,7 @@ export class MapView {
     return true;
   }
   auto() {
+    if (this.hl) { this.hl = null; this._fbText = null; this.emit("maphighlight", []); }
     this.cam = "follow"; this.manualUntil = 0; this.zoomBias = 1; this.focusObj = null;
     this.viewSector = null; this.watch(null);
     if (this.mode !== "sector") this.setMode("sector");
@@ -992,6 +1393,8 @@ export class MapView {
 
   onSelect(sel) {
     this.dirty = true;
+    if (this.hl) this.clearHighlight();                 // the next selection (or clearing it) ends the highlight
+    if (sel && sel.kind === "obj") this.ackAlert(String(sel.id));
     if (!sel) { if (this.cam === "focus") { this.cam = "follow"; this.focusObj = null; this.zoomBias = 1; } return; }
     if (sel.kind === "sector") { if (sel.from !== "galaxy") this.showSector(sel.id); return; }
     if (sel.from === "map") return;          // clicking on the map does not move the map
@@ -1107,6 +1510,12 @@ export class MapView {
   colorOf(o) {
     const S = this.S;
     const cur = S.player && S.player.object ? S.player.object.id : null;
+    const ui = (S.theme && S.theme.ui) || {};
+    // bridge 1.40 (BRIDGE-1.40-CONTRACT.md E): "mta" marks the ACTIVE mission's target, so a mission target
+    // without it is an inactive one - the game's holomap_inactivemissiontarget (amber_dark, = text_mission_inactive);
+    // "vis" = visitor, drawn in the game's visitor colour only with the visitor filter on (as in the game)
+    if (o && o.mt && !o.mta && this.bridge140()) return ui.holomap_inactivemissiontarget || INACTIVE_MISSION;
+    if (o && o.vis && this.cfg.visitors && !o.pl) return ui.holomap_visitor || holo(S.theme, "visitorcolor");
     return objColor(o, S.theme, { currentId: cur, factionColors: this.cfg.factioncol, factions: S.factions });
   }
   isLive() { const st = this.S.status; return (this.S.wsOpen === undefined || this.S.wsOpen) && !!st && st.game === "live"; }
@@ -1114,15 +1523,42 @@ export class MapView {
   // ---------------------------------------------------------------- animation loop
   frame(t) {
     if (this._dead) return;
-    this.raf = this.win.requestAnimationFrame((tt) => this.frame(tt));
+    // one pending animation frame at a time: a host / test calling frame() directly must not start a second
+    // loop (every direct call used to add one, so N calls drew the map N times per frame)
+    if (!this.raf) this.raf = this.win.requestAnimationFrame((tt) => { this.raf = 0; this.frame(tt); });
     if (!this.w || !this.h) { this.resize(); if (!this.w) return; }
     if (this.root.hidden || this.root.classList.contains("collapsed")) return;
+    const now = this._now = performance.now();
+    const reduced = this.motion.reduced = this.reducedMotion();
+    this.motion.setLive(this.isLive(), now);
+    this.syncAlerts(now);
+    // selection emphasis: everything else fades to DIM_ALPHA (eased, DIM_MS; at once with reduced motion)
+    const selId = this.mode === "sector" && this.S.selected && this.S.selected.kind === "obj" ? this.S.selected.id : null;
+    const pObj = this.S.player && this.S.player.object;
+    const selObj = selId !== null && ((!this.viewSector && pObj && pObj.id === selId) || this.objects().objs.some((o) => o.id === selId));
+    const dimTo = selObj ? DIM_ALPHA : 1;
+    let fading = false;
+    if (this.dimK !== dimTo) {
+      // (a fade that starts now starts with one frame's worth, however long the map was idle before)
+      const dt = this._dimTo !== dimTo ? 16 : Math.min(100, now - (this._lastFrameAt || now));
+      this._dimTo = dimTo;
+      this.dimK = reduced ? dimTo : this.dimK + (dimTo - this.dimK) * (1 - Math.exp(-dt / (DIM_MS / 3)));
+      if (Math.abs(this.dimK - dimTo) < 0.01) this.dimK = dimTo;
+      fading = true;
+    }
+    this._lastFrameAt = now;
     const anim = this.updateCamera();
-    if (!this.dirty && !anim && !this.pulses.size) return;
-    this.dirty = false;
+    // every frame while something moves or animates: gliding ships, alert pulses, discovery highlights
+    const fx = !reduced && (this.alerts.size > 0 || this.fresh.size > 0 || this.freshSectors.size > 0);
+    if (!this.dirty && !anim && !fx && !fading && !this._moving) return;
+    this.dirty = false; this._moving = false;
     const g = this.ctx2d;
     g.clearRect(0, 0, this.w, this.h);
     if (this.mode === "galaxy") this.drawGalaxy(g, t); else this.drawSector(g, t);
+    const ms = performance.now() - now;
+    this.frameMs = this.frameMs ? this.frameMs * 0.9 + ms * 0.1 : ms;
+    this.frames = (this.frames || 0) + 1;
+    if (ms > (this.frameMax || 0) || now - (this._fmAt || 0) > 1000) { this.frameMax = ms; this._fmAt = now; }
   }
 
   updateCamera() {
@@ -1167,7 +1603,11 @@ export class MapView {
     // B7: the banner's text variants, longest first; each later one drops the least important part
     // (fitBanner shows the longest that fits, so the text is never cut mid-word)
     let vars, cls;
-    if (this.cam === "follow" && !this.viewSector) {
+    if (this.hl && this.mode === "galaxy") {
+      const n = this.hl.ids.size;
+      vars = this.hl.label ? [T("map.hl.label", { label: this.hl.label, n }), T("map.hl.short", { label: this.hl.label })] : [T("map.hl", { n })];
+      cls = "focus";
+    } else if (this.cam === "follow" && !this.viewSector) {
       if (this.mode === "galaxy") vars = [T("map.follow", { name: p && p.sector ? p.sector.name : "" })];
       else {
         const where = p && p.where ? this.whereText(p.where) : "";
@@ -1201,7 +1641,6 @@ export class MapView {
     const icon = this.ov && this.ov.back === "icon";
     const bh = following || icon, ih = following || !icon;
     if (this.backBtn.hidden !== bh || this.backIcon.hidden !== ih) { this.backBtn.hidden = bh; this.backIcon.hidden = ih; this.layoutOverlays(); }
-    if (this.cam === "manual") this.dirty = true;
   }
 
   autoSector() {
@@ -1222,11 +1661,12 @@ export class MapView {
     } else if (this.cam === "focus") {
       const f = objs.find((o) => o.id === this.focusObj && has(o));
       const gf = f ? null : this.guidanceFocus(this.focusObj, sid);     // the guidance target ("show on map")
-      if (f) { center = [f.x, f.z]; pts.push(center); }
+      if (f) { const fm = isShip(f) ? this.mp(String(sid), f) : f; center = [fm.x, fm.z]; pts.push(center); }
       else if (gf) { center = gf; pts.push(center); }
       else return null;
     } else if (!this.viewSector && has(p)) {
-      center = [p.x, p.z];
+      const pmo = this.playerPos() || p;                  // follow what is drawn (the ship glides between snapshots)
+      center = [pmo.x, pmo.z];
       pts.push(center);
       const near = (cls) => {
         let best = null, bd = Infinity;
@@ -1289,45 +1729,73 @@ export class MapView {
   }
 
   // ---------------------------------------------------------------- radar coverage
-  radarSources(objs, inPlayer) {
+  // own radar circles; `drawn` = at the positions the objects are drawn at right now (motion model)
+  radarSources(objs, inPlayer, drawn = false) {
     const src = [];
-    for (const o of objs) if (o.pl && o.rr > 0 && o.x !== null && o.x !== undefined) src.push({ x: o.x, z: o.z, r: o.rr });
+    const grp = drawn ? String(this.currentSid()) : null;
+    for (const o of objs) if (o.pl && o.rr > 0 && o.x !== null && o.x !== undefined) {
+      if (drawn && isShip(o)) { const m = this.mp(grp, o); src.push({ x: m.x, z: m.z, r: o.rr }); }
+      else src.push({ x: o.x, z: o.z, r: o.rr });
+    }
     const p = this.S.player && this.S.player.object;
-    if (inPlayer && p && p.rr > 0 && p.x !== undefined && p.x !== null) src.push({ x: p.x, z: p.z, r: p.rr });
+    if (inPlayer && p && p.rr > 0 && p.x !== undefined && p.x !== null) {
+      const m = drawn ? this.playerPos() : p;
+      src.push({ x: m.x, z: m.z, r: p.rr });
+    }
     return src;
   }
   drawRadar(g, objs, inPlayer) {
-    const src = this.radarSources(objs, inPlayer);
+    const src = this.radarSources(objs, inPlayer, true);
     // "not seen": darker everywhere
     g.fillStyle = "rgba(0,3,10,0.55)";
     g.fillRect(0, 0, this.w, this.h);
     if (!src.length) return 0;
     const cell = radarCell(src);
-    // recompute the lit cells only when a source moved by more than a quarter cell
-    const key = cell + "|" + src.map((s) => Math.round(s.x / (cell / 4)) + "," + Math.round(s.z / (cell / 4)) + "," + s.r).sort().join(";");
+    // recompute the lit cells only when a source moved by more than half a cell (the coverage's own resolution;
+    // with gliding ships a finer key rebuilt the layer several times a second)
+    const key = cell + "|" + src.map((s) => Math.round(s.x / (cell / 2)) + "," + Math.round(s.z / (cell / 2)) + "," + s.r).sort().join(";");
     if (key !== this.radarCache.key) this.radarCache = { key, cells: hexCellsInRange(src, cell), cell };
     const { cells } = this.radarCache;
     const v = this.view;
     const rpx = (cell / Math.sqrt(3)) * v.scale * 1.02;      // pointy-top hex circumradius in px
     const col = holo(this.S.theme, "radarcolor");
-    const path = new Path2D();
+    const fill = rgb({ r: Math.min(255, col.r + 30), g: Math.min(255, col.g + 50), b: Math.min(255, col.b + 70) }, 0.26);
+    const line = rgb(col, 0.25);
+    // Phase E: the lit cells are rendered once into an offscreen layer (world-aligned) and only drawn with a
+    // transform per frame - thousands of hexagons per frame were 30-40 ms at 60 fps with gliding ships. The
+    // layer is rebuilt when the cells change, the colour changes or the zoom asks for a sharper resolution.
+    const want = Math.max(2, Math.min(24, Math.ceil(rpx * 1.25)));   // layer px per hex radius (screen px x 1.25)
+    let L = this._radarL;
+    const okRes = L && L.ppr >= Math.min(want, L.maxPpr) && L.ppr <= want * 3;
+    if (!L || L.key !== this.radarCache.key || L.fill !== fill || !okRes || L.stroke !== (rpx > 5)) {
+      const r0 = cell / Math.sqrt(3);
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const [cx, cz] of cells.values()) { if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cz < z0) z0 = cz; if (cz > z1) z1 = cz; }
+      x0 -= r0 * 1.1; x1 += r0 * 1.1; z0 -= r0 * 1.1; z1 += r0 * 1.1;
+      const maxPpr = Math.max(1, Math.floor(2048 / Math.max((x1 - x0) / r0, (z1 - z0) / r0)));   // the layer stays <= 2048 px
+      const ppr = Math.min(want, maxPpr), k = ppr / r0;                                           // layer px per metre
+      const doc = this.canvas.ownerDocument;
+      const off = (L && L.off) || doc.createElement("canvas");
+      off.width = Math.max(1, Math.ceil((x1 - x0) * k)); off.height = Math.max(1, Math.ceil((z1 - z0) * k));
+      const o = off.getContext("2d");
+      o.clearRect(0, 0, off.width, off.height);
+      const path = new Path2D(), rr = r0 * 1.02 * k;
+      for (const [cx, cz] of cells.values()) {
+        const x = (cx - x0) * k, y = (z1 - cz) * k;
+        if (rr < 1.2) { path.rect(x - 1, y - 1, 2, 2); continue; }
+        for (let q = 0; q < 6; q++) { const an = Math.PI / 3 * q + Math.PI / 6; const px = x + rr * Math.cos(an), py = y + rr * Math.sin(an); if (q) path.lineTo(px, py); else path.moveTo(px, py); }
+        path.closePath();
+      }
+      o.fillStyle = fill; o.fill(path);
+      if (rpx > 5) { o.strokeStyle = line; o.lineWidth = Math.max(1, ppr / Math.max(1, rpx)); o.stroke(path); }
+      L = this._radarL = { key: this.radarCache.key, fill, stroke: rpx > 5, ppr, maxPpr, k, x0, z1, off, n: cells.size };
+    }
+    const [sx, sy] = this.toScreen(L.x0, L.z1), f = v.scale / L.k;
+    g.drawImage(L.off, sx, sy, L.off.width * f, L.off.height * f);
+    // the number of lit cells in view (tests / diagnostics)
     const [wx0, wz1] = this.toWorld(-rpx * 2, -rpx * 2), [wx1, wz0] = this.toWorld(this.w + rpx * 2, this.h + rpx * 2);
     let n = 0;
-    for (const [cx, cz] of cells.values()) {
-      if (cx < wx0 || cx > wx1 || cz < wz0 || cz > wz1) continue;
-      const [x, y] = this.toScreen(cx, cz);
-      if (rpx < 1.2) { path.rect(x - 1, y - 1, 2, 2); n++; continue; }
-      for (let k = 0; k < 6; k++) {
-        const a = Math.PI / 3 * k + Math.PI / 6;
-        const px = x + rpx * Math.cos(a), py = y + rpx * Math.sin(a);
-        if (k === 0) path.moveTo(px, py); else path.lineTo(px, py);
-      }
-      path.closePath();
-      n++;
-    }
-    g.fillStyle = rgb({ r: Math.min(255, col.r + 30), g: Math.min(255, col.g + 50), b: Math.min(255, col.b + 70) }, 0.26);
-    g.fill(path);
-    if (rpx > 5) { g.strokeStyle = rgb(col, 0.25); g.lineWidth = 1; g.stroke(path); }
+    for (const [cx, cz] of cells.values()) if (cx >= wx0 && cx <= wx1 && cz >= wz0 && cz <= wz1) n++;
     return n;
   }
 
@@ -1355,6 +1823,21 @@ export class MapView {
     const sel = S.selected && S.selected.kind === "obj" ? S.selected.id : null;
     const tg = S.player && S.player.target;
     const now = performance.now();
+    const grp = String(sid);                          // this sector's motion group
+    const pm = inPlayer && p ? this.playerPos() : null;        // where the player's ship is drawn right now
+    // selection emphasis: the selected object, what its orders point at, mission targets, alerted objects
+    // and the player stay lit; everything else is drawn at dimK (eased in frame())
+    const selObj = sel ? (objs.find((o) => o.id === sel) || (inPlayer && p && p.id === sel ? p : null)) : null;
+    this._selHere = !!selObj;
+    const dim = selObj ? this.dimK : 1;
+    let lit = null;
+    if (selObj) {
+      lit = new Set([sel]);
+      const det = S.details && S.details[sel];
+      for (const ord of (det && det.orders) || []) if (ord && ord.pt && ord.pt.id) lit.add(String(ord.pt.id));
+      if (det && det.tg) lit.add(String(det.tg));
+      if (tg && tg.id && p && p.id === sel) lit.add(tg.id);
+    }
     const visW = this.w / v.scale;                   // visible width in metres
     const lblMode = this.cfg.labels;
     const nameZoom = visW < 70000, stationZoom = visW < 400000;
@@ -1377,17 +1860,38 @@ export class MapView {
     const labels = this._labelReq;
     let nNpc = 0, nOwn = 0, nHostile = 0, nOwnerless = 0;
     const many = sorted.length > 250;
-    const still = !!(this.win.matchMedia && this.win.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const still = this.reducedMotion();
     this.lastOwnerless = [];
+    this.lastAlerts = []; this.lastFresh = []; this.lastDimmed = 0;
     const P = LABEL_PRI;
+    const hostileCol = holo(th, "hostilecolor");
+    const edgeAlerts = [];
+    const sw = this.w, sh = this.h;
     for (const o of sorted) {
       if (p && inPlayer && o.id === p.id) continue;
       const ship = isShip(o);
       const ownerless = isOwnerlessShip(o);
       const mark = ownerless && this.cfg.ownerless !== false;
+      const alert = this.alerts.size ? this.alerts.get(o.id) : undefined;
       if (ship && !o.pl && !this.cfg.npc && o.id !== sel && !mark) continue;
-      const [x, y] = this.toScreen(o.x, o.z);
-      if (x < -40 || y < -40 || x > this.w + 40 || y > this.h + 40) continue;
+      const gate = o.c === "gate" || o.c === "highwayentrygate";
+      // quick filters (kind / relation column); the selected and alerted objects are always drawn
+      if (o.id !== sel && !alert && !this.passesQuick(o, ship, gate)) continue;
+      // where it is drawn: ships glide between snapshots (motion model). Far off screen: not interpolated.
+      let x = (o.x - v.cx) * v.scale + sw / 2, y = sh / 2 - (o.z - v.cz) * v.scale;
+      let wyaw = o.yaw;
+      if (x < -160 || y < -160 || x > sw + 160 || y > sh + 160) {
+        if (alert) edgeAlerts.push({ o, x, y, a: alert });
+        continue;
+      }
+      if (ship) {
+        const m = this.mp(grp, o);
+        x = (m.x - v.cx) * v.scale + sw / 2; y = sh / 2 - (m.z - v.cz) * v.scale; wyaw = m.yaw;
+      }
+      if (x < -40 || y < -40 || x > sw + 40 || y > sh + 40) {
+        if (alert) edgeAlerts.push({ o, x, y, a: alert });
+        continue;
+      }
       if (ship) { if (o.pl) nOwn++; else nNpc++; if (o.h) nHostile++; }
       if (ownerless) nOwnerless++;
       // inactive jump gates in the game map's own inactive colour (holomap_inactivejumpgate)
@@ -1395,10 +1899,12 @@ export class MapView {
       if (gateOff) this.lastInactiveGates++;
       const col = gateOff ? INACTIVE_GATE : this.colorOf(o);
       const size = iconSize(o, scale);
-      const rot = this.cfg.rotate && ship && typeof o.yaw === "number" ? this.heading(o.yaw) : 0;
+      const rot = this.cfg.rotate && ship && typeof wyaw === "number" ? this.heading(wyaw) : 0;
+      const dimmed = dim < 1 && !lit.has(o.id) && !alert && !o.mt;
+      if (dimmed) { g.globalAlpha = dim; this.lastDimmed++; }
       drawIcon(g, iconFor(o), x, y, size, col, rot);
-      const important = o.id === sel || (tg && tg.id === o.id) || (this.hover && this.hover.id === o.id);
-      const gate = o.c === "gate" || o.c === "highwayentrygate";
+      const fresh = this.fresh.size ? this.fresh.get(o.id) : undefined;
+      const important = o.id === sel || (tg && tg.id === o.id) || (this.hover && this.hover.id === o.id) || !!alert || fresh !== undefined;
       // the object's priority for labels and for its icon (a label never covers a more important icon)
       const pri = important ? P.selected : o.mt ? P.mission : gate ? P.gate : mark ? P.ownerless : o.pl ? P.own : o.c === "station" ? P.station : ship ? P.ship : P.other;
       if (mark) {
@@ -1417,35 +1923,42 @@ export class MapView {
             gg.font = `bold 9px ${FONT}`; gg.fillStyle = "#0b1600"; gg.fillText(txt, pos[0] + 4, pos[1] + 9);
             gg.restore();
           },
-          onPlace: (r) => { rec.badge = r.box; } });
+          alpha: dimmed ? dim : 1, onPlace: (r) => { rec.badge = r.box; } });
       }
       if (this.cfg.hull && o.hull !== undefined && o.hull !== null && (ship || o.c === "station") && (important || nameZoom || (!many && o.pl))) {
         hullBar(g, x, y - size / 2 - 5, Math.max(14, size * 0.9), o.hull, o.shield, th);
       }
-      const pu = this.pulses.get(o.id);
-      if (pu) {
-        if (pu < now) this.pulses.delete(o.id);
-        else { const ph = (now % 1000) / 1000; g.strokeStyle = `rgba(255,70,70,${1 - ph})`; g.lineWidth = 2; g.beginPath(); g.arc(x, y, size / 2 + 4 + ph * 18, 0, Math.PI * 2); g.stroke(); }
+      if (dimmed) g.globalAlpha = 1;
+      if (alert) {
+        alertRing(g, x, y, size / 2 + 5, hostileCol, now - alert.since, still);
+        drawIcon(g, "mapob_alert", x + size / 2 + 3, y - size / 2 - 3, 13, hostileCol);
+        this.lastAlerts.push({ id: o.id, x, y });
+        if (x < 6 || y < 6 || x > sw - 6 || y > sh - 6) edgeAlerts.push({ o, x, y, a: alert });
       }
-      this.hit.push({ x, y, r: size / 2 + (mark ? 9 : 3), o, pri });
+      if (fresh !== undefined) {
+        const age = now - fresh;
+        if (age < FRESH_MS) { freshRing(g, x, y, size / 2 + 4, this.look.select, age / FRESH_MS, still); this.lastFresh.push({ id: o.id, x, y, k: age / FRESH_MS }); }
+      }
+      this.hit.push({ x, y, r: size / 2 + (mark ? 9 : 3), o, pri, dim: dimmed });
       // name candidates (rule: see placeLabels)
       if (mark) {
         labels.push({ o: o.id, x, y, isz: size + 14, always: true, ownerless: true, col: OWNERLESS_COLOR, pri: important ? P.selected : P.ownerless,
-                      text: o.n || this.className(o.c) || T("map.unknown") });
+                      text: o.n || this.className(o.c) || T("map.unknown"), alpha: dimmed ? dim : 1 });
       } else if (gate && !gateOff) {
         // M8: jump gate / accelerator / superhighway names (= destination sector) at every zoom level;
         // an inactive gate has no destination: it is named like any other object (below), never "Unknown sector"
         const dn = o.ds ? this.sectorName(o.ds) : null;
         labels.push({ o: o.id, x, y, isz: size, always: true, gate: true, col, pri: important ? P.selected : P.gate,
-                      text: dn && dn !== T("map.unknown") && dn !== "?" ? dn : T("map.gate.unknownDest") });
+                      text: dn && dn !== T("map.unknown") && dn !== "?" ? dn : T("map.gate.unknownDest"), alpha: dimmed ? dim : 1 });
       } else if (lblMode !== "off" || important) {
         const txt = o.n || this.className(o.c) || "";
         // an inactive gate's name: the game's inactive text colour (the icon's grey_32 is too dark to read)
-        const lcol = gateOff ? ((th && th.ui && th.ui.text_inactive) || { r: 128, g: 128, b: 128 }) : col;
-        if (txt) labels.push({ o: o.id, x, y, isz: size, col: lcol, text: txt, important, pri });
+        // (bridge 1.40 "nl": the name is not unlocked - the game lists it in text_inactive as well)
+        const lcol = gateOff || o.nl ? ((th && th.ui && th.ui.text_inactive) || UNKNOWN_OBJECT) : col;
+        if (txt) labels.push({ o: o.id, x, y, isz: size, col: lcol, text: txt, important, pri, alpha: dimmed ? dim : 1 });
       }
     }
-    const pAt = inPlayer && p && p.x !== null && p.x !== undefined ? this.toScreen(p.x, p.z) : null;
+    const pAt = pm ? this.toScreen(pm.x, pm.z) : null;
     // the info box first (it may change size), then this frame's collision field: overlays, icons, markers
     this.drawInfo(sec, sc, nOwn, nNpc, nHostile, nOwnerless);
     this.miniWillDraw = !!(this.cfg.mini && this.miniRect && sec);
@@ -1467,11 +1980,26 @@ export class MapView {
     if (sel && !(this._gdEdge && this._gdEdge.id === sel)) {
       const so = objs.find((o) => o.id === sel && o.x !== null && o.x !== undefined) || (inPlayer && p && p.id === sel && pAt ? p : null);
       if (so) {
-        const [sx, sy] = this.toScreen(so.x, so.z);
+        const sm = so === p ? pm : isShip(so) ? this.mp(grp, so) : so;
+        const smx = sm.x, smz = sm.z;
+        const [sx, sy] = this.toScreen(smx, smz);
         const nm = so.n || so.name || this.className(so.c || so.class) || T("map.unknown");
-        const d = inPlayer && p && so !== p && typeof p.x === "number" ? Math.hypot(so.x - p.x, so.z - p.z) : null;
+        const d = pm && so !== p ? Math.hypot(smx - pm.x, smz - pm.z) : null;
         edges.push({ key: "sel", id: sel, sx, sy, col: this.look.select, text: d !== null ? T("map.edge.label", { name: nm, dist: this.fmtKmAlways(d) }) : nm,
                      tip: nm + T("map.edge.tip"), go: () => this.panTo(sel, so.x, so.z) });
+      }
+    }
+    // own property under attack, off screen: an indicator in the hostile colour (nearest three)
+    if (edgeAlerts.length) {
+      const cxs = sw / 2, cys = sh / 2;
+      edgeAlerts.sort((a, b) => Math.hypot(a.x - cxs, a.y - cys) - Math.hypot(b.x - cxs, b.y - cys));
+      for (const ea of edgeAlerts.slice(0, 3)) {
+        const o = ea.o, nm = o.n || this.className(o.c) || T("map.unknown");
+        const wx = v.cx + (ea.x - sw / 2) / v.scale, wz = v.cz - (ea.y - sh / 2) / v.scale;
+        const d = pm ? Math.hypot(wx - pm.x, wz - pm.z) : null;
+        const txt = T("map.alert.edge", { name: nm });
+        edges.push({ key: "alert:" + o.id, id: o.id, sx: ea.x, sy: ea.y, col: rgb(hostileCol), text: d !== null ? T("map.edge.label", { name: txt, dist: this.fmtKmAlways(d) }) : txt,
+                     tip: txt + T("map.edge.tip"), go: () => { this.panTo(o.id, wx, wz); this.select({ kind: "obj", id: o.id, from: "map", obj: o, sid: this.currentSid() }); } });
       }
     }
     for (const L of this.edgeIndicators(g, F, edges)) labels.push(L);
@@ -1481,17 +2009,21 @@ export class MapView {
     if (pAt) {
       const [px, py] = pAt;
       const col = holo(th, "currentplayershipcolor");
-      const ph = (performance.now() % 1800) / 1800;
-      g.strokeStyle = `rgba(255,255,255,${0.75 - ph * 0.6})`; g.lineWidth = 2;
-      g.beginPath(); g.arc(px, py, 17 + ph * 12, 0, Math.PI * 2); g.stroke();
+      const ph = still ? 0 : (performance.now() % 1800) / 1800;
+      if (!still) {
+        g.strokeStyle = `rgba(255,255,255,${0.75 - ph * 0.6})`; g.lineWidth = 2;
+        g.beginPath(); g.arc(px, py, 17 + ph * 12, 0, Math.PI * 2); g.stroke();
+      }
       g.strokeStyle = "rgba(255,255,255,0.95)"; g.lineWidth = 1.5; g.beginPath(); g.arc(px, py, 16, 0, Math.PI * 2); g.stroke();
       const mode = S.player.where ? S.player.where.mode : "pilot";
       const pobj = { c: p.class, ic: p.ic, pl: true, id: p.id, p: null };
       if (mode === "station" || mode === "aboard" || mode === "spacesuit") { g.fillStyle = rgb(col); g.beginPath(); g.arc(px, py, 6, 0, Math.PI * 2); g.fill(); }
-      else drawIcon(g, iconFor(pobj), px, py, 24 * scale, col, typeof p.yaw === "number" && this.cfg.rotate ? this.heading(p.yaw) : 0);
+      else drawIcon(g, iconFor(pobj), px, py, 24 * scale, col, typeof pm.yaw === "number" && this.cfg.rotate ? this.heading(pm.yaw) : 0);
+      const pal = this.alerts.size ? this.alerts.get(p.id) : undefined;       // the player's own ship under attack
+      if (pal) { alertRing(g, px, py, 21, hostileCol, now - pal.since, still); this.lastAlerts.push({ id: p.id, x: px, y: py }); }
       if (this.cfg.hull && p.hull !== undefined) hullBar(g, px, py - 24, 26, p.hull, p.shield, th);
       this.hit.push({ x: px, y: py, r: 16, o: { ...p, c: p.class, n: p.name, pl: true }, pri: P.player });
-      this.dirty = true;   // pulse animation
+      if (!still) this.dirty = true;   // pulse animation (none with reduced motion)
     }
     // selection: the game's corner brackets
     if (sel) {
@@ -1666,6 +2198,8 @@ export class MapView {
         g.strokeStyle = "rgba(220,232,245,0.55)"; g.lineWidth = 1;
         g.beginPath(); g.moveTo(L.x, L.y); g.lineTo(Math.max(box[0], Math.min(box[2], L.x)), Math.max(box[1], Math.min(box[3], L.y))); g.stroke();
       }
+      const la = L.alpha !== undefined && L.alpha < 1;
+      if (la) g.globalAlpha = L.alpha;
       if (L.draw) L.draw(g, pos, box, txt, w);
       else {
         if (L.always || L.bg) {
@@ -1675,6 +2209,7 @@ export class MapView {
         text(g, txt, pos[0], pos[1], typeof L.col === "string" ? L.col : rgb(L.col), size, true);
         if (L.sub) text(g, L.sub, pos[0], pos[1] + 15, L.subCol || "#e8eef7", 11, true);
       }
+      if (la) g.globalAlpha = 1;
       const rec = { text: txt, full: L.text, x: pos[0], y: pos[1], box, leader, id: L.o === undefined ? null : L.o, kind: L.kind || "obj", pri: L.pri,
                     gate: !!L.gate, ownerless: !!L.ownerless, always: !!L.always || (L.kind || "obj") !== "obj" };
       placed.push(rec);
@@ -1710,7 +2245,7 @@ export class MapView {
       F.add(ab(), "reserved", null, 0);
       const hit = { key: it.key, arrow: ab(), label: null, x, y, ux: e.ux, uy: e.uy, text: it.text, tip: it.tip || it.text, go: it.go };
       this.edgeHits.push(hit);
-      labels.push({ kind: "edge", o: "edge:" + it.key, x, y, isz: 20, text: it.text, col: it.col, pri: LABEL_PRI.edge, forced: true, bg: true, exact: true, near: true,
+      labels.push({ kind: "edge", o: "edge:" + it.key, x, y, isz: 20, text: it.text, col: it.col, pri: LABEL_PRI.edge, forced: true, bg: true, exact: true, noLeader: true,
         // on the inner side of the arrow first, then above / below it, always clamped into the canvas
         cands: (w) => {
           const clampX = (lx) => Math.max(6, Math.min(this.w - w - 6, lx));
@@ -1769,7 +2304,9 @@ export class MapView {
     const a = Math.max(sectorHexApothem(pts, this.radarSources(objs, inPlayer)), st.resA || 0);
     st.target = st.source === "approx" ? Math.max(st.target, a) : a;
     st.cx = 0; st.cz = 0; st.source = "approx";
-    st.contested = !!(si && si.contested);
+    // contested: MD sector.iscontested (sector info) or, bridge 1.40, the player message's sector.ct
+    const pl = this.S.player;
+    st.contested = !!(si && si.contested) || !!(pl && pl.sector && String(pl.sector.id) === sid && pl.sector.ct);
     if (!st.shown) { st.shown = st.target; st.scx = st.cx; st.scz = st.cz; }
     this.secHex.set(sid, st);
     return st;
@@ -1866,7 +2403,8 @@ export class MapView {
     const T = this.t;
     const p = S.player && S.player.object;
     const th = S.theme;
-    const pp = inPlayer && p && p.x !== undefined && p.x !== null ? this.toScreen(p.x, p.z) : null;
+    const pmo = inPlayer && p ? this.playerPos() : null;      // drawn (gliding) position
+    const pp = pmo ? this.toScreen(pmo.x, pmo.z) : null;
     // route / order / distance labels are placed with all other labels (placeLabels): next to their point,
     // flipped to the other side near an edge / an overlay, dropped when there is no room
     const req = this._labelReq || (this._labelReq = []);
@@ -1879,7 +2417,8 @@ export class MapView {
       const o = objs.find((x) => x.id === sel) || (p && p.id === sel ? p : null);
       if (o && o.x !== undefined && o.x !== null) {
         const col = holo(th, "playercolor");
-        let [lx, ly] = this.toScreen(o.x, o.z);
+        const om = o === p ? (pmo || o) : isShip(o) ? this.mp(String(sid), o) : o;
+        let [lx, ly] = this.toScreen(om.x, om.z);
         g.save(); g.setLineDash([6, 4]); g.lineWidth = 1.6;
         det.orders.forEach((ord, i) => {
           if (!ord.pt || ord.pt.s !== String(sid)) return;
@@ -1898,7 +2437,9 @@ export class MapView {
     // soft target
     const tg = S.player.target;
     if (tg && tg.x !== undefined && tg.x !== null && tg.sector === sid) {
-      const [tx, ty] = this.toScreen(tg.x, tg.z);
+      const to = objs.find((o) => o.id === tg.id);              // the target glides with its scan object
+      const tm = to && isShip(to) ? this.mp(String(sid), to) : tg;
+      const [tx, ty] = this.toScreen(tm.x, tm.z);
       g.save(); g.strokeStyle = "rgba(255,255,255,0.55)"; g.lineWidth = 1.2; g.setLineDash([3, 4]);
       g.beginPath(); g.moveTo(pp[0], pp[1]); g.lineTo(tx, ty); g.stroke(); g.restore();
       lineLabel(this.fmtDist(tg.dist), (pp[0] + tx) / 2, (pp[1] + ty) / 2, "rgba(255,255,255,0.85)", LABEL_PRI.selected + 0.7);
@@ -1919,7 +2460,8 @@ export class MapView {
     const M = guidanceModel(S);
     if (!M || M.off || M.pending) return;
     const p = S.player && S.player.object;
-    const from = inPlayer && p && typeof p.x === "number" && typeof p.z === "number" ? [p.x, p.z] : null;
+    const pmo = inPlayer && p ? this.playerPos() : null;
+    const from = pmo ? [pmo.x, pmo.z] : null;
     const { runs, end } = guidanceRuns(M, sid, from);
     const col = holo(S.theme, "missioncolor");
     const segs = [], screen = [];
@@ -2258,8 +2800,34 @@ export class MapView {
     }
     // 6. markers and names, all inside their own sector hexagon
     const pc = holo(S.theme, "playercolor");
+    if (this.hl && this.hl.fit) this.fitHighlight();
+    const gnow = this._now, still = this.reducedMotion(), hostileCol = holo(S.theme, "hostilecolor");
+    // sectors with own property under attack (the alert's sector, the property list or a scan tells where)
+    let alertSecs = null;
+    if (this.alerts.size) {
+      alertSecs = new Map();
+      for (const [id, a] of this.alerts) { const sid = this.alertSector(id, a); if (sid) alertSecs.set(sid, Math.min(alertSecs.get(sid) ?? Infinity, a.since)); }
+    }
+    this.lastHighlight = []; this.lastAlertSectors = []; this.lastFreshSectors = [];
     for (const h of this.ghit) {
       const { x, y, r, s } = h;
+      if (this.hl && this.hl.ids.has(s.id)) {            // highlightSectors: outlined in the selection colour
+        g.save(); g.fillStyle = this.look.select; g.globalAlpha = 0.1; hexPath(g, x, y, r * 0.96); g.fill();
+        g.globalAlpha = 1; g.strokeStyle = this.look.select; g.lineWidth = 3; hexPath(g, x, y, r * 0.96); g.stroke(); g.restore();
+        this.lastHighlight.push({ id: s.id, x, y, r });
+      }
+      if (alertSecs && alertSecs.has(s.id)) {
+        g.save(); g.strokeStyle = rgb(hostileCol); g.lineWidth = 3; hexPath(g, x, y, r * 0.9); g.stroke();
+        if (!still) { const ph = ((gnow - alertSecs.get(s.id)) % 1000 + 1000) % 1000 / 1000; g.globalAlpha = 1 - ph; g.lineWidth = 2; hexPath(g, x, y, r * (0.9 + 0.14 * (1 - (1 - ph) * (1 - ph)))); g.stroke(); }
+        g.restore();
+        if (r > 16) drawIcon(g, "mapob_alert", x, y + r * 0.42, Math.max(11, Math.min(18, r * 0.4)), hostileCol);
+        this.lastAlertSectors.push({ id: s.id, x, y, r });
+      }
+      const fr = this.freshSectors.size ? this.freshSectors.get(s.id) : undefined;
+      if (fr !== undefined && gnow - fr < FRESH_MS) {
+        freshRing(g, x, y, r, this.look.select, (gnow - fr) / FRESH_MS, still, true);
+        this.lastFreshSectors.push({ id: s.id, k: (gnow - fr) / FRESH_MS });
+      }
       const spot = sectorMarkerSpots(r);
       const n = own.get(s.id) || 0, ns = ownSt.get(s.id) || 0;
       if ((n || ns) && r > 18) {
@@ -2268,10 +2836,10 @@ export class MapView {
                                   cands: () => [[x + spot.count.textX, y + spot.count.textY]] });
       }
       if (s.id === ps) {
-        const ph = (performance.now() % 2000) / 2000;
+        const ph = still ? 0 : (performance.now() % 2000) / 2000;
         g.strokeStyle = "#ffffff"; g.lineWidth = 2.5; hexPath(g, x, y, r * (0.95 + 0.04 * Math.sin(ph * Math.PI * 2))); g.stroke(); g.lineWidth = 1;
         drawIcon(g, iconFor({ c: S.player.object && S.player.object.class, ic: S.player.object && S.player.object.ic }), x, y, spot.player.size, holo(S.theme, "currentplayershipcolor"));
-        this.dirty = true;
+        if (!still) this.dirty = true;
       }
       if (this.viewSector === s.id) { g.strokeStyle = "rgba(255,255,255,0.8)"; g.setLineDash([4, 3]); hexPath(g, x, y, r * 0.88); g.stroke(); g.setLineDash([]); }
       const sel = S.selected;
@@ -2289,7 +2857,7 @@ export class MapView {
         const gtarget = this.lastGalaxyGuidance && this.lastGalaxyGuidance.targetSid === s.id;
         const lx0 = x - tw / 2, ly0 = y + spot.label.y;
         labels.push({ kind: "sector", o: "s" + s.id, x, y, text: name, size: fs, col: s.id === ps ? "#ffffff" : "rgba(225,234,246,0.92)",
-                      pri: s.id === ps ? P.player : gsel ? P.selected : gtarget ? P.mission : P.station, exact: true, cands: () => [[lx0, ly0]] });
+                      pri: s.id === ps ? P.player : gsel || (this.hl && this.hl.ids.has(s.id)) ? P.selected : gtarget ? P.mission : P.station, exact: true, cands: () => [[lx0, ly0]] });
       }
     }
     // the player's sector before the galaxy message reports it (M6): estimated, dashed
@@ -2324,6 +2892,16 @@ export class MapView {
     if (gsel && !(GG && GG.targetSid === String(S.selected.id))) {
       const [sx, sy] = this.toScreen(gsel.x, gsel.z), nm = this.sectorName(S.selected.id);
       edges.push({ key: "sel", id: String(S.selected.id), sx, sy, col: this.look.select, text: nm, tip: nm + T("map.edge.tip"), go: centre(gsel) });
+    }
+    if (alertSecs) {
+      let k = 0;
+      for (const sid of alertSecs.keys()) {
+        const gs = geo.sectors.get(sid);
+        if (!gs || k >= 3) continue;
+        k++;
+        const [sx, sy] = this.toScreen(gs.x, gs.z), txt = T("map.alert.sector", { name: this.sectorName(sid) });
+        edges.push({ key: "alert:" + sid, id: sid, sx, sy, col: rgb(hostileCol), text: txt, tip: txt + T("map.edge.tip"), go: centre(gs) });
+      }
     }
     for (const L of this.edgeIndicators(g, F, edges)) labels.push(L);
     this.placeLabels(g, F, labels, "galaxy");
@@ -2399,6 +2977,7 @@ export class MapView {
     if (best) { this.select({ kind: "obj", id: best.id, from: "map", obj: best, sid: this.currentSid() }); return; }
     // the guidance target marker: select the target (Details shows it)
     const gt = this.guidanceAt(sx, sy) === "marker" ? this.gdHit.target : null;
+    if (!gt && this.S.selected && this.S.selected.kind === "obj") { this.select(null); return; }     // empty space: selection off
     if (gt && gt.id) {
       const M = guidanceModel(this.S);
       this.select({ kind: "obj", id: gt.id, from: "map", sid: gt.s,
@@ -2429,6 +3008,30 @@ export function missionMarker(g, x, y, r, col) {
   dia(); g.strokeStyle = "rgba(0,0,0,0.6)"; g.lineWidth = 4; g.stroke();
   dia(); g.strokeStyle = rgb(col); g.lineWidth = 2; g.stroke();
   g.fillStyle = rgb(col); g.beginPath(); g.arc(x, y, Math.max(1.5, r * 0.18), 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+// Own property under attack (phase E): a steady ring in the game's hostile colour plus one that expands and
+// fades once a second - the map's alert pulse. Reduced motion: the steady ring alone.
+export function alertRing(g, x, y, r, col, age, still = false) {
+  g.save();
+  g.lineWidth = 4; g.strokeStyle = "rgba(0,0,0,0.6)"; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 2; g.strokeStyle = rgb(col); g.stroke();
+  if (!still) {
+    const ph = ((age % 1000) + 1000) % 1000 / 1000, e = 1 - (1 - ph) * (1 - ph);      // ease-out
+    g.globalAlpha = 1 - ph; g.lineWidth = 2;
+    g.beginPath(); g.arc(x, y, r + 3 + e * 20, 0, Math.PI * 2); g.stroke();
+  }
+  g.restore();
+}
+// A new discovery (gate / station; hexagon for a sector): ONE ring that grows a little and fades (k 0..1).
+// Reduced motion: the ring keeps its size and only fades.
+export function freshRing(g, x, y, r, col, k, still = false, hex = false) {
+  const e = 1 - (1 - k) * (1 - k) * (1 - k);
+  const rr = still ? r + 4 : r + 4 + e * (hex ? r * 0.12 : 18);
+  g.save();
+  g.globalAlpha = Math.max(0, 1 - k) * 0.9; g.strokeStyle = col; g.lineWidth = 2.5;
+  if (hex) hexPath(g, x, y, rr); else { g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); }
+  g.stroke();
   g.restore();
 }
 // Abandoned (ownerless) ship marker: a dark halo + dashed chartreuse ring that slowly turns and

@@ -25,6 +25,10 @@ typedef struct { TickerCacheID id; double time; const char* category; const char
 typedef struct { MessageID id; double time; const char* category; const char* title; const char* text; const char* source; UniverseID sourcecomponent; const char* interaction; UniverseID interactioncomponent; const char* interactiontext; const char* interactionshorttext; const char* cutscenekey; const char* entityname; const char* factionname; int64_t money; int64_t bonus; bool highlighted; bool isread; } MessageInfo;
 typedef struct { double time; int64_t money; int64_t entryid; const char* eventtype; const char* eventtypename; UniverseID partnerid; const char* partnername; const char* partneridcode; int64_t tradeentryid; const char* tradeeventtype; const char* tradeeventtypename; UniverseID buyerid; UniverseID sellerid; const char* ware; uint32_t amount; int64_t price; bool complete; } TransactionLogEntry;
 typedef struct { const char* name; const char* colorid; } RelationRangeInfo;
+typedef struct { const char* missionName; const char* missionDescription; int difficulty; int upkeepalertlevel; const char* threadType; const char* mainType; const char* subType; const char* subTypeName; const char* faction; int64_t reward; const char* rewardText; size_t numBriefingObjectives; int activeBriefingStep; const char* opposingFaction; const char* license; float timeLeft; double duration; bool abortable; bool hasObjective; UniverseID associatedComponent; UniverseID threadMissionID; } MissionDetails;
+typedef struct { const char* text; const char* actiontext; const char* detailtext; int step; bool failed; bool completedoutofsequence; } MissionObjectiveStep3;
+typedef struct { const char* id; const char* name; bool isstory; } MissionGroupDetails2;
+typedef struct { double time; int64_t money; int64_t entryid; } MoneyLogEntry;
 ]])
 
 local KEEP = {}             -- keeps Lua strings alive that cdata char* fields point to
@@ -254,7 +258,8 @@ C.GetMissionIDObjectiveTarget = function(mid, idx)
     return list[i]
 end
 C.GetUIRelationName = function(a, b) return ffi.new("RelationRangeInfo", { cs("Neutral"), cs("neutral") }) end
-C.GetNumTransactionLog = function() return 850 end
+-- the player account has 850 transactions in the window, an own station 30 (1.40 per-station sums)
+C.GetNumTransactionLog = function(comp) count("GetNumTransactionLog"); return (n64(comp) == W.player) and 850 or 30 end
 C.GetTransactionLog = function(buf, n)
     for i = 0, n - 1 do
         buf[i].time = 4000 + i; buf[i].money = ((i % 2 == 0) and 1 or -1) * (1000 + i) * 100
@@ -264,6 +269,48 @@ C.GetTransactionLog = function(buf, n)
     return n
 end
 C.IsInfoUnlockedForPlayer = function(id) return (n64(id) % 11) ~= 0 end
+-- 1.40 mocks (BRIDGE-1.40-CONTRACT.md)
+local RANGES = { { -30, -25, "Nemesis", "text_hostile" }, { -24, -10, "Enemy", "text_enemy" }, { -9, -1, "Hostile", "text_relation_neutral" },
+                 { 0, 0, "Neutral", "text_relation_neutral" }, { 1, 9, "Friendly", "text_relation_neutral" }, { 10, 19, "Friend", "text_friend" }, { 20, 30, "Ally", "text_ally" } }
+C.GetRelationRangeInfo = function(v)
+    count("GetRelationRangeInfo")
+    for _, r in ipairs(RANGES) do if v >= r[1] and v <= r[2] then return ffi.new("RelationRangeInfo", { cs(r[3]), cs(r[4]) }) end end
+    return ffi.new("RelationRangeInfo", { cs("?"), cs("text_normal") })
+end
+MOCK.contested = { [520] = true }
+C.IsContestedSector = function(sec) count("IsContestedSector"); return MOCK.contested[n64(sec)] or false end
+C.GetMoneyLog = function(buf, n, comp, t0, t1)
+    count("GetMoneyLog")
+    local k = math.min(n, 40)
+    for i = 0, k - 1 do buf[i].time = t0 + i * 90; buf[i].money = (12345678 + i * 1000) * 100; buf[i].entryid = i end
+    return k
+end
+C.GetCreditsDueFromPlayerTrades = function() return 0 end
+C.GetCreditsDueFromPlayerBuilds = function() return 15000000 end            -- cents: 150 000 Cr
+-- missions 60001..60006: 60001 has 3 briefing steps (active 2) and 300 s left; 60002 is in a guild group
+C.GetMissionIDDetails = function(mid)
+    count("GetMissionIDDetails")
+    local id = n64(mid)
+    local d = ffi.new("MissionDetails")
+    d.missionName = cs("Mission " .. (id - 60000)); d.mainType = cs("fight")
+    d.numBriefingObjectives = (id == 60001) and 3 or 0
+    d.activeBriefingStep = (id == 60001) and 2 or 0
+    d.timeLeft = (id == 60001) and 300 or -1
+    d.duration = 600
+    return d
+end
+C.GetMissionObjectiveStep3 = function(mid, i)
+    count("GetMissionObjectiveStep3")
+    local o = ffi.new("MissionObjectiveStep3")
+    o.text = cs("Step " .. tonumber(i)); o.step = tonumber(i); o.failed = false; o.completedoutofsequence = (tonumber(i) == 3)
+    return o
+end
+C.GetMissionGroupDetails2 = function(mid)
+    local g = ffi.new("MissionGroupDetails2")
+    if n64(mid) == 60002 then g.id = cs("guild_argon"); g.name = cs("Argon Fleet Guild") else g.id = cs(""); g.name = cs("") end
+    g.isstory = false
+    return g
+end
 C.IsKnownToPlayer = function(id) local o = O(id); return o ~= nil and o.known ~= false end
 C.GetPlayerControlledShipID = function() return W.ship end
 C.SetSofttarget = function(id, conn) MOCK.targets[#MOCK.targets + 1] = n64(id); MOCK.softtarget = n64(id); return true end
@@ -305,7 +352,7 @@ function GetClusters(known) local out = {}; for _, c in ipairs(W.clusters) do ou
 function GetSectors(c) local out = {}; for _, s in ipairs(W.sectors[idof(c)] or {}) do out[#out + 1] = ConvertStringToLuaID(tostring(s)) end; return out end
 local PROPS = { name = "name", idcode = "code", hullpercent = "hull", shieldpercent = "shield", owner = "owner", macro = "macro",
                 primarypurpose = "purpose", isplayerowned = "isplayerowned", isknown = "isknown", isinliveview = "isinliveview",
-                destination = "destination", isactive = "isactive", money = "money", assignedpilot = "assignedpilot",
+                destination = "destination", isactive = "isactive", money = "money", assignedpilot = "assignedpilot", isonlineobject = "online",
                 ownername = "owner" }
 function GetComponentData(id, ...)
     count("GetComponentData")
@@ -356,18 +403,46 @@ function GetLibrary(lib)
     for _, f in ipairs(FACTIONS) do out[#out + 1] = { id = f, name = f:upper() } end
     return out
 end
+local FPROPS = {
+    shortname = function(f) return f:sub(1, 3):upper() end, isenemy = function(f) return f == "xenon" end,
+    ishostile = function(f) return f == "xenon" end, isrelationlocked = function(f) return f == "xenon" end,
+    color = function() return { r = 10, g = 20, b = 30, a = 100 } end,
+    isdiplomacyactive = function(f) return f ~= "xenon" end,
+    relationlockshortreason = function(f) return f == "xenon" and "Hostile to all" or "" end,
+    relationlockreason = function(f) return f == "xenon" and "Cannot be negotiated with." or "" end,
+    willclaimspace = function(f) return f == "argon" or f == "xenon" end,
+    policefaction = function(f) return (f == "argon" or f == "teladi") and f or nil end,
+    prioritizedrelationrangename = function(f) return f == "xenon" and "Nemesis" or "Friendly" end,
+}
 function GetFactionData(f, ...)
     if f == "badfaction" then error("mock: faction data failure") end
-    return f:sub(1, 3):upper(), f == "xenon", f == "xenon", false, { r = 10, g = 20, b = 30, a = 100 }
+    local out, n = {}, select("#", ...)
+    for i = 1, n do local p = FPROPS[select(i, ...)]; out[i] = p and p(f) or nil end
+    return unpack(out, 1, n)
 end
 function GetUIRelation(f) return f == "xenon" and -30 or 7 end
-function GetOwnLicences(f) return { { type = "generaluseequipment", name = "General", price = 0, minrelation = 0 }, { type = "capitalship", name = "Capital", price = 1000, minrelation = 20 } } end
+function GetOwnLicences(f) return { { type = "generaluseequipment", id = "gue_" .. f, name = "General", price = 0, minrelation = 0, isbasic = true, desc = "General use equipment." },
+                                      { type = "capitalship", id = "cap_" .. f, name = "Capital", price = 1000, minrelation = 20, desc = "Capital ships." },
+                                      { type = "police", id = "pol_" .. f, name = "Police", price = 0, minrelation = 20, precursor = "capitalship", desc = "Police work." } } end
+function ReadText(page, id)
+    if page == 1016 and id == 37 then return "$ATTACKED$ is under attack." end
+    return "Text " .. page .. "/" .. id
+end
 function HasLicence(p, t, f) return t == "generaluseequipment" end
 MOCK.logs = { general = {}, missions = {}, news = {}, diplomacy = {}, alerts = {}, upkeep = {}, tips = {} }
 for cat, list in pairs(MOCK.logs) do
     for i = 1, 55 do list[i] = { time = i * 10, title = cat .. " entry " .. i, text = (i == 3) and "bad \255\254 \27[i]x" or "", entityname = "", factionname = "",
                                  money = 0, bonus = 0, interaction = (cat == "alerts") and "showonmap" or "", interactioncomponent = (cat == "alerts") and ConvertStringToLuaID(tostring(W.playerships[1])) or nil } end
 end
+-- 1.40: the game's under-attack notice for own property (upkeep, showonmap, highlighted) and a showlocationonmap entry
+MOCK.attacked = W.playerships[5]
+-- (time 5110 ~ GetCurrentGameTime() = 5000 + MOCK.now at the start: a fresh notice)
+MOCK.logs.upkeep[56] = { time = 5110, title = "Own 5 (C" .. W.playerships[5] .. ") is under attack.", text = "Location: Sector 1-1", entityname = "", factionname = "",
+                         money = 0, bonus = 0, highlighted = true, interaction = "showonmap", interactioncomponent = ConvertStringToLuaID(tostring(W.playerships[5])) }
+MOCK.logs.general[56] = { time = 561, title = "Signal", text = "", entityname = "", factionname = "Argon Federation", money = 0, bonus = 0,
+                          interaction = "showlocationonmap", interactioncomponent = ConvertStringToLuaID("503"), interactionposition = { x = 12000, y = 0, z = -34000 } }
+MOCK.logs.general[57] = { time = 562, title = "Secret signal", text = "", entityname = "", factionname = "", money = 0, bonus = 0,
+                          interaction = "showlocationonmap", interactioncomponent = ConvertStringToLuaID("520"), interactionposition = { x = 1, y = 0, z = 2 } }
 function GetNumLogbook(cat) return #(MOCK.logs[cat] or {}) end
 function GetLogbook(start, n, cat)
     local out = {}
@@ -419,7 +494,7 @@ function AddUITriggeredEvent(screen, control, value)
     if screen == "x4companion" and control == "sectorinfo" and MOCK.events["x4companion.sectorinfo"] then
         -- what md\x4_companion_sector.xml does: [sector, coresize, coreposition.x, .z, iscontested]
         local sec = W.objs[W.player].sector
-        SetNPCBlackboard(W.player, "$x4companion_sectorinfo", { ConvertStringToLuaID(tostring(sec)), 400000, 10000, -5000, sec == 520 })
+        SetNPCBlackboard(W.player, "$x4companion_sectorinfo", { ConvertStringToLuaID(tostring(sec)), 400000, 10000, -5000, sec == 520, 812000, 905000 })
         SetNPCBlackboard(W.player, "$x4companion_highways", { { ConvertStringToLuaID(tostring(W.hwzone)), ConvertStringToLuaID(tostring(W.hwentry)) } })
         MOCK.events["x4companion.sectorinfo"]("x4companion.sectorinfo", nil)
         MOCK.events["x4companion.sectorinfo"]("x4companion.sectorinfo", nil)   -- duplicate delivery: harmless
@@ -431,7 +506,11 @@ function GetHoloMapColors()
     for i = 1, 22 do out[i] = { r = i * 10, g = 200 - i, b = 100 + i, a = 100 } end
     return unpack(out)
 end
-Color = { text_normal = { r = 255, g = 255, b = 255, a = 100 }, text_inactive = { r = 128, g = 128, b = 128, a = 100 } }
+Color = { text_normal = { r = 255, g = 255, b = 255, a = 100 }, text_inactive = { r = 128, g = 128, b = 128, a = 100 },
+          holomap_sectorbg = { r = 64, g = 64, b = 64, a = 100 } }
+-- like the game (widget_fullscreen.lua:884-893): reading a missing colour id is an error the game logs
+MOCK.colormiss = {}
+setmetatable(Color, { __index = function(t, k) MOCK.colormiss[#MOCK.colormiss + 1] = k; return { r = 255, g = 0, b = 255, a = 60 } end })
 MOCK.guidancetarget = nil
 function GetActiveGuidanceMissionComponent() return MOCK.guidancetarget and ConvertStringToLuaID(tostring(MOCK.guidancetarget)) or nil end
 function GetAutoPilotTarget() return nil end

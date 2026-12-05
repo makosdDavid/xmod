@@ -5,10 +5,12 @@ import { Input } from "@/components/ui/input";
 import { Bar, Empty, GameIcon, listColorCss } from "@/components/bits";
 import { FilterBar } from "@/components/FilterBar";
 import { FitScroll } from "@/components/FitScroll";
+import { PanelStateView } from "@/components/blocks";
+import { panelState } from "@/lib/panelState";
 import { useBus, useSettings, useT } from "@/core/hooks";
 import { useListNav } from "@/core/listnav";
 import { mapSid } from "@/core/mapHost";
-import { factionName, S, sectorName, select, type Any } from "@/core/store";
+import { connState, factionName, S, sectorName, select, type Any } from "@/core/store";
 import { toNum } from "@/lib/format";
 import { isOwnerlessShip, OBJ_FILTERS, objMatches, OWNERLESS_CSS } from "@/lib/objects";
 import { cn } from "@/lib/utils";
@@ -89,7 +91,8 @@ export function ObjectsPanel() {
             </div>
           );
         })}
-        {!shown.length && <Empty icon={Satellite} title={sc ? t("objects.empty_filter") : t("objects.empty_scan")} />}
+        {!shown.length && (sc ? <Empty icon={Satellite} title={t("objects.empty_filter")} />
+          : <PanelStateView state={panelState(connState(), S.got.has("sector"), false) as Exclude<ReturnType<typeof panelState>, "data">} icon={Satellite} empty={t("objects.empty_scan")} rows={8} />)}
       </FitScroll>
     </>
   );

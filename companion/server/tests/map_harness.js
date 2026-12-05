@@ -1,7 +1,7 @@
 // Browser integration tests of the real map module (web/map.js) with a fake store/bus.
 // Run by tests/test_map_browser.py in headless Chromium; results in window.__results.
 import { MapView } from "../web/map.js";
-import { galaxyIndex, insideHex, hexPoints, takeSectorExtras } from "../web/mapstyle.js";
+import { galaxyIndex, insideHex, hexPoints, takeSectorExtras, MotionTracker } from "../web/mapstyle.js";
 import { LIMITS } from "../web/camera.js";
 import { createTranslator } from "../web/map-strings.js";
 import { BORDER_FIXTURES } from "./fixtures/border_live.js";
@@ -1067,6 +1067,473 @@ async function run() {
     check(ok4 && Math.abs(m.gview.cx - gs.x) < 1 && Math.abs(m.gview.cz - gs.z) < 1 && !(m.edgeHits || []).some((e) => e.key === "gd"),
           `B7 ${w}x${h}: galaxy view, target sector off screen -> indicator ('${e4 && e4.text}'), clicking centres that sector`);
     m.destroy(); b.remove();
+  }
+  // ================= phase E: continuous motion, events, selection emphasis, quick filters, highlightSectors
+  const raf = () => new Promise((r) => requestAnimationFrame(() => r(performance.now())));
+  const hitOf = (m, id) => (m.hit || []).find((h) => h.o.id === id);
+  const QUICK = ["qf_station", "qf_ship", "qf_deploy", "qf_own", "qf_hostile", "qf_other"];
+
+  // ---------------- E1: the motion model itself (explicit times)
+  {
+    const T = new MotionTracker(), o = { x: 0, z: 0, yaw: 0 };
+    T.snapshot("a", [{ id: 1, x: 0, z: 0, yaw: 0 }], 0);
+    check(T.at("a", 1, 500, o) === 1 && o.x === 0, "E1: one snapshot without speed: the object rests at it");
+    T.snapshot("a", [{ id: 1, x: 100, z: 0, yaw: 0 }], 1000);
+    const xs = [1000, 1250, 1500, 2000].map((t) => { T.at("a", 1, t, o); return o.x; });
+    check(xs[0] === 0 && xs.every((x, k) => !k || x > xs[k - 1]) && Math.abs(xs[3] - 200) < 0.01,
+          `E1: second snapshot: no jump at arrival (drawn ${xs[0]}), then it glides on along the measured velocity and has converged one interval later (${xs.map((x) => x.toFixed(1))})`);
+    T.at("a", 1, 2500, o); const x25 = o.x; T.at("a", 1, 4000, o);
+    check(Math.abs(x25 - 250) < 0.01 && Math.abs(o.x - 250) < 0.01, `E1: never carried further than 1.5 snapshot intervals (${x25} at 1.5, ${o.x} at 3 intervals)`);
+    T.snapshot("a", [{ id: 1, x: 200, z: 0, yaw: 0 }], 4000);          // a gap of 3 intervals: velocity unknown again
+    T.at("a", 1, 4000, o); const xa = o.x; T.at("a", 1, 4600, o);
+    check(Math.abs(xa - 250) < 0.01 && Math.abs(o.x - 200) < 0.5, `E1: a snapshot that disagrees is blended in, not jumped to (${xa} -> ${o.x.toFixed(1)}) and after a long gap nothing is extrapolated`);
+    T.snapshot("a", [{ id: 1, x: 90200, z: 0, yaw: 0 }], 5000);        // 90 km in 1 s: a teleport (dock / jump)
+    T.at("a", 1, 5000, o);
+    check(o.x === 90200, `E1: a teleport is not glided (drawn ${o.x} at once)`);
+    T.snapshot("a", [{ id: 2, x: 5, z: 5 }], 6000);
+    check(T.at("a", 1, 6000, o) === 0, "E1: an object that left the snapshot (sector change, docked) has no track any more");
+    const P = new MotionTracker();
+    P.snapshot("p", [{ id: 9, x: 0, z: 0, yaw: Math.PI / 2, speed: 400 }], 0);
+    P.at("p", 9, 250, o);
+    check(Math.abs(o.x - 100) < 0.01 && Math.abs(o.z) < 0.01, `E1: speed + yaw of a first snapshot start the glide at once (${o.x.toFixed(1)}, ${o.z.toFixed(1)} after 250 ms at 400 m/s east)`);
+    P.setLive(false, 300); P.at("p", 9, 5000, o); const held = o.x;
+    P.snapshot("p", [{ id: 9, x: 130, z: 0, yaw: Math.PI / 2, speed: 400 }], 5100); P.at("p", 9, 9000, o);
+    check(Math.abs(held - 100) < 0.01 && Math.abs(o.x - 100) < 0.01, `E1: paused / stale: drawn positions hold exactly (${held}, ${o.x}), also when snapshots keep arriving`);
+    P.setLive(true, 9000); P.at("p", 9, 9000, o); const r0 = o.x; P.at("p", 9, 9500, o);
+    check(Math.abs(r0 - 100) < 0.01 && Math.abs(o.x - 130) < 0.5, `E1: resume: no jump (${r0}), then it settles on the data (${o.x.toFixed(1)})`);
+    P.reduced = true; P.snapshot("p", [{ id: 9, x: 400, z: 0, yaw: 0, speed: 400 }], 9600); P.at("p", 9, 9900, o);
+    check(o.x === 400, `E1: reduced motion: the snapshot position itself, no glide (${o.x})`);
+  }
+
+  // ---------------- E1: the map glides ships and the player between snapshots (real time, 60 fps)
+  {
+    try { localStorage.clear(); } catch (e) { /* */ }
+    const S = makeS(), bus = makeBus();
+    const SC = 0.02, V = 600, IV = 200;                    // 600 m/s = 12 px/s... snapshots every 200 ms
+    const ships = (t) => [{ id: "mv1", c: "ship_m", n: "Mover", o: "argon", x: -8000 + V * t, z: 3000, yaw: Math.PI / 2 },
+                          { id: "mv2", c: "ship_s", pl: true, n: "Own mover", x: 2000, z: -6000 + V * 2 * t, yaw: 0, rr: 20000 },
+                          { id: "st1", c: "station", n: "Station One", o: "argon", x: 10000, z: 10000 }];
+    S.player.object = { id: "p1", x: -3000, z: -3000, yaw: Math.PI / 2, speed: V, class: "ship_m", name: "Me" };
+    S.scans.s1 = { sid: "s1", n: 3, objs: ships(0) };
+    const b = box(1100, 700);
+    const m = new MapView(b, { S, bus });
+    m.reduceMotion = false;
+    m.toManual(); m.manualUntil = Infinity; m.cfg.rotate = true;
+    Object.assign(m.view, { cx: 0, cz: 0, scale: SC });
+    bus.emit("scan", "s1"); bus.emit("player");
+    const t0 = performance.now();
+    let lastFeed = t0, n = 0, maxJump = 0, maxJumpP = 0, back = 0, prev = null, prevP = null, maxErr = 0, frames = 0, st1move = 0, arrivalJump = 0;
+    frame(m);
+    const st1a = m.toScreen(10000, 10000);
+    while (performance.now() - t0 < 2600) {
+      const now = await raf();
+      let fed = false;
+      if (now - lastFeed >= IV) {
+        lastFeed = now; n++;
+        const t = (now - t0) / 1000;
+        S.scans.s1 = { sid: "s1", n: 3, objs: ships(t) };
+        S.player = { ...S.player, object: { ...S.player.object, x: -3000 + V * t } };
+        bus.emit("scan", "s1"); bus.emit("player");
+        fed = true;
+      }
+      frame(m); frames++;
+      const h = hitOf(m, "mv1"), hp = (m.hit || []).find((q) => q.o.id === "p1"), hs = hitOf(m, "st1");
+      if (!h || !hp) continue;
+      const t = (performance.now() - t0) / 1000;
+      if (prev) {
+        const d = h.x - prev.x;
+        maxJump = Math.max(maxJump, Math.abs(d)); if (d < -0.05) back++;
+        maxJumpP = Math.max(maxJumpP, Math.abs(hp.x - prevP.x));
+        if (fed) arrivalJump = Math.max(arrivalJump, Math.abs(d));
+      }
+      if (n >= 3) maxErr = Math.max(maxErr, Math.abs(h.x - m.toScreen(-8000 + V * t, 3000)[0]));
+      if (hs) st1move = Math.max(st1move, Math.hypot(hs.x - st1a[0], hs.y - st1a[1]));
+      prev = { x: h.x }; prevP = { x: hp.x };
+    }
+    const pxPerFrame = V * SC / 60;
+    check(frames > 60 && n >= 8 && maxJump < 3 && maxJumpP < 3 && arrivalJump < 3 && back === 0,
+          `E1 map: a ship at ${V} m/s (${(V * SC).toFixed(0)} px/s) glides between ${IV} ms snapshots: largest step ${maxJump.toFixed(2)} px (player ${maxJumpP.toFixed(2)} px, at a snapshot's arrival ${arrivalJump.toFixed(2)} px; ${pxPerFrame.toFixed(2)} px expected per 60 fps frame), never backwards, ${frames} frames / ${n} snapshots`);
+    check(maxErr < 4, `E1 map: the drawn position stays on the real track (largest distance to the true position ${maxErr.toFixed(2)} px)`);
+    check(st1move < 0.01 && m._moving === true, `E1 map: stations do not move (${st1move.toFixed(3)} px); the map keeps drawing while something moves`);
+    // labels, brackets, radar circle and the order line follow the drawn position
+    S.selected = { kind: "obj", id: "mv2" };
+    S.details.mv2 = { orders: [{ d: "MoveWait", n: "Fly", pt: { s: "s1", x: 9000, z: 9000 } }] };
+    S.scans.s1 = { sid: "s1", n: 3, objs: ships((performance.now() - t0) / 1000) }; bus.emit("scan", "s1");
+    await sleep(110);                                     // 110 ms after a snapshot: 132 m = 2.6 px ahead of it
+    const texts = drawnTexts(m);
+    const h2 = hitOf(m, "mv2"), lb = (m.lastLabels || []).find((l) => l.id === "mv2");
+    const raw2 = m.toScreen(S.scans.s1.objs[1].x, S.scans.s1.objs[1].z);
+    const rs = m.radarSources(S.scans.s1.objs, true, true).find((q) => q.r === 20000), rsS = rs ? m.toScreen(rs.x, rs.z) : [0, 0];
+    check(h2 && Math.abs(h2.y - raw2[1]) > 0.3 && lb && Math.abs((lb.box[0] + lb.box[2]) / 2 - h2.x) < 60 && Math.abs(lb.box[1] - h2.y) < 40 && Math.hypot(rsS[0] - h2.x, rsS[1] - h2.y) < 0.6,
+          `E1 map: label and radar circle sit at the gliding position, not at the snapshot (icon ${h2 && h2.y.toFixed(1)} vs snapshot ${raw2[1].toFixed(1)} px; radar centre ${Math.hypot(rsS[0] - (h2 ? h2.x : 0), rsS[1] - (h2 ? h2.y : 0)).toFixed(2)} px off)`);
+    void texts;
+    // paused: nothing moves while frames go on
+    S.status = { game: "paused" };
+    frame(m); const pa = hitOf(m, "mv1").x, pp = (m.hit || []).find((q) => q.o.id === "p1").x;
+    let pmax = 0;
+    for (let k = 0; k < 20; k++) { await raf(); if (k === 8) { bus.emit("scan", "s1"); bus.emit("player"); } frame(m); pmax = Math.max(pmax, Math.abs(hitOf(m, "mv1").x - pa), Math.abs((m.hit || []).find((q) => q.o.id === "p1").x - pp)); }
+    check(pmax < 0.001 && m._moving === false, `E1 map: paused game: no object moves in 20 frames (${pmax.toFixed(4)} px), the map stops redrawing for motion`);
+    // stale: live again but no data any more -> it stops within 1.5 intervals
+    S.status = { game: "live" };
+    bus.emit("scan", "s1"); await sleep(IV); S.scans.s1 = { sid: "s1", n: 3, objs: ships((performance.now() - t0) / 1000) }; bus.emit("scan", "s1");
+    await sleep(m.motion.interval("s1") * 1.5 + 420); frame(m); const sa = hitOf(m, "mv1").x; await sleep(250); frame(m); const sb = hitOf(m, "mv1").x;
+    check(Math.abs(sb - sa) < 0.01, `E1 map: no data for more than 1.5 intervals: the ship holds (${Math.abs(sb - sa).toFixed(3)} px in 250 ms)`);
+    // reduced motion: positions still update with the data, but nothing glides
+    m.reduceMotion = true;
+    S.scans.s1 = { sid: "s1", n: 3, objs: ships(1.0) }; bus.emit("scan", "s1"); frame(m);
+    const ra = hitOf(m, "mv1").x; await sleep(120); frame(m); const rb = hitOf(m, "mv1").x;
+    S.scans.s1 = { sid: "s1", n: 3, objs: ships(1.5) }; bus.emit("scan", "s1"); frame(m); const rc = hitOf(m, "mv1").x;
+    check(Math.abs(ra - m.toScreen(-8000 + V, 3000)[0]) < 0.01 && rb === ra && Math.abs(rc - m.toScreen(-8000 + V * 1.5, 3000)[0]) < 0.01,
+          `E1 map: reduced motion: exactly the snapshot positions (${ra.toFixed(1)} = ${rb.toFixed(1)}, next snapshot ${rc.toFixed(1)})`);
+    m.reduceMotion = false;
+    // the player changes sector / docks: a new track, no glide across
+    S.player = { ...S.player, sector: { id: "s3", name: "Beta" }, object: { ...S.player.object, x: 40000, z: 40000 } };
+    bus.emit("player");
+    const c = { x: 0, z: 0, yaw: 0 };
+    const r = m.motion.at("player", "p1", performance.now() + 10, c, 40000, 40000);
+    check(r !== 0 && Math.abs(c.x - 40000) < 20 && Math.abs(c.z - 40000) < 20, `E1 map: after a sector change the player's ship is at its new position at once (${c.x.toFixed(0)}, ${c.z.toFixed(0)}), not glided there`);
+    m.destroy(); b.remove();
+  }
+
+  // ---------------- E1: frame cost with 320 objects at 1920x1040 (200 of them moving ships)
+  {
+    try { localStorage.clear(); } catch (e) { /* */ }
+    const S = bigS(), bus = makeBus();
+    const b = box(1920, 1040);
+    const m = new MapView(b, { S, bus });
+    m.reduceMotion = false;
+    m.setMode("sector"); m.cfg.labels = "auto"; m.cfg.mini = true; m.cfg.radar = true;
+    m.toManual(); m.manualUntil = Infinity;
+    Object.assign(m.view, { cx: 0, cz: 0, scale: 0.004 }); frame(m);
+    const base = fill(m, S, 19, 15);                      // 320 objects over the whole canvas
+    const mk = (t) => base.map((o, k) => (o.c.startsWith("ship") ? { ...o, x: o.x + (k % 7 - 3) * 150 * t, z: o.z + (k % 5 - 2) * 150 * t, yaw: k } : o));
+    S.scans.s1 = { ...S.scans.s1, objs: mk(0) }; bus.emit("scan", "s1");
+    const t0 = performance.now();
+    let lastFeed = t0, cost = [], drawn = 0;
+    while (performance.now() - t0 < 2500) {
+      const now = await raf();
+      if (now - lastFeed >= 500) { lastFeed = now; S.scans.s1 = { ...S.scans.s1, objs: mk((now - t0) / 1000) }; bus.emit("scan", "s1"); }
+      const a = performance.now(); frame(m); cost.push(performance.now() - a); drawn = (m.hit || []).length;
+    }
+    cost.sort((x, y) => x - y);
+    const med = cost[Math.floor(cost.length / 2)], p95 = cost[Math.floor(cost.length * 0.95)];
+    window.__frameCost = { med, p95, max: cost[cost.length - 1], n: cost.length, drawn, labels: (m.lastLabels || []).length };
+    check(drawn >= 300 && med < 8 && p95 < 14,
+          `E1 cost: ${drawn} objects (${base.filter((o) => o.c.startsWith("ship")).length} gliding ships, ${(m.lastLabels || []).length} labels) at 1920x1040: ${med.toFixed(2)} ms median, ${p95.toFixed(2)} ms p95, ${cost[cost.length - 1].toFixed(2)} ms worst per frame over ${cost.length} frames (budget: median < 8 ms, p95 < 14 ms; software canvas of the headless browser)`);
+    m.destroy(); b.remove();
+  }
+  // ---------------- E2: own property under attack pulses, gets an edge indicator off screen, and clears
+  {
+    try { localStorage.clear(); } catch (e) { /* */ }
+    const S = makeS(), bus = makeBus();
+    S.theme = { holo: { hostilecolor: { r: 255, g: 0, b: 0 }, playercolor: { r: 77, g: 255, b: 77 } }, ui: {} };
+    S.scans.s1.objs = S.scans.s1.objs.concat([{ id: "al1", c: "ship_m", pl: true, n: "Asgard 139", x: 5000, z: 5000, yaw: 0 },
+                                              { id: "al2", c: "station", pl: true, n: "Far Wharf", x: 400000, z: 100000 }]);
+    S.property.set("al3", { id: "al3", k: "station", s: "s3", n: "Beta Dock" });
+    const b = box(1100, 700);
+    const m = new MapView(b, { S, bus });
+    m.reduceMotion = false;
+    m.toManual(); m.manualUntil = Infinity;
+    Object.assign(m.view, { cx: 0, cz: 0, scale: 0.01 }); frame(m);
+    check((m.lastAlerts || []).length === 0 && !(m.edgeHits || []).length, "E2: no alert -> no pulse, no indicator");
+    bus.emit("alert", [{ cat: "alerts", ic: "al1", ti: "Asgard 139 is under attack." }, { cat: "alerts", ic: "al2", ti: "Far Wharf is under attack." }, { cat: "alerts", ti: "no object" }]);
+    frame(m);
+    const A = (m.lastAlerts || []).find((a) => a.id === "al1"), h = hitOf(m, "al1");
+    const dpr = window.devicePixelRatio || 1;
+    const ringPx = A ? m.ctx2d.getImageData(Math.round((A.x - (h.r - 3 + 5)) * dpr), Math.round(A.y * dpr), 1, 1).data : [0, 0, 0];
+    check(A && ringPx[0] > 110 && ringPx[1] < 50 && ringPx[2] < 50, `E2: a log alert with the object -> a ring in the game's hostile colour around it (pixel ${[...ringPx].slice(0, 3)})`);
+    const f1 = m.frames; await raf(); await raf(); await raf();
+    check(m.frames > f1, "E2: the pulse animates (the map keeps drawing while an alert is active)");
+    const eh = (m.edgeHits || []).find((e) => e.key === "alert:al2");
+    check(eh && /^Under attack: Far Wharf · [\d.,]+ km$/.test(eh.text) && eh.label, `E2: attacked property off screen -> edge indicator in the hostile colour ('${eh && eh.text}')`);
+    if (eh) eh.go();
+    for (let k = 0; k < 80; k++) frame(m);
+    check(S.selected && S.selected.id === "al2" && Math.hypot(m.view.cx - 400000, m.view.cz - 100000) * m.view.scale < 2 && !m.alerts.has("al2"),
+          `E2: clicking the indicator goes there, selects the object and acknowledges its alert (${S.selected && S.selected.id})`);
+    m.alerts.get("al1").until = performance.now() - 1; frame(m);
+    S.selected = null; bus.emit("select", null); frame(m);
+    check(m.alerts.size === 0 && !(m.lastAlerts || []).length, "E2: an alert clears when its time is over");
+    // bridge 1.40: player.ua lists what the game reports under attack (behind a presence check)
+    S.player = { ...S.player, ua: [{ id: "al1", s: "s1", t: 100 }, { id: "al3", s: "s3", t: 101 }] };
+    m.toManual(); m.manualUntil = Infinity; Object.assign(m.view, { cx: 0, cz: 0, scale: 0.01 });
+    frame(m); frame(m);
+    check((m.lastAlerts || []).some((a) => a.id === "al1"), "E2: bridge 1.40 player.ua -> the object pulses");
+    bus.emit("select", { kind: "obj", id: "al1", from: "map" }); frame(m); frame(m);
+    check(!m.alerts.has("al1") && m.alerts.has("al3"), "E2: selecting it acknowledges it - it does not pulse again while the game still lists the same report");
+    S.player = { ...S.player, ua: [{ id: "al1", s: "s1", t: 250 }, { id: "al3", s: "s3", t: 101 }] }; frame(m);
+    check(m.alerts.has("al1"), "E2: a new report (later game time) raises it again");
+    // galaxy view: the sector of attacked property pulses; off screen -> indicator
+    S.selected = null; m.setMode("galaxy"); m.toManual(); m.manualUntil = Infinity;
+    const gs3 = m.geo().sectors.get("s3");
+    Object.assign(m.gview, { cx: gs3.x, cz: gs3.z, scale: 2e-5 }); frame(m);
+    check((m.lastAlertSectors || []).some((q) => q.id === "s3"), `E2: galaxy view: the sector with attacked property is ringed (${(m.lastAlertSectors || []).map((q) => q.id)})`);
+    Object.assign(m.gview, { cx: gs3.x + 9e7, cz: gs3.z, scale: 2e-5 }); frame(m);
+    const eg = (m.edgeHits || []).find((e) => e.key === "alert:s3");
+    check(eg && /Under attack in Beta/.test(eg.text), `E2: galaxy view: that sector off screen -> edge indicator ('${eg && eg.text}')`);
+    S.player = { ...S.player, ua: [] };
+    for (const a of m.alerts.values()) a.until = performance.now() - 1;
+    frame(m); frame(m);
+    check(m.alerts.size === 0 && !(m.lastAlertSectors || []).length && !(m.edgeHits || []).length, "E2: reports gone -> rings and indicators gone");
+    // reduced motion: the ring is there, but nothing animates
+    m.setMode("sector"); m.toManual(); m.manualUntil = Infinity; Object.assign(m.view, { cx: 0, cz: 0, scale: 0.01 });
+    m.reduceMotion = true; S.player.object.x = 300000;
+    bus.emit("alert", [{ cat: "alerts", ic: "al1" }]); frame(m);
+    await raf(); await raf(); await raf();                 // let the frames after the layout change pass
+    const f2 = m.frames; await raf(); await raf(); await raf(); await raf();
+    check((m.lastAlerts || []).some((a) => a.id === "al1") && m.frames === f2, `E2: reduced motion: the ring is drawn, nothing pulses (${m.frames - f2} further frames in 4)`);
+    m.destroy(); b.remove();
+  }
+
+  // ---------------- E2: a new discovery (gate / station / sector) gets ONE short highlight
+  {
+    try { localStorage.clear(); } catch (e) { /* */ }
+    const S = makeS(), bus = makeBus();
+    const b = box(1100, 700);
+    const m = new MapView(b, { S, bus });
+    m.reduceMotion = false;
+    m.toManual(); m.manualUntil = Infinity;
+    Object.assign(m.view, { cx: 0, cz: 0, scale: 0.006 }); frame(m);
+    bus.emit("scan", "s1"); frame(m);
+    check(m.fresh.size === 0 && !(m.lastFresh || []).length, "E2 discovery: the objects a sector is first seen with are not highlighted");
+    S.scans.s1 = { ...S.scans.s1, objs: S.scans.s1.objs.concat([{ id: "newst", c: "station", n: "New Outpost", o: "argon", x: -20000, z: 20000 }, { id: "newsh", c: "ship_s", n: "Passer-by", o: "argon", x: 0, z: -20000 }]) };
+    bus.emit("scan", "s1"); frame(m);
+    const F1 = (m.lastFresh || []).map((q) => q.id);
+    check(F1.join() === "newst" && (m.lastLabels || []).some((l) => l.id === "newst"), `E2 discovery: a station that appears later is highlighted and named, a passing ship is not (${F1})`);
+    bus.emit("scan", "s1"); frame(m);
+    await sleep(1500); frame(m);
+    bus.emit("scan", "s1"); frame(m);
+    check(!(m.lastFresh || []).length, "E2 discovery: the highlight plays once (about 1.4 s) and does not come back with later scans");
+    // a sector the galaxy data did not have before
+    S.liveGalaxy = S.liveGalaxy.concat([{ id: "c9", name: "Gamma", macro: "cl_g", x: 30e6, z: 0, sectors: [{ id: "s9", name: "Gamma Prime", macro: "sg", owner: "teladi", x: 0, z: 0 }] }]);
+    Object.assign(S, galaxyIndex(S.liveGalaxy, S.gates, S.scans, []));
+    bus.emit("galaxy");
+    m.setMode("galaxy"); m.fit(); m.fitPending = true; frame(m); frame(m);
+    check((m.lastFreshSectors || []).some((q) => q.id === "s9") && m.freshSectors.size === 1, `E2 discovery: a newly discovered sector is highlighted once in the galaxy view (${(m.lastFreshSectors || []).map((q) => q.id)})`);
+    await sleep(1500); frame(m);
+    check(!(m.lastFreshSectors || []).length, "E2 discovery: ... and the highlight ends");
+    m.destroy(); b.remove();
+  }
+
+  // ---------------- E3: selection emphasis - the selected object stays lit, the rest dims; Esc / empty click clear
+  {
+    try { localStorage.clear(); } catch (e) { /* */ }
+    const S = makeS(), bus = makeBus();
+    const b = box(1100, 700);
+    let selCalls = 0;
+    const m = new MapView(b, { S, bus });
+    m.reduceMotion = false;
+    bus.on("select", () => { selCalls++; });
+    m.toManual(); m.manualUntil = Infinity;
+    Object.assign(m.view, { cx: 20000, cz: 0, scale: 0.01 }); frame(m);
+    check(m.dimK === 1 && m.lastDimmed === 0, "E3: nothing selected -> nothing dimmed");
+    S.details.sh2 = { orders: [{ d: "MoveWait", n: "Fly and wait", pt: { s: "s1", x: 45000, z: -10000 } }] };
+    S.selected = { kind: "obj", id: "sh2", from: "map" }; bus.emit("select", S.selected);
+    frame(m); const k0 = m.dimK;
+    for (let k = 0; k < 40; k++) { await raf(); frame(m); }
+    const dimIds = (m.hit || []).filter((h) => h.dim).map((h) => h.o.id), litIds = (m.hit || []).filter((h) => !h.dim).map((h) => h.o.id);
+    check(k0 > 0.4 && k0 < 1 && Math.abs(m.dimK - 0.32) < 0.001, `E3: the others fade out (first frame ${k0.toFixed(2)}, settled at ${m.dimK.toFixed(2)})`);
+    check(litIds.includes("sh2") && litIds.includes("p1") && dimIds.includes("st1") && dimIds.includes("g1") && m.lastDimmed === dimIds.length,
+          `E3: selected object and the player stay lit, the rest is dimmed (lit ${litIds}, dimmed ${dimIds})`);
+    check((m.lastLabels || []).some((l) => l.kind === "line" && /Fly and wait/.test(l.text)), "E3: the selected ship's order line and its label are shown");
+    // a dimmed icon really is fainter: the station's pixel before / after
+    const hs = hitOf(m, "st1");
+    const lum = () => { const d = m.ctx2d.getImageData(Math.round(hs.x - 8), Math.round(hs.y - 8), 16, 16).data; let s2 = 0; for (let q = 0; q < d.length; q += 4) s2 += d[q] + d[q + 1] + d[q + 2]; return s2; };
+    const lDim = lum();
+    // click on empty space clears the selection
+    const cr = m.canvas.getBoundingClientRect(), ex = cr.left + 60, ey = cr.top + 620;
+    m.canvas.dispatchEvent(new PointerEvent("pointerdown", { clientX: ex, clientY: ey, pointerId: 61, bubbles: true, button: 0 }));
+    m.canvas.dispatchEvent(new PointerEvent("pointerup", { clientX: ex, clientY: ey, pointerId: 61, bubbles: true, button: 0 }));
+    for (let k = 0; k < 40; k++) { await raf(); frame(m); }
+    const lLit = lum();
+    check(S.selected === null && m.dimK === 1 && m.lastDimmed === 0 && lLit > lDim * 1.3, `E3: a click on empty space clears the selection, everything is lit again (station pixels ${lDim} -> ${lLit})`);
+    // Esc in the map (a host without its own select handler)
+    S.selected = { kind: "obj", id: "st1", from: "map" }; bus.emit("select", S.selected); frame(m);
+    m.root.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    frame(m);
+    check(S.selected === null, "E3: Esc clears the selection");
+    // reduced motion: dimmed at once, no fade
+    m.reduceMotion = true; S.selected = { kind: "obj", id: "sh2", from: "map" }; bus.emit("select", S.selected); frame(m); frame(m);
+    check(Math.abs(m.dimK - 0.32) < 0.001, `E3: reduced motion: dimmed without a fade (${m.dimK})`);
+    void selCalls;
+    m.destroy(); b.remove();
+  }
+
+  // ---------------- E4: quick filter column
+  for (const [w, h] of SIZES) {
+    try { localStorage.clear(); } catch (e) { /* */ }
+    const S = bigS(), bus = makeBus();
+    const b = box(w, h);
+    const m = new MapView(b, { S, bus });
+    m.setMode("sector"); m.cfg.legend = true; m.cfg.mini = true; m.cfg.labels = "all";
+    m.toManual(); m.manualUntil = Infinity;
+    Object.assign(m.view, { cx: 0, cz: 0, scale: 0.004 }); frame(m); m.renderLegend();
+    fill(m, S, 9, 6);
+    S.player.object.x = m.toWorld(m.w * 0.5, m.h * 0.55)[0]; S.player.object.z = m.toWorld(m.w * 0.5, m.h * 0.55)[1];
+    frame(m); frame(m);
+    const R = m.overlayRects().rects, btns = [...m.qfBox.querySelectorAll("button")];
+    const kinds = () => { const c = { station: 0, ship: 0, deploy: 0, own: 0, hostile: 0 }; for (const q of m.hit || []) { const o = q.o; if (o.id === "p1") continue; if (o.c === "station") c.station++; else if (/^ship/.test(o.c)) c.ship++; if (o.pl) c.own++; } return c; };
+    const all = kinds();
+    check(R.quick && btns.length === 6 && btns.every((x) => x.getAttribute("aria-pressed") === "true" && x.title) && R.quick.l >= 0 && R.quick.b <= m.h,
+          `E4 ${w}x${h}: quick filter column at the left edge, six buttons, all on (${R.quick ? [R.quick.l, R.quick.t, R.quick.r, R.quick.b].map(Math.round) : "missing"})`);
+    const iss0 = textIssues(m, drawnTexts(m)).concat(labelIssues(m));
+    const names = Object.keys(R);
+    const ovBad = names.filter((k) => k !== "quick" && R[k].l < R.quick.r - 0.5 && R[k].r > R.quick.l + 0.5 && R[k].t < R.quick.b - 0.5 && R[k].b > R.quick.t + 0.5);
+    check(!iss0.length && !ovBad.length, `E4 ${w}x${h}: the column is part of overlayRects: no label on it, no overlay over it${iss0.length ? " - " + iss0.slice(0, 2).join(" | ") : ""}${ovBad.length ? " - overlaps " + ovBad : ""}`);
+    // real clicks on the buttons
+    const click = (key, mod = {}) => m.qfBtns[key].dispatchEvent(new MouseEvent("click", { bubbles: true, ...mod }));
+    click("qf_station"); frame(m);
+    const noSt = kinds();
+    check(all.station > 0 && noSt.station === 0 && noSt.ship === all.ship && m.qfBtns.qf_station.getAttribute("aria-pressed") === "false"
+          && JSON.parse(localStorage.getItem("x4c.map")).qf_station === false && (m.hit || []).some((q) => q.o.c === "gate"),
+          `E4 ${w}x${h}: 'Stations' off hides the stations only (${all.station} -> ${noSt.station}, ships ${noSt.ship}, gates stay), persisted`);
+    click("qf_station"); click("qf_own"); frame(m);
+    const noOwn = kinds();
+    check(all.own > 0 && noOwn.own === 0 && noOwn.station === all.station, `E4 ${w}x${h}: 'Own property' off hides own objects (${all.own} -> ${noOwn.own})`);
+    click("qf_own"); click("qf_ship", { shiftKey: true }); frame(m);
+    const solo = kinds();
+    check(solo.ship === all.ship && solo.station === 0 && m.cfg.qf_deploy === false, `E4 ${w}x${h}: Shift+click = only this kind (ships ${solo.ship}, stations ${solo.station})`);
+    click("qf_ship", { shiftKey: true }); frame(m);
+    check(JSON.stringify(kinds()) === JSON.stringify(all) && QUICK.every((k) => m.cfg[k] !== false), `E4 ${w}x${h}: Shift+click again brings the whole group back`);
+    // persisted: a new map starts with the stored filter
+    click("qf_deploy"); m.destroy(); b.remove();
+    const b2 = box(w, h), m2 = new MapView(b2, { S, bus: makeBus() });
+    frame(m2);
+    check(m2.cfg.qf_deploy === false && m2.qfBtns.qf_deploy.getAttribute("aria-pressed") === "false", `E4 ${w}x${h}: the filter state survives a reload`);
+    m2.destroy(); b2.remove();
+  }
+  {
+    // no room for the column: the same filters are chips in the Layers popover
+    try { localStorage.clear(); } catch (e) { /* */ }
+    const S = makeS(), bus = makeBus();
+    const b = box(300, 170);
+    const m = new MapView(b, { S, bus });
+    m.setMode("sector"); frame(m); frame(m);
+    const R = m.overlayRects().rects;
+    check(!R.quick && !m.chips.qf_station.hidden && m.chips.qf_station.textContent === "Stations", `E4: 300x170: no room for the column -> the six filters are chips in the Layers popover (${m.chips.qf_station.textContent})`);
+    m.chips.qf_station.click(); frame(m);
+    check(m.cfg.qf_station === false && !(m.hit || []).some((q) => q.o.c === "station"), "E4: ... and they filter the same way");
+    m.setMode("galaxy"); frame(m);
+    check(m.chips.qf_station.hidden && !m.overlayRects().rects.quick, "E4: galaxy view: no object filters offered");
+    m.destroy(); b.remove();
+  }
+
+  // ---------------- E5 (B9): colours from the game - ownerless icon, inactive mission target, visitor, name not unlocked
+  {
+    try { localStorage.clear(); } catch (e) { /* */ }
+    const S = makeS(), bus = makeBus();
+    S.scans.s1.objs = S.scans.s1.objs.concat([{ id: "ab1", c: "ship_m", o: "ownerless", n: "Baku", x: 0, z: 0 }, { id: "mi1", c: "station", o: "argon", n: "Old target", mt: true, x: 5000, z: -5000 },
+      { id: "ma1", c: "station", o: "argon", n: "Active target", mt: true, mta: true, x: -5000, z: -5000 }, { id: "vi1", c: "ship_s", o: "argon", n: "Visitor", vis: true, x: -9000, z: 3000 },
+      { id: "nl1", c: "ship_s", o: "argon", n: "Unknown ship", nl: true, x: 9000, z: 6000 }]);
+    const b = box(1100, 700);
+    const m = new MapView(b, { S, bus });
+    m.toManual(); m.manualUntil = Infinity; m.cfg.labels = "all";
+    Object.assign(m.view, { cx: 0, cz: 0, scale: 0.02 }); frame(m);
+    const c = (id) => { const k = m.colorOf(S.scans.s1.objs.find((o) => o.id === id)); return [k.r, k.g, k.b].join(","); };
+    check(c("ab1") === "192,192,192" && (m.lastOwnerless || []).length === 1, `E5: an abandoned ship's icon has the game's ownerless faction colour grey 192 (${c("ab1")}); ring + badge stay as they were`);
+    const ringPx = (() => { const q = m.lastOwnerless[0], d = m.ctx2d.getImageData(Math.round(q.x - 14), Math.round(q.y - 14), 28, 28).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (Math.abs(d[k] - 206) < 40 && d[k + 1] > 215 && d[k + 2] < 110) n++; return n; })();
+    check(ringPx > 8, `E5: the dashed ring around it is still chartreuse - a deliberate deviation from the game (${ringPx} ring pixels)`);
+    check(c("mi1") === "255,191,0" && c("ma1") === "255,191,0", `E5: bridge before 1.40: every mission target in the mission colour (${c("mi1")})`);
+    S.hello = { ver: "140" };
+    check(c("mi1") === "179,134,0" && c("ma1") === "255,191,0", `E5: bridge 1.40: a mission target that is not the active mission's is amber_dark = text_mission_inactive (${c("mi1")}), the active one amber (${c("ma1")})`);
+    S.theme = { holo: {}, ui: { holomap_inactivemissiontarget: { r: 170, g: 120, b: 10 } } };
+    check(c("mi1") === "170,120,10", `E5: ... taken from the game's theme message when it sends the colour (${c("mi1")})`);
+    S.theme = null;
+    check(c("vi1") === "0,149,255", `E5: a visitor is drawn like any other object while the visitor filter is off (${c("vi1")})`);
+    bus.emit("hello"); frame(m);
+    check(!m.chips.visitors.hidden, "E5: bridge 1.40: the 'Highlight visitors' filter is offered in Layers");
+    m.chips.visitors.click();
+    check(c("vi1") === "255,255,0" && m.cfg.visitors === true, `E5: with the filter on the game's visitor colour #ffff00 (${c("vi1")})`);
+    frame(m);
+    const nl = (m.lastLabels || []).find((l) => l.id === "nl1");
+    const px = nl ? (() => { const d = m.ctx2d.getImageData(Math.round(nl.box[0]), Math.round(nl.box[1]), Math.round(nl.box[2] - nl.box[0]), Math.round(nl.box[3] - nl.box[1])).data; let best = [0, 0, 0]; for (let k = 0; k < d.length; k += 4) if (d[k] + d[k + 1] + d[k + 2] > best[0] + best[1] + best[2]) best = [d[k], d[k + 1], d[k + 2]]; return best; })() : null;
+    check(nl && px && Math.abs(px[0] - 128) < 30 && Math.abs(px[1] - 128) < 30 && Math.abs(px[2] - 128) < 30, `E5: an object whose name is not unlocked: its label in the game's inactive grey #808080 (brightest label pixel ${px})`);
+    m.destroy(); b.remove();
+  }
+
+  // ---------------- E6: highlightSectors(ids, opts) - the galaxy view frames and outlines the sectors
+  for (const [w, h] of SIZES) {
+    try { localStorage.clear(); } catch (e) { /* */ }
+    const S = bigS(), bus = makeBus();
+    const b = box(w, h);
+    const m = new MapView(b, { S, bus });
+    const ev = [];
+    bus.on("maphighlight", (ids) => ev.push(ids)); bus.on("mapmode", (md) => ev.push("mode:" + md));
+    m.setMode("sector"); frame(m);
+    const ids = ["s1", "sx02", "sx64", 12345, "nope"];
+    const n = m.highlightSectors(ids, { label: "Argon Federation" });
+    frame(m); frame(m);
+    const H = m.lastHighlight || [];
+    const inside = H.every((q) => q.x - q.r >= 0 && q.x + q.r <= m.w && q.y - q.r * 0.87 >= 0 && q.y + q.r * 0.87 <= m.h);
+    const R = m.overlayRects().rects;
+    check(n === 3 && m.mode === "galaxy" && H.length === 3 && inside && ev.some((e) => e === "mode:galaxy") && ev.some((e) => Array.isArray(e) && e.length === 3),
+          `E6 ${w}x${h}: highlightSectors -> ${n} known sectors outlined in the galaxy view, all fully on screen, 'maphighlight' + 'mapmode' emitted (hexagons ${H.map((q) => [Math.round(q.x), Math.round(q.y), Math.round(q.r)].join("/")).join(" ")})`);
+    // the outline: selection colour pixels on a highlighted hexagon's edge, none on another sector's
+    const edge = (q) => { const d = m.ctx2d.getImageData(Math.round(q.x + q.r * 0.96 * Math.cos(Math.PI / 3 * 0) - 2), Math.round(q.y - 2), 4, 4).data; let mx = 0; for (let k = 0; k < d.length; k += 4) mx = Math.max(mx, Math.min(d[k], d[k + 1], d[k + 2])); return mx; };
+    check(H.length && edge(H[0]) > 200, `E6 ${w}x${h}: the outline is drawn in the selection colour (edge pixel ${H.length ? edge(H[0]) : "-"})`);
+    check(/Argon Federation/.test(m.followBadge.textContent) && m.followBadge.scrollWidth <= m.followBadge.clientWidth + 1 && R.follow, `E6 ${w}x${h}: the banner names the highlight ("${m.followBadge.textContent}")`);
+    const v0 = { ...m.gview };
+    await sleep(60); frame(m);
+    check(m.cam === "manual" && m.manualUntil === Infinity && same(v0, m.gview), `E6 ${w}x${h}: the framing stays put while the highlight is on`);
+    bus.emit("select", { kind: "sector", id: "s3", from: "galaxy" }); frame(m);
+    check(m.hl === null && !(m.lastHighlight || []).length && ev[ev.length - 1].length === 0, `E6 ${w}x${h}: the next selection clears it ('maphighlight' [])`);
+    m.highlightSectors(["s1"], { fit: false }); const v1 = { ...m.gview }; frame(m);
+    m.root.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); frame(m);
+    check(same(v1, m.gview) && m.hl === null, `E6 ${w}x${h}: fit: false leaves the camera; Esc clears the highlight`);
+    check(m.highlightSectors(["nope"]) === 0 && m.hl === null && m.highlightSectors(["s1", "s3"]) === 2 && (m.auto(), m.hl === null) && m.highlightSectors([]) === 0,
+          `E6 ${w}x${h}: unknown ids -> 0 and nothing changes; auto() and highlightSectors([]) clear`);
+    m.destroy(); b.remove();
+  }
+  // ---------------- v1.4.1 host layout for the mobile shell: setInsets / setReserved / setZoomButtons
+  for (const [w, h] of [[390, 760], [844, 340], [1100, 700]]) {
+    try { localStorage.clear(); } catch (e) { /* */ }
+    const S = bigS(), bus = makeBus();
+    const b = box(w, h);
+    const m = new MapView(b, { S, bus });
+    m.setMode("sector"); m.cfg.mini = true; m.cfg.labels = "all";
+    m.toManual(); m.manualUntil = Infinity;
+    Object.assign(m.view, { cx: 0, cz: 0, scale: 0.004 }); frame(m);
+    fill(m, S, 9, 8);
+    const TOP = 40, Z = { x: w - 12 - 44, y: h - 12 - 44 * 3 - 8, w: 44, h: 44 * 3 + 8 };
+    m.setInsets({ top: TOP }); m.setReserved([Z]); m.setZoomButtons(false);
+    frame(m); frame(m);
+    const R = m.overlayRects().rects, bad = [];
+    for (const [k, r] of Object.entries(R)) {
+      if (/^reserved/.test(k)) continue;
+      if (r.t < TOP - 0.5) bad.push(k + " under the top bar");
+      if (r.l < Z.x + Z.w && r.r > Z.x && r.t < Z.y + Z.h && r.b > Z.y) bad.push(k + " on the reserved zoom cluster");
+    }
+    if (R.zoom) bad.push("map zoom column still shown");
+    if (!R.reserved0) bad.push("reserved rect not in overlayRects");
+    const iss = textIssues(m, drawnTexts(m)).concat(labelIssues(m));
+    check(!bad.length && !iss.length && m.root.classList.contains("x4map-insets"),
+          `mobile ${w}x${h}: setInsets({top: 40}) + setReserved(44 px cluster) + setZoomButtons(false): every overlay below the bar and clear of the cluster, no label on either${bad.length ? " - " + bad.join("; ") : ""}${iss.length ? " - " + iss.slice(0, 3).join(" | ") : ""}`);
+    // edge indicator for an off-screen selected object stays out of the bar / cluster
+    S.scans.s1.objs.push({ id: "farN", c: "station", n: "Far North Station", o: "argon", x: m.toWorld(w / 2, -400)[0], z: m.toWorld(w / 2, -400)[1] });
+    S.selected = { kind: "obj", id: "farN" }; frame(m);
+    const e = (m.edgeHits || []).find((q) => q.key === "sel");
+    check(e && e.arrow[1] >= TOP && e.label && e.label[1] >= TOP, `mobile ${w}x${h}: an edge indicator at the top sits below the bar (arrow y ${e && Math.round(e.arrow[1])}, label y ${e && e.label && Math.round(e.label[1])})`);
+    S.selected = null;
+    m.setZoomButtons({ show: true, size: 44 }); frame(m);
+    const Rz = m.overlayRects().rects.zoom;
+    check(Rz && Math.abs(m.zIn.getBoundingClientRect().width - 44) < 1, `mobile ${w}x${h}: setZoomButtons({show: true, size: 44}) brings the column back at 44 px`);
+    m.setInsets(null); m.setReserved([]); m.setZoomButtons(true); frame(m);
+    check(!m.root.classList.contains("x4map-insets") && !Object.keys(m.overlayRects().rects).some((k) => /^reserved/.test(k)), `mobile ${w}x${h}: setInsets(null) / setReserved([]) restore the desktop layout`);
+    m.destroy(); b.remove();
+  }
+  {
+    // bug 3: a host stylesheet margin on the banner (the shell's 40 px bar rule) is not applied twice
+    try { localStorage.clear(); } catch (e) { /* */ }
+    const S = bigS(), bus = makeBus();
+    const st = document.createElement("style");
+    st.textContent = ".hostbar .mapinfo, .hostbar .layerbox, .hostbar .followbadge { margin-top: 40px; }";
+    document.head.appendChild(st);
+    const b = box(390, 760); b.classList.add("hostbar");
+    const m = new MapView(b, { S, bus });
+    m.setMode("sector"); m.auto(); frame(m); frame(m);
+    const R = m.overlayRects().rects;
+    const gap = R.follow.t - Math.max(R.info.b, R.layersBtn.b);
+    check(R.follow.t > R.info.t && gap >= 2 && gap <= 12, `bug 3: the banner in its own row sits right below the top row (gap ${gap.toFixed(1)} px; it was ~46 px)`);
+    m.destroy(); b.remove(); st.remove();
   }
 }
 

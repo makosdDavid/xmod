@@ -249,7 +249,7 @@ async def color_checks(b, base: str, check, map_ready: str) -> None:
         const add = () => { const sc = S.scans[sid]; if (!sc || !sc.objs) return; if (sc.objs.some((o) => o.id === 'x4ctest_enemy')) return;
           sc.objs.push({ id: 'x4ctest_enemy', c: 'ship_s', n: 'X4C test enemy', o: 'argon', e: true, x: P.x + 60, z: P.z + 60 },
                        { id: 'x4ctest_hostile', c: 'ship_s', n: 'X4C test hostile', o: 'xenon', h: true, e: true, x: P.x + 60, z: P.z - 60 },
-                       { id: 'x4ctest_mission', c: 'ship_m', n: 'X4C test mission target', o: 'teladi', mt: true, x: P.x - 60, z: P.z + 60 });
+                       { id: 'x4ctest_mission', c: 'ship_m', n: 'X4C test mission target', o: 'teladi', mt: true, mta: true, x: P.x - 60, z: P.z + 60 });
           m.c.bus.emit('theme'); };
         add(); window.__x4ctest = setInterval(add, 100); setTimeout(() => clearInterval(window.__x4ctest), 8000); return true; })()""")
     await p.wait_for("['x4ctest_enemy', 'x4ctest_hostile', 'x4ctest_mission'].every((k) => document.querySelector('section[data-panel=objects] [data-key=' + k + ']'))", 7, 0.1)
@@ -261,7 +261,9 @@ async def color_checks(b, base: str, check, map_ready: str) -> None:
           const o = byId.get(row.getAttribute('data-key')); if (!o) continue;
           const c = cat(o), want = c === 'neutral' ? [255, 255, 255] : H[c];
           const name = row.querySelector('span.truncate.font-medium'), got = name && __st.parse(getComputedStyle(name).color);
-          const icon = m.colorOf(o.id === (S.player.object || {}).id ? { ...o, pl: true } : o), iwant = c === 'neutral' ? H.friendcolor : H[c];
+          // an abandoned ship's icon is the game's ownerless faction grey (faction_ownerless, colors.xml:992), not friendcolor
+          const ownerlessShip = o.o === 'ownerless' && /^ship_/.test(o.c || '');
+          const icon = m.colorOf(o.id === (S.player.object || {}).id ? { ...o, pl: true } : o), iwant = c === 'neutral' ? (ownerlessShip ? [192, 192, 192] : H.friendcolor) : H[c];
           const okL = got && [0, 1, 2].every((i) => Math.abs(got[i] - want[i]) <= 1.5);
           const okI = (o.c === 'gate' || o.c === 'highwayentrygate') || (icon && icon.r === iwant[0] && icon.g === iwant[1] && icon.b === iwant[2]);
           seen[c] = (seen[c] || 0) + 1; if (!okL || !okI) bad.push([c, o.n, got, icon]);
@@ -311,12 +313,17 @@ async def color_checks(b, base: str, check, map_ready: str) -> None:
         out.missionActive = col('[data-mission-name=active]'); out.missionInactiveName = col('[data-mission-name=inactive]').slice(0, 3);
         out.targetActive = col('[data-mission-target=active]'); out.targetInactive = col('[data-mission-target=inactive]').slice(0, 3);
         out.hostile = col('[data-relation=hostile]'); out.enemy = col('[data-relation=enemy]'); out.normal = col('[data-relation=normal]').slice(0, 3);
-        out.logHl = col('section[data-panel=log] [data-log-hl]').slice(0, 3);
-        const rows = [...document.querySelectorAll('section[data-panel=log] [data-key]')];
-        out.logNormal = rows.filter((r) => !r.hasAttribute('data-log-hl')).slice(0, 3).map((r) => __st.parse(getComputedStyle(r).color).slice(0, 3).join(','));
-        out.logSep = rows.slice(0, 3).map((r) => { const cs = getComputedStyle(r); return [cs.borderBottomWidth, __st.parse(cs.borderBottomColor)]; });
-        out.logIndent = rows.map((r) => r.querySelector('.line-clamp-2')).filter(Boolean).slice(0, 3).map((e) => getComputedStyle(e).paddingLeft);
-        out.missionRows = [...document.querySelectorAll('section[data-panel=missions] [data-key^=m], section[data-panel=missions] [data-mission-row]')].slice(0, 4).map((e) => __st.parse(getComputedStyle(e).backgroundColor));
+        // Logbook (redesign phase C): the entry is the inner block of each [data-key] row; title / text / separator
+        const ents = [...document.querySelectorAll('section[data-panel=log] [data-key] > div')];
+        out.logHl = col('section[data-panel=log] [data-log-hl] [data-log-title]').slice(0, 3);
+        out.logNormal = ents.filter((r) => !r.hasAttribute('data-log-hl')).slice(0, 3).map((r) => __st.parse(getComputedStyle(r.querySelector('[data-log-title]')).color).slice(0, 3).join(','));
+        out.logSep = ents.slice(0, 3).map((r) => { const cs = getComputedStyle(r); return [cs.borderBottomWidth, __st.parse(cs.borderBottomColor)]; });
+        // the text is indented to the title (the game indents it under the bold title, menu_playerinfo.lua:2947-2993)
+        out.logIndent = ents.filter((r) => r.querySelector('[data-log-text]')).slice(0, 3).map((r) => { const x = r.querySelector('[data-log-text]'), ti = r.querySelector('[data-log-title]');
+          return Math.round((x.getBoundingClientRect().left + parseFloat(getComputedStyle(x).paddingLeft) - ti.getBoundingClientRect().left) * 10) / 10; });
+        // Missions (redesign plan section 4): no fill on the rows, emphasis only on the selected one
+        const mrows = [...document.querySelectorAll('section[data-panel=missions] [data-mission-row]')];
+        out.missionRows = mrows.filter((e) => e.getAttribute('aria-current') !== 'true').slice(0, 4).map((e) => __st.parse(getComputedStyle(e).backgroundColor));
         return out; })()""")
     s = lambda t: ",".join(str(v) for v in t)
     allm = lambda arr, want: bool(arr) and all(x == s(want) for x in arr)
@@ -329,12 +336,12 @@ async def color_checks(b, base: str, check, map_ready: str) -> None:
           (not res["enemy"] or allm(res["enemy"], TEXT["text_enemy"])) and allm(res["normal"], TEXT["text_normal"]),
           f"Factions: hostile text_hostile #ff0000, enemy text_enemy #ff9999, others text_normal ({res['hostile'][:2]}, {res['enemy'][:2]}, {res['normal'][:2]})")
     sep_ok = res["logSep"] and all(w == "1px" and near(c2, GAME["row_title"]) for w, c2 in res["logSep"])
-    check(res["missionRows"] and all(near(c3, GAME["row_title_background"]) for c3 in res["missionRows"]),
-          f"Missions: mission rows on row_background_blue (menu_map.lua:18412) ({res['missionRows'][:2]})")
-    sep_ok = sep_ok and all(x == "16px" for x in res["logIndent"])
+    check(res["missionRows"] and all(c3[3] < 0.01 for c3 in res["missionRows"]),
+          f"Missions: no fill on the mission rows, only the selected one is emphasised (redesign plan section 4) ({res['missionRows'][:2]})")
+    sep_ok = sep_ok and res["logIndent"] and all(abs(x) <= 1.5 for x in res["logIndent"])
     no_log = not res["logSep"]
     check(no_log or (allm(res["logNormal"], TEXT["text_normal"]) and (not res["logHl"] or allm(res["logHl"], TEXT["text_logbook_highlight"])) and sep_ok),
-          f"Logbook: text_normal, highlighted entries text_logbook_highlight, entries separated by a 1px row_title line, text indented ({'N/A: no entries in this data' if no_log else (res['logNormal'][:1], res['logHl'][:1], res['logSep'][:1])})")
+          f"Logbook: titles text_normal, highlighted titles text_logbook_highlight, entries separated by a 1px row_title line, text indented to the title ({'N/A: no entries in this data' if no_log else (res['logNormal'][:1], res['logHl'][:1], res['logSep'][:1], res['logIndent'][:2])})")
     await b.close_page(p)
 
 
@@ -367,3 +374,31 @@ async def factions_style_checks(p, check) -> None:
     check(sel and sel[0] == "solid" and sel[1] == "1px" and near(sel[2], GAME["table_row_highlight"]), f"Factions: selected row = table_row_highlight 1px outline ({sel})")
     check(res["ticks"] and all(tuple(t) == (0, 255, 0) for t in res["ticks"]), f"Factions: owned licence ticks text_positive #00ff00 ({res['ticks'][:2]})")
     check(not res["low"], f"Factions: every text >= 4.5:1 on its real background ({res['low'][:5]})")
+
+
+# ======================================================================================================
+# Economy view (phase D) - appended by the Economy task; self-contained, called from smoke_shell
+# ======================================================================================================
+ECON_TOKENS = {"--x4-graph-balance": (255, 255, 153), "--x4-positive": (0, 255, 0), "--x4-negative": (255, 0, 0)}
+
+
+async def economy_style_checks(p, check) -> None:
+    """on a page that shows the Economy view with history: chart colours = tokens, KPI tones, text contrast"""
+    await p.eval(JS_LIB)
+    res = await p.eval("""(() => { const out = {}; const line = document.querySelector('[data-econ-chart=balance] .recharts-line-curve');
+        out.line = line ? __st.parse(getComputedStyle(line).stroke).slice(0, 3) : null;
+        out.fills = [...new Set([...document.querySelectorAll('[data-econ-chart=flow] .recharts-bar-rectangle path')].map((b) => __st.parse(getComputedStyle(b).fill).slice(0, 3).join(',')))];
+        const root = getComputedStyle(document.documentElement);
+        const probe = document.createElement('i'); document.body.appendChild(probe);
+        out.cats = ['--econ-cat-1','--econ-cat-2','--econ-cat-3','--econ-cat-4','--econ-cat-5','--econ-cat-other','--x4-positive','--x4-negative'].map((n) => {
+          probe.style.color = 'var(' + n + ')'; return __st.parse(getComputedStyle(probe).color).slice(0, 3).map(Math.round).join(','); });
+        probe.remove();
+        out.fills = out.fills.map((f) => f.split(',').map((v) => Math.round(+v)).join(','));
+        out.low = [];
+        for (const e of document.querySelectorAll('section[data-panel=economy] *')) {
+          if (!e.childNodes.length || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+          if (!e.getBoundingClientRect().width || e.closest('svg')) continue; const c = __st.textContrast(e); if (c < 4.5) out.low.push([e.textContent.trim().slice(0, 30), Math.round(c * 100) / 100]); }
+        return out; })()""")
+    check(res["line"] and tuple(round(v) for v in res["line"]) == ECON_TOKENS["--x4-graph-balance"], f"Economy: balance line = transactionlog_graph_data #ffff99 ({res['line']})")
+    check(res["fills"] and set(res["fills"]) <= set(res["cats"]), f"Economy: bar colours are money / category tokens ({res['fills']})")
+    check(not res["low"], f"Economy: every text >= 4.5:1 on its real background ({res['low'][:5]})")

@@ -97,7 +97,7 @@ async def shellbug_checks(b, base: str, check, map_ready: str, fresh) -> None:
     await p.eval("window.__x4ui.setView('missions'); true")
     await asyncio.sleep(1.0)
     await p.eval("""(() => { const m = window.__x4map, S = m.S;
-        const add = () => { if (!S.missions.some((x) => x.id === 'x4ctest_norw')) { S.missions.unshift({ id: 'x4ctest_norw', n: 'X4C test mission without reward', rw: 0, rt: '', act: false, mt: 'x' }); m.c.bus.emit('missions'); } };
+        const add = () => { if (!S.missions.some((x) => x.id === 'x4ctest_norw')) { S.missions.unshift({ id: 'x4ctest_norw', n: 'X4C test mission without reward', rw: 0, rt: '', act: false, mt: 'plot' }); m.c.bus.emit('missions'); } };
         add(); window.__x4ctest_m = setInterval(add, 100); setTimeout(() => clearInterval(window.__x4ctest_m), 5000); return true; })()""")
     await p.wait_for("document.body.innerText.includes('X4C test mission without reward')", 5, 0.1)
     txt = await p.eval("(() => { const s = document.querySelector('section[data-panel=missions]'); return s ? s.innerText : ''; })()")

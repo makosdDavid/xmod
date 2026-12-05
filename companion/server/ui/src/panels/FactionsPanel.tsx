@@ -16,8 +16,9 @@ import { useBus, useSettings, useT } from "@/core/hooks";
 import { moveList, useListNav } from "@/core/listnav";
 import { S, select as selectOnMap } from "@/core/store";
 import { setView, toggleMax } from "@/core/ui";
+import { canHighlightSectors, highlightSectorsOnMap } from "@/core/mapHost";
 import {
-  FILTERS, filterCounts, knownSectors, licAvailable, licOwned, matchesFilter, matchesText, nameColor, nextThreshold, normalize,
+  applyGameRanges, FILTERS, filterCounts, knownSectors, licAvailable, licOwned, matchesFilter, matchesText, nameColor, nextThreshold, normalize,
   relationChanges, relSigned, sortFactions, thresholdColor, type Faction, type FilterKey, type SectorRef, type SortKey,
 } from "@/lib/factions";
 import { cn } from "@/lib/utils";
@@ -56,7 +57,7 @@ export function FactionsPanel() {
   const box = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  const all = useMemo(() => S.factionList.map(normalize), [S.factionList]); // eslint-disable-line react-hooks/exhaustive-deps
+  const all = useMemo(() => { applyGameRanges(S.factionsMeta?.ranges); return S.factionList.map(normalize); }, [S.factionList]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = filterCounts(all);
   const shown = sortFactions(all.filter((x) => matchesFilter(x, cfg.f) && matchesText(x, cfg.q)), cfg.sort, cfg.desc, fmt.compare);
   const keys = shown.map((x) => x.id);
@@ -93,6 +94,9 @@ export function FactionsPanel() {
   const changes = useMemo(() => relationChanges(S.log, all), [S.log.length, all]); // eslint-disable-line react-hooks/exhaustive-deps
   const now = S.player ? S.player.gametime : null;
   const showSector = (s: SectorRef) => { setView("map"); selectOnMap({ kind: "sector", id: s.id, from: "factions" }); };
+  // "Show all on map": the map module's highlightSectors (v1.4) when present; hidden otherwise
+  const showAll = (f: Faction) => canHighlightSectors() ? () => { highlightSectorsOnMap(sectorsOf(f.id).map((x) => x.id), f.n); } : null;
+  const descs = (S.factionsMeta && S.factionsMeta.ld && typeof S.factionsMeta.ld === "object") ? (S.factionsMeta.ld as Record<string, string>) : null;
 
   if (!all.length) {
     return <Empty icon={Shield} title={S.status ? t("factions.empty") : t("factions.loading")} className="flex-1" />;
@@ -199,7 +203,8 @@ export function FactionsPanel() {
         <div className="hidden min-h-0 min-w-0 flex-col @[60rem]:flex">
           {sel ? (
             <FitScroll deps={sel.id}>
-              <FactionDetail f={sel} sectors={sectorsOf(sel.id)} changes={changes.get(sel.id) || []} now={now} onShowSector={showSector} />
+              <FactionDetail f={sel} sectors={sectorsOf(sel.id)} changes={changes.get(sel.id) || []} now={now} onShowSector={showSector}
+                onShowAll={showAll(sel)} descs={descs} />
             </FitScroll>
           ) : null}
         </div>

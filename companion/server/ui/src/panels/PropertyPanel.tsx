@@ -8,10 +8,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Bar, Empty, GameIcon, listColorCss } from "@/components/bits";
 import { FilterBar } from "@/components/FilterBar";
 import { FitScroll } from "@/components/FitScroll";
+import { PanelStateView } from "@/components/blocks";
+import { panelState } from "@/lib/panelState";
 import { useBus, useSettings, useT } from "@/core/hooks";
 import { setPropertyOrder } from "@/core/hotkeys";
 import { useListNav } from "@/core/listnav";
-import { S, sectorName, select, type Any } from "@/core/store";
+import { connState, S, sectorName, select, type Any } from "@/core/store";
 import { toNum } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -104,7 +106,9 @@ export function PropertyPanel() {
           options={FILTERS.map((k) => ({ value: k, label: k.startsWith("ship_") ? t("class." + k) : t("property.f_" + k), tip: k === "here" ? t("property.f_here_tip") : k === "damaged" ? t("property.f_damaged_tip") : undefined }))} />
       </div>
       <div className="shrink-0 truncate px-3 pt-1.5 pb-1 text-xs text-muted-foreground" title={summary}>{summary}</div>
-      <FitScroll ref={body} deps={shown.length}>
+      {!S.property.size ? (
+        <PanelStateView state={panelState(connState(), S.got.has("property"), false) as Exclude<ReturnType<typeof panelState>, "data">} icon={Ship} empty={t("property.empty_none")} rows={8} />
+      ) : <FitScroll ref={body} deps={shown.length}>
         {shown.length > 0 ? (
           <Table className="table-fixed text-[0.8rem]">
             <TableHeader className="sticky top-0 z-[1]">
@@ -151,9 +155,9 @@ export function PropertyPanel() {
               })}
             </TableBody>
           </Table>
-        ) : <Empty icon={Ship} title={S.property.size ? t("property.empty") : t("property.empty_none")} />}
+        ) : <Empty icon={Ship} title={t("property.empty")} />}
         {list.length > CAP && <div className="px-3 py-2 text-center text-xs text-muted-foreground">{t("property.capped", { n: f.num(CAP) })}</div>}
-      </FitScroll>
+      </FitScroll>}
     </>
   );
 }

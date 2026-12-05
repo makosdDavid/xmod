@@ -78,6 +78,189 @@ class LayoutError(ValueError):
     pass
 
 
+# ------------------------------------------------------------------ economy: player balance history
+# The player's money arrives in every `player` message (money, gametime). The server keeps a small, bounded
+# history per save (player name) over GAME time: a paused game (game time does not advance) adds nothing, a
+# loaded older save (game time jumps back) drops the abandoned future. Each point is [t, money, inc, exp]:
+# t = game seconds, money = balance after t, inc / exp = sum of the rises / falls since the previous point, so
+# income and expenses per time bucket survive the down-sampling. Older points are merged to a coarser spacing.
+ECON_FILE = "economy_history.json"
+ECON_FILE_MAX = 4 * 1024 * 1024          # refuse to read a larger file (kept as .bad)
+ECON_MAX_SERIES = 4                      # saves kept (most recently updated first)
+ECON_MAX_POINTS = 6000                   # per series (a 30-day span needs ~3500 with the tiers below)
+ECON_MAX_SPAN = 30 * 86400.0             # game seconds kept behind the newest point
+ECON_TIERS = ((2 * 3600.0, 10.0), (24 * 3600.0, 60.0), (7 * 86400.0, 600.0), (None, 3600.0))  # (age below, min spacing)
+ECON_SAVE_EVERY = 60.0                   # wall seconds between writes of a changed history
+ECON_KEY_MAX = 120
+
+
+def _econ_spacing(age: float) -> float:
+    for lim, sp in ECON_TIERS:
+        if lim is None or age < lim:
+            return sp
+    return ECON_TIERS[-1][1]
+
+
+class EconomyHistory:
+    """Bounded balance history per save, persisted to <state>/economy_history.json (written atomically)."""
+
+    def __init__(self, state_dir: Path) -> None:
+        self.path = state_dir / ECON_FILE
+        self.series: dict[str, dict] = {}     # key -> {"key", "sess", "upd", "pts": [[t, money, inc, exp], ...]}
+        self.current: str | None = None
+        self.new_session = True
+        self.dirty = False
+        self.last_save = 0.0
+        self.adds = 0
+        self.load()
+
+    # ---- input
+    def mark_session(self) -> None:
+        """the game (re)connected: the next point starts a new play session"""
+        self.new_session = True
+
+    def add(self, msg: dict) -> bool:
+        """one `player` message; returns True when the history changed"""
+        gt, money, name = msg.get("gametime"), msg.get("money"), msg.get("name")
+        if isinstance(gt, bool) or isinstance(money, bool) or not isinstance(gt, (int, float)) or not isinstance(money, (int, float)):
+            return False
+        if gt != gt or money != money or gt < 0:          # NaN / negative game time
+            return False
+        key = (str(name) if name else "?")[:ECON_KEY_MAX]
+        gt, money = round(float(gt), 1), int(money)
+        s = self.series.get(key)
+        if s is None:
+            s = self.series[key] = {"key": key, "sess": gt, "upd": time.time(), "pts": []}
+            self._trim_series()
+        self.current = key
+        pts = s["pts"]
+        changed = False
+        if pts and gt < pts[-1][0] - 1.0:
+            # an older save was loaded: forget the points after its game time
+            i = len(pts)
+            while i > 0 and pts[i - 1][0] > gt:
+                i -= 1
+            del pts[i:]
+            s["sess"] = gt
+            self.new_session = False
+            changed = True
+        if self.new_session:
+            s["sess"] = gt
+            self.new_session = False
+            changed = True
+        if not pts:
+            pts.append([gt, money, 0, 0])
+        else:
+            last = pts[-1]
+            if gt <= last[0] and money == last[1]:
+                return self._touch(s, changed)          # paused / repeated: nothing new
+            d = money - last[1]
+            inc, exp = (d, 0) if d > 0 else (0, -d)
+            base = pts[-2][0] if len(pts) >= 2 else None
+            if base is not None and gt - base < ECON_TIERS[0][1]:
+                # the newest point covers at most the finest spacing after its predecessor: merge into it
+                last[0], last[1], last[2], last[3] = max(gt, last[0]), money, last[2] + inc, last[3] + exp
+            else:
+                pts.append([max(gt, last[0]), money, inc, exp])
+        self.adds += 1
+        if self.adds % 300 == 0:
+            self.compact(s)
+        return self._touch(s, True)
+
+    def _touch(self, s: dict, changed: bool) -> bool:
+        if changed:
+            s["upd"] = time.time()
+            self.dirty = True
+        return changed
+
+    def _trim_series(self) -> None:
+        if len(self.series) > ECON_MAX_SERIES:
+            for k in sorted(self.series, key=lambda k: self.series[k]["upd"])[: len(self.series) - ECON_MAX_SERIES]:
+                del self.series[k]
+
+    def compact(self, s: dict) -> None:
+        pts = s["pts"]
+        if not pts:
+            return
+        now = pts[-1][0]
+        out: list[list] = []
+        for p in pts:
+            if now - p[0] > ECON_MAX_SPAN:
+                continue
+            if len(out) >= 2 and p[0] - out[-2][0] < _econ_spacing(now - p[0]):
+                q = out[-1]
+                q[0], q[1], q[2], q[3] = p[0], p[1], q[2] + p[2], q[3] + p[3]
+            else:
+                out.append(list(p))
+        if len(out) > ECON_MAX_POINTS:
+            out = out[-ECON_MAX_POINTS:]
+        s["pts"] = out
+
+    # ---- output
+    def view(self, since: float | None = None) -> dict:
+        key = self.current if self.current in self.series else (
+            max(self.series, key=lambda k: self.series[k]["upd"]) if self.series else None)
+        if key is None:
+            return {"v": 1, "key": None, "sess": None, "pts": []}
+        s = self.series[key]
+        pts = s["pts"]
+        if since is not None:
+            pts = [p for p in pts if p[0] > since]
+        return {"v": 1, "key": key, "sess": s["sess"], "tiers": [[a, b] for a, b in ECON_TIERS], "pts": pts}
+
+    # ---- file
+    def load(self) -> None:
+        if not self.path.is_file():
+            return
+        try:
+            if self.path.stat().st_size > ECON_FILE_MAX:
+                raise ValueError("file too large")
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict) or raw.get("v") != 1 or not isinstance(raw.get("series"), list):
+                raise ValueError("not an economy history")
+            out: dict[str, dict] = {}
+            for it in raw["series"][:ECON_MAX_SERIES]:
+                key = it.get("key") if isinstance(it, dict) else None
+                if not isinstance(key, str) or not key or len(key) > ECON_KEY_MAX:
+                    continue
+                pts, prev = [], -1.0
+                for p in it.get("pts") or []:
+                    if (isinstance(p, list) and len(p) == 4 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in p)
+                            and p[0] >= prev and p[2] >= 0 and p[3] >= 0):
+                        pts.append([float(p[0]), int(p[1]), int(p[2]), int(p[3])])
+                        prev = p[0]
+                sess = it.get("sess")
+                upd = it.get("upd")
+                out[key] = {"key": key, "sess": float(sess) if isinstance(sess, (int, float)) else (pts[0][0] if pts else 0.0),
+                            "upd": float(upd) if isinstance(upd, (int, float)) else 0.0, "pts": pts[-ECON_MAX_POINTS:]}
+            self.series = out
+            for s in self.series.values():
+                self.compact(s)
+        except (ValueError, OSError, AttributeError, TypeError) as e:
+            log.error("cannot read %s (%s) - starting with an empty balance history; the file is kept as .bad", self.path, e)
+            self.series = {}
+            try:
+                self.path.replace(self.path.with_suffix(".json.bad"))
+            except OSError:
+                pass
+
+    def save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".json.tmp")
+        doc = {"v": 1, "series": sorted(self.series.values(), key=lambda s: -s["upd"])}
+        tmp.write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8")
+        tmp.replace(self.path)
+        self.dirty = False
+        self.last_save = time.monotonic()
+
+    def maybe_save(self, force: bool = False) -> None:
+        if self.dirty and (force or time.monotonic() - self.last_save >= ECON_SAVE_EVERY):
+            try:
+                self.save()
+            except OSError as e:
+                log.warning("cannot write %s: %s", self.path, e)
+
+
 def _check_tree(n, depth: int, seen: set) -> None:
     if not isinstance(n, dict):
         raise LayoutError("tree node is not an object")
@@ -477,6 +660,7 @@ class Hub:
         self.watch: str | None = None
         self._last_bad_log = 0.0
         self.sector_key = None
+        self.econ: EconomyHistory | None = None     # player balance history (set by main_async / tests)
 
     # ------------------------------------------------------------------ pipe side
     def on_pipe_status(self, event: str, cid: int) -> None:
@@ -512,7 +696,11 @@ class Hub:
                      msg.get("mod"), msg.get("ver"), msg.get("session"), msg.get("allow"), msg.get("hotkeys"))
             if self.watch:
                 self.send_game("watch", [self.watch])
+            if self.econ is not None:
+                self.econ.mark_session()
         elif t == "player":
+            if self.econ is not None:
+                self.econ.add(msg)
             sec = (msg.get("sector") or {})
             if sec.get("id") != self.sector_key:
                 self.sector_key = sec.get("id")
@@ -829,6 +1017,17 @@ def make_app(hub: Hub, port: int, web_root: Path | None = None, layouts: LayoutS
     async def api_status(_r):
         return web.json_response(hub.status())
 
+    async def api_econ_history(request: web.Request):
+        # read-only, like /api/state: the player's balance over game time (EconomyHistory); ?since=<game s>
+        if hub.econ is None:
+            return web.json_response({"v": 1, "key": None, "sess": None, "pts": []})
+        since = request.query.get("since")
+        try:
+            sv = float(since) if since is not None else None
+        except ValueError:
+            raise web.HTTPBadRequest(text="since must be a number")
+        return web.json_response(hub.econ.view(sv), dumps=jdump)
+
     async def ws_handler(request: web.Request):
         origin = request.headers.get("Origin")
         if origin is not None and not origin_ok(request, origin):
@@ -868,6 +1067,7 @@ def make_app(hub: Hub, port: int, web_root: Path | None = None, layouts: LayoutS
     app.router.add_get("/index.html", index)
     app.router.add_get("/api/state", api_state)
     app.router.add_get("/api/status", api_status)
+    app.router.add_get("/api/economy/history", api_econ_history)
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/favicon.ico", no_content)
     app.router.add_get("/icons/index.json", icon_index)
@@ -890,6 +1090,8 @@ async def status_ticker(hub: Hub) -> None:
             log.info("game state: %s", st)
             last = st
         hub.broadcast_status()
+        if hub.econ is not None:
+            hub.econ.maybe_save()
 
 
 def load_static() -> dict | None:
@@ -908,6 +1110,7 @@ async def main_async(port: int, pipe_name: str, ui: str = "auto", state_dir: Pat
     lan = not is_loopback_host(host)
     loop = asyncio.get_running_loop()
     hub = Hub(load_static())
+    hub.econ = EconomyHistory(state_dir)
     if not (ICONS / "index.json").is_file():
         log.warning("no %s (run export_icons.py) - the map uses drawn fallback icons", ICONS / "index.json")
     pipe = PipeServer(
@@ -938,6 +1141,7 @@ async def main_async(port: int, pipe_name: str, ui: str = "auto", state_dir: Pat
     finally:
         ticker.cancel()
         pipe.stop()
+        hub.econ.maybe_save(force=True)
         await runner.cleanup()
         log.info("server stopped")
 

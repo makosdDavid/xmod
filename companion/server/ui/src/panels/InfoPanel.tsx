@@ -6,9 +6,11 @@ import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Bar, GameIcon, Hint, listColorCss, SectionTitle } from "@/components/bits";
 import { FitScroll } from "@/components/FitScroll";
+import { Flash, PanelStateView } from "@/components/blocks";
+import { panelState } from "@/lib/panelState";
 import { useBus, useT } from "@/core/hooks";
 import { getMap, showGuidanceOnMap } from "@/core/mapHost";
-import { command, factionName, S, sectorName, select, whereText } from "@/core/store";
+import { command, connState, factionName, S, sectorName, select, whereText } from "@/core/store";
 import { setView } from "@/core/ui";
 import { buildInfo, type Btn } from "@/lib/info";
 import { cn } from "@/lib/utils";
@@ -66,8 +68,10 @@ export function InfoView({ compact = false }: { compact?: boolean }) {
             <div key={r.key} className="contents">
               <dt data-key={"r-" + r.key} className="whitespace-nowrap text-muted-foreground">{r.label}</dt>
               <dd className="min-w-0">
-                {r.value.kind === "bar" ? <Bar v={r.value.pct} kind={r.value.bar} width={96} /> : (
-                  <span className={cn("block truncate", r.value.tone === "neg" && "text-neg", r.value.tone === "pos" && "text-pos")} title={r.value.text}>{r.value.text}</span>
+                {r.value.kind === "bar" ? <Flash value={Math.round(Number(r.value.pct) || 0)} className="inline-block"><Bar v={r.value.pct} kind={r.value.bar} width={96} /></Flash> : (
+                  <Flash value={/money|credit/i.test(r.key) ? r.value.text : null} className="block min-w-0">
+                    <span className={cn("block truncate", r.value.tone === "neg" && "text-neg", r.value.tone === "pos" && "text-pos")} title={r.value.text}>{r.value.text}</span>
+                  </Flash>
                 )}
               </dd>
             </div>
@@ -133,5 +137,9 @@ export function InfoView({ compact = false }: { compact?: boolean }) {
 }
 
 export function InfoPanel() {
+  const { t } = useT();
+  useBus(["player", "status", "select"], 1000);
+  const st = panelState(connState(), S.got.has("player"), !!(S.player || S.selected));
+  if (st !== "data") return <PanelStateView state={st} icon={Telescope} empty={t("info.no_selection")} rows={6} />;
   return <FitScroll><InfoView /></FitScroll>;
 }

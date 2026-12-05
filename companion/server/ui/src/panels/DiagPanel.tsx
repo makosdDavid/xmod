@@ -2,8 +2,10 @@
 import { Activity, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Empty, SectionTitle } from "@/components/bits";
+import { SectionTitle } from "@/components/bits";
 import { FitScroll } from "@/components/FitScroll";
+import { PanelStateView } from "@/components/blocks";
+import { panelState } from "@/lib/panelState";
 import { useBus, useT } from "@/core/hooks";
 import { connState, resync, S, yawConvention, type Any } from "@/core/store";
 import { toNum } from "@/lib/format";
@@ -83,7 +85,7 @@ export function DiagPanel() {
               ))}
             </tbody>
           </table>
-        ) : <Empty icon={Activity} title={t("diag.no_stats")} className="py-4" />}
+        ) : <PanelStateView state={panelState(connState(), S.got.has("stats"), false) as Exclude<ReturnType<typeof panelState>, "data">} icon={Activity} empty={t("diag.no_stats")} rows={4} className="py-4" />}
       </div>
     </FitScroll>
   );

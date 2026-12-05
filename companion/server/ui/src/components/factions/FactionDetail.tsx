@@ -7,7 +7,7 @@ import { SectionTitle } from "@/components/bits";
 import { useT } from "@/core/hooks";
 import { cn } from "@/lib/utils";
 import {
-  licAvailable, licOwned, nameColor, nextThreshold, RANGES, relPct, relSigned, thresholdColor, tiers,
+  gameRangeName, licAvailable, licOwned, nameColor, nextThreshold, RANGES, relPct, relSigned, thresholdColor, tiers,
   type Faction, type RelChange, type SectorRef,
 } from "@/lib/factions";
 import { factionRgb, LicenceLine, LicencePips, RelationBar, RelationText } from "./parts";
@@ -18,7 +18,7 @@ export function useThresholdName() {
   const { t } = useT();
   return (mr: number) => {
     const r = mr <= -10 ? "general" : (RANGES.find((x) => mr >= x.min && mr < x.max) || RANGES[4]).id;
-    return r === "general" ? t("factions.general") : t("factions.r_" + r);
+    return r === "general" ? t("factions.general") : gameRangeName(r) ?? t("factions.r_" + r);
   };
 }
 
@@ -46,7 +46,7 @@ function Gauge({ f }: { f: Faction }) {
       <div className="relative h-5 text-xs">
         {RANGES.map((r) => (
           <span key={r.id} className="absolute -translate-x-1/2 font-semibold whitespace-nowrap" style={{ left: `${(relPct(r.min) + relPct(r.max)) / 2}%`, color: r.color }}>
-            {t("factions.r_" + r.id)}
+            {gameRangeName(r.id) ?? t("factions.r_" + r.id)}
           </span>
         ))}
       </div>
@@ -69,8 +69,9 @@ function Figure({ k, children }: { k: string; children: React.ReactNode }) {
   );
 }
 
-export function FactionDetail({ f, sectors, changes, now, onShowSector }: {
+export function FactionDetail({ f, sectors, changes, now, onShowSector, onShowAll, descs }: {
   f: Faction; sectors: SectorRef[]; changes: RelChange[]; now: number | null; onShowSector: (s: SectorRef) => void;
+  onShowAll?: (() => void) | null; descs?: Record<string, string> | null;
 }) {
   const { t, f: fmt } = useT();
   const thName = useThresholdName();
@@ -84,7 +85,7 @@ export function FactionDetail({ f, sectors, changes, now, onShowSector }: {
           <span style={{ color: thresholdColor(x.mr) }}>{t("factions.tier", { name: thName(x.mr), mr: relSigned(x.mr) })}</span>
           <span className="text-muted-foreground tabular-nums">{ls.length}</span>
         </div>
-        <div className="pl-2">{ls.map((l, i) => <LicenceLine key={(l.t || "") + i} l={l} f={f} />)}</div>
+        <div className="pl-2">{ls.map((l, i) => <LicenceLine key={(l.t || "") + i} l={l} f={f} desc={descs && l.t ? descs[l.t] : undefined} />)}</div>
       </div>
     ));
   };
@@ -93,7 +94,10 @@ export function FactionDetail({ f, sectors, changes, now, onShowSector }: {
       <div className="grid min-h-16 grid-cols-[0.75rem_minmax(0,1fr)_auto] items-center gap-4 border-b pr-4" style={{ background: mix(factionRgb(f), 16) }}>
         <span className="self-stretch" style={{ background: factionRgb(f) }} />
         <h3 className="truncate text-2xl font-bold" style={{ color: nameColor(f) }} title={f.n}>[{f.sn}] {f.n}</h3>
-        <RelationText f={f} className="text-xl font-bold" />
+        <span className="flex flex-col items-end">
+          <RelationText f={f} className="text-xl font-bold" />
+          {f.lk && (f.lr || f.lrl) && <span className="text-xs text-muted-foreground" title={f.lrl || f.lr} data-lock-reason>{f.lr || f.lrl}</span>}
+        </span>
       </div>
       <div className="px-4"><Gauge f={f} /></div>
       <div className="mx-4 grid grid-cols-2 gap-px border bg-border @[44rem]:grid-cols-4">
@@ -118,7 +122,11 @@ export function FactionDetail({ f, sectors, changes, now, onShowSector }: {
       </div>
       <div className={cn("grid gap-x-6 px-4", changes.length > 0 && "@[44rem]:grid-cols-2")}>
         <div>
-          <SectionTitle className="mt-1" right={<span className="font-normal text-muted-foreground tabular-nums">({sectors.length})</span>}>{t("factions.known")}</SectionTitle>
+          <SectionTitle className="mt-1" right={<>
+            <span className="font-normal text-muted-foreground tabular-nums">({sectors.length})</span>
+            {onShowAll && sectors.length > 0 && (
+              <Button size="xs" onClick={onShowAll} data-show-all title={t("factions.show_all_tip")}><MapPin />{t("factions.show_all")}</Button>
+            )}</>}>{t("factions.known")}</SectionTitle>
           {sectors.length ? (
             <div className="grid gap-x-4 @[30rem]:grid-cols-2">
               {sectors.map((s) => (
@@ -137,9 +145,11 @@ export function FactionDetail({ f, sectors, changes, now, onShowSector }: {
             {changes.slice(0, 4).map((c, i) => (
               <div key={i} className="grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-3 py-0.5">
                 <span className="text-muted-foreground tabular-nums">{fmt.ago(c.t, now) ?? ""}</span>
-                <span className="truncate">
-                  <span className={cn("tabular-nums", c.delta >= 0 ? "text-pos" : "text-neg")}>{c.delta >= 0 ? "+" : "−"}{fmt.num(Math.abs(c.delta), 2)}</span>
-                  <span className="text-muted-foreground"> · {t("factions.event_with", { name: c.cause })}</span>
+                <span className="truncate" title={[c.reason, c.cause].filter(Boolean).join(" · ")}>
+                  {c.delta !== null && <span className={cn("tabular-nums", c.delta >= 0 ? "text-pos" : "text-neg")}>{c.delta >= 0 ? "+" : "−"}{fmt.num(Math.abs(c.delta), Number.isInteger(c.delta) ? 0 : 2)}</span>}
+                  {c.cause && <span className="text-muted-foreground"> · {t("factions.event_with", { name: c.cause })}</span>}
+                  {c.reason && <span className="text-muted-foreground">{c.delta !== null ? " · " : ""}{c.reason}</span>}
+                  {c.now !== null && c.now !== undefined && <span className="text-muted-foreground"> · {t("factions.now_rel", { v: relSigned(c.now) })}</span>}
                 </span>
               </div>
             ))}

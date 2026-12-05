@@ -79,6 +79,8 @@ export function listColor(o, theme, opts = {}) {
 // final colour {r,g,b}; factionColors: game option "Frakciószínek"
 export function objColor(o, theme, opts = {}) {
   const key = colorKey(o, opts);
+  // an abandoned ship's icon: the game's ownerless faction colour (the ring / badge around it stay chartreuse)
+  if (key === "friendcolor" && isOwnerlessShip(o)) return ownerlessIconColor(opts.factions);
   if (opts.factionColors && key === "friendcolor" && o && o.o && opts.factions && opts.factions[o.o] && opts.factions[o.o].col) {
     return opts.factions[o.o].col;
   }
@@ -132,9 +134,24 @@ export function isOwnerlessShip(o) {
   if (!o || o.pl || o.wr || o.k) return false;
   return o.o === "ownerless" && OWNERLESS_SHIP.test(o.c || o.class || "");
 }
-// the marker's accent: chartreuse, used by no holomap relation colour (player teal-green, neutral
-// light blue, enemy orange, hostile red, mission amber, visitor violet) and bright on blue/purple
+// the marker's accent (ring + "abandoned" badge + list badge): chartreuse, used by no holomap relation
+// colour (player teal-green, neutral light blue, enemy orange, hostile red, mission amber, visitor violet)
+// and bright on blue/purple. A DELIBERATE deviation from the game: the user asked for abandoned ships to
+// stand out; do not replace it with a game colour.
 export const OWNERLESS_COLOR = { r: 206, g: 255, b: 38 };
+// the ship ICON of an ownerless object (B9): the game's own colour of the "ownerless" faction -
+// libraries/factions.xml faction "ownerless" -> color faction_ownerless -> colors.xml :992
+// grey_192_weak_glow (192, 192, 192); the faction's live colour, when the factions message has it, wins.
+export const OWNERLESS_ICON_COLOR = { r: 192, g: 192, b: 192 };
+export function ownerlessIconColor(factions) {
+  const c = factions && factions.ownerless && factions.ownerless.col;
+  return c && Number.isFinite(c.r) && Number.isFinite(c.g) && Number.isFinite(c.b) ? c : OWNERLESS_ICON_COLOR;
+}
+// colors.xml holomap_inactivemissiontarget (:816 -> amber_dark 179, 134, 0) = text_mission_inactive: a mission
+// target that is not the active one; holomap_unidentified / holomap_component_undiscovered (:830 / :835 ->
+// grey_128): an object the player has not identified. Used once the bridge flags them (1.40 contract).
+export const INACTIVE_MISSION = { r: 179, g: 134, b: 0 };
+export const UNKNOWN_OBJECT = { r: 128, g: 128, b: 128 };
 
 export function isShip(o) { const c = o && (o.c || o.class) || ""; return c.startsWith("ship_") || c === "spacesuit"; }
 
@@ -400,7 +417,10 @@ export function takeSectorExtras(S, scan) {
   S.resources = S.resources || {};
   S.highways = S.highways || {};
   if (hws.length) S.highways[sid] = hws.map((h) => h.pts || []);
-  if (si) S.sectorInfo[sid] = { core: +si.core || null, cx: +si.cx || 0, cz: +si.cz || 0, contested: !!si.contested };
+  // (bridge 1.40 adds the sector's bounding-box size / rotation-agnostic size: kept for the frame research,
+  // the border does not use them yet)
+  if (si) S.sectorInfo[sid] = { core: +si.core || null, cx: +si.cx || 0, cz: +si.cz || 0, contested: !!si.contested,
+                                size: +si.size || null, safe: +si.safe || null };
   if (res.length) {
     const byWare = {};
     for (const r of res) if (r.w) (byWare[r.w] = byWare[r.w] || []).push(...(r.pts || []));
@@ -468,6 +488,110 @@ export function edgePoint(w, h, sx, sy, m = 18, inset = 6) {
   const d = Math.hypot(dx, dy) || 1;
   const t = Math.min(dx ? (w / 2 - m) / Math.abs(dx) : Infinity, dy ? (h / 2 - m) / Math.abs(dy) : Infinity);
   return { x: cx + dx * t, y: cy + dy * t, ux: dx / d, uy: dy / d };
+}
+
+// ---------------------------------------------------------------- continuous motion (phase E)
+// Ships glide between snapshots instead of jumping: every drawn frame asks where an object is NOW.
+// Model (dead reckoning with a smooth correction): the velocity is measured from the last two snapshots
+// (seeded from speed + yaw where a first snapshot carries them); the drawn position is the last snapshot
+// carried forward along that velocity - for at most `maxExtrap` snapshot intervals, then it holds - plus
+// the difference to what was drawn when the snapshot arrived, which fades out (ease-out) in a fraction
+// of an interval. So nothing ever jumps when a snapshot disagrees with the prediction.
+// Never carried across: an object that left the snapshot (sector change, docked, out of range) loses its
+// track; a displacement faster than `maxSpeed`, or a correction far beyond what its speed explains, is
+// taken as a teleport (snap). A snapshot gap of more than 2.5 intervals resets the velocity.
+// Paused / stale game (setLive(false)): everything stays exactly where it is drawn. Reduced motion
+// (`reduced`): the snapshot positions themselves, no extrapolation, no easing.
+// Groups keep their own interval estimate: one per scanned sector, one for the player's own message.
+// Times are milliseconds (performance.now()), positions metres. No allocation in at().
+export class MotionTracker {
+  constructor(opts = {}) {
+    this.maxExtrap = opts.maxExtrap ?? 1.5;
+    this.maxSpeed = opts.maxSpeed ?? 30000;        // m/s
+    this.groups = new Map();
+    this.live = true;
+    this.reduced = false;
+    this._tmp = { x: 0, z: 0, yaw: 0 };
+  }
+  setLive(live, now) {
+    live = !!live;
+    if (live === this.live) return;
+    this.live = live;
+    if (live) {       // resume: corrections fade from now on, the hold period is not extrapolated over
+      for (const G of this.groups.values()) for (const tr of G.tracks.values()) {
+        tr.ex = tr.dx - tr.x; tr.ez = tr.dz - tr.z; tr.t = now; tr.ta = now; tr.vx = 0; tr.vz = 0;
+      }
+    }
+  }
+  drop(group) { this.groups.delete(String(group)); }
+  interval(group) { const G = this.groups.get(String(group)); return G ? G.iv : 0; }
+  // feed one snapshot: objs = [{id, x, z, yaw?, speed?}] (only what can move needs to be passed)
+  snapshot(group, objs, now) {
+    group = String(group);
+    let G = this.groups.get(group);
+    if (!G) { G = { iv: 1000, t: 0, n: 0, gen: 0, tracks: new Map() }; this.groups.set(group, G); }
+    // the interval estimate is renewed AFTER this snapshot is taken in: "where is it drawn right now" below
+    // has to be answered with the interval the frames before it were drawn with (else a jump)
+    const gap = G.t ? now - G.t : 0;
+    let iv = G.iv;
+    if (gap > 30 && gap < 30000) iv = G.n > 1 ? G.iv * 0.7 + gap * 0.3 : gap;
+    iv = Math.max(100, Math.min(10000, iv));
+    G.gen++; G.n++;
+    const tmp = this._tmp;
+    for (const o of objs) {
+      if (!o || typeof o.x !== "number" || typeof o.z !== "number") continue;
+      let tr = G.tracks.get(o.id);
+      const yaw = typeof o.yaw === "number" ? o.yaw : null;
+      if (!tr) {
+        tr = { x: o.x, z: o.z, t: now, vx: 0, vz: 0, ex: 0, ez: 0, yaw, dyaw: yaw, dx: o.x, dz: o.z, ta: now, gen: G.gen };
+        // a first snapshot that carries speed and heading (the player's ship) starts moving at once
+        if (yaw !== null && typeof o.speed === "number" && o.speed > 1 && o.speed < this.maxSpeed) {
+          tr.vx = Math.sin(yaw) * o.speed / 1000; tr.vz = Math.cos(yaw) * o.speed / 1000;
+        }
+        G.tracks.set(o.id, tr);
+        continue;
+      }
+      this.at(group, o.id, now, tmp);                  // where it is drawn right now
+      const d = now - tr.t, mx = o.x - tr.x, mz = o.z - tr.z, dist = Math.hypot(mx, mz);
+      const teleport = d <= 0 || dist / d * 1000 > this.maxSpeed;
+      if (teleport || d > 2.5 * G.iv) { tr.vx = 0; tr.vz = 0; }
+      else if (dist < 0.5) { tr.vx = 0; tr.vz = 0; }
+      else { tr.vx = mx / d; tr.vz = mz / d; }
+      let ex = tmp.x - o.x, ez = tmp.z - o.z;
+      // a correction far beyond what the object's speed explains is not a correction: snap
+      if (teleport || Math.hypot(ex, ez) > Math.hypot(tr.vx, tr.vz) * G.iv * 3 + dist * 2 + 500) { ex = 0; ez = 0; }
+      if (!this.live) { ex = tr.dx - o.x; ez = tr.dz - o.z; tr.vx = 0; tr.vz = 0; }     // held: stays where it is drawn
+      tr.x = o.x; tr.z = o.z; tr.t = now; tr.ex = ex; tr.ez = ez; tr.yaw = yaw; tr.gen = G.gen;
+      if (tr.dyaw === null) tr.dyaw = yaw;
+    }
+    for (const [id, tr] of G.tracks) if (tr.gen !== G.gen) G.tracks.delete(id);
+    G.t = now; G.iv = iv;
+  }
+  // the drawn position at `now` -> out {x, z, yaw}; 0 = not tracked (use the data), 1 = at rest, 2 = moving
+  // (rx, rz: the object's data position - when it is not the tracked snapshot the data wins)
+  at(group, id, now, out, rx, rz) {
+    const G = this.groups.get(typeof group === "string" ? group : String(group));
+    const tr = G && G.tracks.get(id);
+    if (!tr) return 0;
+    if (rx !== undefined && (tr.x !== rx || tr.z !== rz)) return 0;
+    if (this.reduced) { out.x = tr.x; out.z = tr.z; out.yaw = tr.yaw; tr.dx = tr.x; tr.dz = tr.z; tr.dyaw = tr.yaw; return 1; }
+    if (!this.live) { out.x = tr.dx; out.z = tr.dz; out.yaw = tr.dyaw; return 1; }
+    const e = now - tr.t, lim = this.maxExtrap * G.iv;
+    const te = e <= 0 ? 0 : e < lim ? e : lim;
+    const bl = Math.max(80, Math.min(400, 0.6 * G.iv));
+    const u = e / bl, f = u >= 1 ? 0 : u <= 0 ? 1 : (1 - u) * (1 - u) * (1 - u);
+    const x = tr.x + tr.vx * te + tr.ex * f, z = tr.z + tr.vz * te + tr.ez * f;
+    let yaw = tr.yaw;
+    if (yaw !== null && tr.dyaw !== null) {            // heading: shortest way round, 120 ms time constant
+      let da = (yaw - tr.dyaw) % (2 * Math.PI);
+      if (da > Math.PI) da -= 2 * Math.PI; else if (da < -Math.PI) da += 2 * Math.PI;
+      const k = 1 - Math.exp(-Math.max(0, now - tr.ta) / 120);
+      yaw = tr.dyaw + da * k;
+    }
+    tr.dx = x; tr.dz = z; tr.dyaw = yaw; tr.ta = now;
+    out.x = x; out.z = z; out.yaw = yaw;
+    return ((tr.vx !== 0 || tr.vz !== 0) && e < lim) || f > 0 ? 2 : 1;
+  }
 }
 
 // ---------------------------------------------------------------- sector border (sector view)

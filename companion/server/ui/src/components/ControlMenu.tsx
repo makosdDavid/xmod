@@ -14,7 +14,8 @@ import { cmdLabel, resync, S, setControl, toast } from "@/core/store";
 import { setConfirmControl, useUI } from "@/core/ui";
 import { cn } from "@/lib/utils";
 
-export function ControlMenu() {
+/** `row` = a full-width 44 px menu row (mobile menu); the bar form drops its label below 640 px (icon + state) */
+export function ControlMenu({ row = false }: { row?: boolean } = {}) {
   const { t } = useTranslation();
   useBus(["control", "hello"], 100);
   const confirm = useUI((s) => s.confirmControl);
@@ -28,15 +29,15 @@ export function ControlMenu() {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" title={t("control.tip")}
-            className={cn("h-7 gap-1.5 px-2 text-xs", on && "border-warn bg-warn/15 text-warn hover:border-warn hover:bg-warn/25 hover:text-warn")}>
-            <Gamepad2 className="size-3.5" />{t("control.button")}
-            <Badge variant="outline" className={cn("h-4 px-1 text-[0.6rem]", on ? "border-warn text-warn" : "text-muted-foreground")}>
+          <Button variant="outline" size="sm" title={t("control.tip")} aria-label={t("control.button")} data-control-trigger
+            className={cn(row ? "h-[44px] w-full justify-start gap-3 px-3 text-sm" : "h-7 shrink-0 gap-1.5 px-2 text-xs", on && "border-warn bg-warn/15 text-warn hover:border-warn hover:bg-warn/25 hover:text-warn")}>
+            <Gamepad2 className={row ? "size-4" : "size-3.5"} /><span className={row ? "flex-1 text-left" : "hidden sm:inline"}>{t("control.button")}</span>
+            <Badge variant="outline" className={cn(row ? "h-5 px-1.5 text-xs" : "h-4 px-1 text-[0.6rem]", on ? "border-warn text-warn" : "text-muted-foreground")}>
               {on ? t("control.on") : t("control.off")}
             </Badge>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-80">
+        <DropdownMenuContent align="end" className="w-[min(20rem,calc(100vw-1rem))]">
           <DropdownMenuLabel>{t("control.menu_title")}</DropdownMenuLabel>
           <div className="flex items-start gap-3 px-2 py-1.5">
             <Switch id="ctl-switch" checked={on} onCheckedChange={toggle} disabled={!S.originOk} />

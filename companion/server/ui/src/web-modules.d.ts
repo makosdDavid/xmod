@@ -18,6 +18,9 @@ declare module "@web/map.js" {
     showSector(sid: string | null): void;
     centerOn(id: string): void;
     showGuidance?(): boolean;
+    /** v1.4 (MAP-API.md): galaxy view frames + outlines the sectors; returns how many were highlighted */
+    highlightSectors?(ids: (string | number)[], opts?: { fit?: boolean; label?: string }): number;
+    clearHighlight?(): void;
     currentSid(): string | null;
     resize(): void;
     auto(): void;

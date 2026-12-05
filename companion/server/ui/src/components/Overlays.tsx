@@ -13,20 +13,28 @@ import { isMapView, setView, useUI } from "@/core/ui";
 import { cn } from "@/lib/utils";
 
 /** details as a non-modal side sheet while the Details module is hidden (or another view is open) */
-export function InfoSheet({ single = false }: { single?: boolean }) {
+export function InfoSheet({ single = false, mobile = false }: { single?: boolean; mobile?: boolean }) {
   const { t } = useTranslation();
   useBus(["select"], 50);
   const tree = useUI((s) => s.tree);
   const view = useUI((s) => s.view);
   const maximized = useUI((s) => s.maximized);
-  const infoOnScreen = !single && (view === "info" || (isMapView(view) && !!findPanel(tree, "info") && (!maximized || maximized === "info")));
+  const infoOnScreen = mobile ? view === "info" : !single && (view === "info" || (isMapView(view) && !!findPanel(tree, "info") && (!maximized || maximized === "info")));
   const open = !!S.selected && !infoOnScreen;
   return (
     <Sheet open={open} modal={false} onOpenChange={(o) => { if (!o) select(null); }}>
-      <SheetContent side="right" className="top-24 bottom-3 h-auto w-[23rem] gap-0 rounded-l-sm border border-r-0 border-input p-0 sm:max-w-[23rem]"
-        onInteractOutside={(e) => e.preventDefault()} onOpenAutoFocus={(e) => e.preventDefault()}>
-        <SheetHeader className="x4-head px-4 py-2.5">
-          <SheetTitle className="text-center text-(length:--x4-fs-title) font-bold text-foreground">{t("modules.info")}</SheetTitle>
+      <SheetContent side={mobile ? "bottom" : "right"} data-info-sheet={mobile ? "mobile" : undefined}
+        className={mobile
+          // mobile: a bottom sheet over the lower part of the map, inside the safe area; the map stays usable above it
+          ? "max-h-[min(55dvh,26rem)] gap-0 border-t border-input p-0 pb-[env(safe-area-inset-bottom)]"
+          : "top-24 bottom-3 h-auto w-[23rem] gap-0 rounded-l-sm border border-r-0 border-input p-0 sm:max-w-[23rem]"}
+        onInteractOutside={(e) => e.preventDefault()} onOpenAutoFocus={(e) => e.preventDefault()} showCloseButton={!mobile}>
+        <SheetHeader className={cn("x4-head px-4 py-2.5", mobile && "relative flex-row items-center py-0 pr-0")}>
+          <SheetTitle className={cn("text-center text-(length:--x4-fs-title) font-bold text-foreground", mobile && "flex-1")}>{t("modules.info")}</SheetTitle>
+          {mobile && (
+            <button type="button" onClick={() => select(null)} aria-label={t("mobile.close")} data-mobile-close
+              className="grid size-[44px] shrink-0 place-items-center text-foreground hover:bg-selected"><X className="size-5" /></button>
+          )}
           <SheetDescription className="sr-only">{t("info.details_title")}</SheetDescription>
         </SheetHeader>
         <FitScroll className="@container"><InfoView /></FitScroll>

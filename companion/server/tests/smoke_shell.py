@@ -27,8 +27,11 @@ sys.path.insert(0, str(HERE))
 from cdp import Browser, find_browser  # noqa: E402
 from style_checks import color_checks, style_checks  # noqa: E402
 from style_checks import factions_style_checks  # noqa: E402  (Factions section)
+from style_checks import economy_style_checks  # noqa: E402  (Economy section)
 from shellbug_checks import shellbug_checks  # noqa: E402
+from redesign_checks import redesign_checks  # noqa: E402  (Missions / Logbook redesign)
 from maplabel_checks import maplabel_checks  # noqa: E402  (map labels B3 / B7)
+from mapphase_checks import mapphase_checks  # noqa: E402  (map phase E: motion, events, selection, filters)
 
 PORT, PIPE = int(os.environ.get("X4C_SMOKE_PORT", "8790")), os.environ.get("X4C_SMOKE_PIPE", "x4c_smoke")     # override when busy (parallel runs)
 BASE = f"http://127.0.0.1:{PORT}"
@@ -261,6 +264,9 @@ async def run(dist: Path, replay: bool, suite: str) -> int:
         if suite == "maplabels":          # only the map label checks (also against a replayed snapshot)
             await maplabel_checks(b, check, fresh, replay)
             return summary()
+        if suite == "mapphase":           # only the map phase E checks (motion, events, selection, quick filters, highlight)
+            await mapphase_checks(b, check, fresh, replay)
+            return summary()
         # the core checks first: in the simulator they need the player near its start (abandoned ships,
         # the start sector's highways); the hand-over matrix does not depend on where the player is
         if suite in ("all", "core") or replay:
@@ -273,11 +279,18 @@ async def run(dist: Path, replay: bool, suite: str) -> int:
         if suite in ("all", "core", "shellbugs") or replay:
             # shell bugs B4 / B5 / B6 / B8 (tests/shellbug_checks.py)
             await shellbug_checks(b, BASE, check, f"{MAP} && {MAP}.w > 0 && {MAP}.S.player && {MAP}.S.liveGalaxy && {MAP}.S.liveGalaxy.length", fresh)
+        if suite in ("all", "core", "redesign") and not replay:      # needs the simulator's data (groups, offers, credits)
+            # redesign phase C: Missions, Logbook, shared shell elements (tests/redesign_checks.py)
+            await redesign_checks(b, BASE, check, f"{MAP} && {MAP}.w > 0 && {MAP}.S.player && {MAP}.S.liveGalaxy && {MAP}.S.liveGalaxy.length", fresh)
         if suite in ("all", "core", "factions") or replay:
             await factions_checks(b)          # Factions view (section below, before main)
+        if suite in ("all", "core", "economy") and not replay:      # needs a balance history (the simulator's money)
+            await economy_checks(b)           # Economy view (section below, before main)
         if suite in ("all", "core") or replay:
             # map labels B3 / B7: collisions, truncated texts, edge indicators (tests/maplabel_checks.py)
             await maplabel_checks(b, check, fresh, replay)
+            # map phase E: continuous motion, events, selection emphasis, quick filters, highlightSectors
+            await mapphase_checks(b, check, fresh, replay)
         if suite in ("all", "handover"):
             await handover_matrix(b, not replay)
         return summary()
@@ -668,12 +681,58 @@ async def factions_checks(b) -> None:
     await p.eval("window.__x4ui.toggleMax('factions'); true")
     await b.close_page(p)
 
+
+# ======================================================================================================
+# Economy view (phase D): real build, simulator data, the server's balance history - appended by the Economy task
+# ======================================================================================================
+ECON_LAYOUT = """(() => { const root = document.querySelector('section[data-panel=economy]'); if (!root) return null;
+  const hs = [...root.querySelectorAll('*')].filter((e) => { const cs = getComputedStyle(e); return (cs.overflowX === 'auto' || cs.overflowX === 'scroll') && e.scrollWidth > e.clientWidth + 1; }).length;
+  const sb = [...root.querySelectorAll('*')].filter((e) => { const cs = getComputedStyle(e); if (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll') return false;
+    return e.offsetWidth - e.clientWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth) > 0; }).length;
+  const r = root.getBoundingClientRect();
+  const out = [...root.querySelectorAll('[data-econ-kpi], [data-econ-chart], [data-econ-sum]')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.right > r.right + 1 || b.bottom > r.bottom + 1); }).length;
+  const vis = (s) => { const e = root.querySelector(s); return !!e && e.offsetParent !== null; };
+  return [hs, sb, out, vis('[data-econ-wide]'), vis('[data-econ-narrow]')]; })()"""
+
+
+async def economy_checks(b) -> None:
+    async with aiohttp.ClientSession() as s:
+        async with s.get(BASE + "/api/economy/history") as r:
+            pts = (await r.json()).get("pts") or []
+    check(r.status == 200 and len(pts) >= 2, f"Economy: the server keeps the balance history ({len(pts)} points)")
+    for lang, w, h, font, wide in (("en", 1920, 1040, 100, True), ("hu", 1920, 1040, 100, True), ("en", 1366, 768, 100, True),
+                                   ("en", 1920, 1040, 80, True), ("en", 1920, 1040, 160, True)):
+        p = await fresh(b, lang=lang, font=font, w=w, h=h)
+        await p.eval("window.__x4ui.setView('economy'); true")
+        await p.wait_for("document.querySelector('[data-econ-kpis]')", 15)
+        await asyncio.sleep(2.0)
+        st = await p.eval(ECON_LAYOUT)
+        check(st and st[:3] == [0, 0, 0] and st[3] == wide and st[4] != wide, f"Economy {w}x{h} {lang} {font} %: no horizontal scroll, no scrollbar, nothing clipped, {'wide' if wide else 'narrow'} ({st})")
+        if lang == "en" and w == 1920 and font == 100:
+            ok = await p.eval("(document.querySelector('[data-econ-chart=balance] .recharts-line-curve') || {getAttribute: () => ''}).getAttribute('d').length > 20")
+            check(ok, "Economy: the balance chart renders with data")
+            await economy_style_checks(p, check)
+            c = await p.eval("(() => { const e = document.querySelector('[data-econ-chart=flow] .recharts-cartesian-grid') || document.querySelector('[data-econ-chart=flow] svg'); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width * 0.9, r.top + r.height / 2]; })()")
+            if c:
+                for dx in (-6, -2, 0):              # recharts shows its tooltip on mouse MOVES inside the plot
+                    await p.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": c[0] + dx, "y": c[1]}); await asyncio.sleep(0.25)
+                await asyncio.sleep(0.5)
+                tip = await p.eval("(() => { const t = document.querySelector('[data-econ-tip]'); if (!t) return null; window.__st || 0; const cs = getComputedStyle(t); return [cs.backgroundColor, cs.color]; })()")
+                check(tip and tip[1] == "rgb(255, 255, 255)" and tip[0] in ("rgb(0, 0, 0)", "rgba(0, 0, 0, 1)"), f"Economy: chart tooltip readable (white on the game's black box) ({tip})")
+        await b.close_page(p)
+    # small dashboard panel
+    p = await fresh(b, w=1920, h=1040)
+    await p.eval("window.__x4ui.applyPreset('all'); true"); await asyncio.sleep(2.0)
+    st = await p.eval(ECON_LAYOUT)
+    check(st and st[:3] == [0, 0, 0] and not st[3] and st[4], f"Economy as a small panel: KPIs + balance line, no scroll / clipping ({st})")
+    await b.close_page(p)
+
 async def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dist", type=Path, default=None)
     ap.add_argument("--replay", type=Path, default=None, help="live snapshot JSON (GET /api/state) to replay instead of the simulator")
     ap.add_argument("--live", action="store_true", help="take the snapshot from the live server http://127.0.0.1:8788/api/state (GET only) and replay it")
-    ap.add_argument("--suite", choices=["all", "core", "handover", "style", "shellbugs", "factions", "maplabels"], default="all")
+    ap.add_argument("--suite", choices=["all", "core", "handover", "style", "shellbugs", "factions", "maplabels", "redesign", "economy", "mapphase"], default="all")
     ap.add_argument("--case", default="", help="only hand-over cases whose name contains this")
     ap.add_argument("--replay-live", action="store_true", help="replay: keep re-sending player + scans (a paused game still reports), not frozen")
     a = ap.parse_args()

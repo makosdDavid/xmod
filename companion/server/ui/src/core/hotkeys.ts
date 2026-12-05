@@ -112,7 +112,10 @@ export function installKeyboard(single: PanelId | null) {
       case "N": onHotkey({ action: "ship_prev", local: true }); break;
       case "ArrowDown": { const l = list(); if (l) { e.preventDefault(); moveList(l, 1); } break; }
       case "ArrowUp": { const l = list(); if (l) { e.preventDefault(); moveList(l, -1); } break; }
-      case "Enter": { const l = list(); if (l) { e.preventDefault(); activateList(l); } break; }
+      case "Enter": {             // a focused button / link / tab keeps its own Enter (it activates the control)
+        if (tg && tg.closest && tg.closest("button,a[href],[role=tab],[role=button]")) break;
+        const l = list(); if (l) { e.preventDefault(); activateList(l); } break;
+      }
       case "/": {
         e.preventDefault();
         if (!single) setView("property");

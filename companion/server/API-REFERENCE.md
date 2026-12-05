@@ -50,6 +50,10 @@ Minden hívás az `S(név, fn, …)` burkolón megy át: pcall, forrásonkénti 
 | `IsOrderSelectableFor` | menu_map.lua:862 | menu_map.lua:3450 | parancs `flyto` |
 | `RemoveOrder`, `ResetOrderLoop`, `CreateOrder`, `EnablePlannedDefaultOrder` | menu_map.lua:893 / :901 / :537 / :543 | menu_map.lua:2865, :2929-2933; menu_interactmenu.lua:883-915 | parancs `stop` |
 | `GetMissionIDObjectiveTarget` (v1.3) | menu_missionbriefing.lua:71 | – (a vanilla deklarálja, de sehol nem hívja; indexbázis küldetésenként próbálva: 0, különben 1; élesben nem ellenőrzött) | player `gd.t` (a küldetés célpontja) |
+| `GetMissionIDDetails` (`MissionDetails`), `GetMissionObjectiveStep3`, `GetMissionGroupDetails2` (1.40) | menu_map.lua:146-187, :659-663 | menu_map.lua:18681, :28099-28146 | missions: `steps`, `as`, `tl`/`te`, `gid`/`gn`/`gs`, `cat` |
+| `GetRelationRangeInfo` (1.40) | menu_diplomacy.lua:167 | menu_diplomacy.lua:1774, :2063 | factions `ranges` (−30…+30 egyszer mintavételezve) |
+| `IsContestedSector` (1.40) | menu_map.lua:843 | menu_map.lua:7824 | player `sector.ct` (5 mp-enként) |
+| `GetMoneyLog` (`MoneyLogEntry`), `GetCreditsDueFromPlayerTrades/Builds` (1.40) | helper.lua:86-90, :349, :329-330 | helper.lua:10736, :10124-10125 | economy `bal`, `due`; `GetTransactionLog` állomásonként: `st` |
 | `QueryPerformanceCounter/Frequency` | – (Windows kernel32, nem játékfüggvény) | – | költségmérés |
 
 A struktúrák a vanilla deklaráció szó szerinti másolatai; a híd csak akkor deklarál egy típust, ha
@@ -75,6 +79,11 @@ A struktúrák a vanilla deklaráció szó szerinti másolatai; a híd csak akko
 | `CreateOrder(ship, "MoveWait", {destination={sector,{x,y,z}}}, false, false, false)` | menu_map.lua:3467 | |
 | `AddUITriggeredEvent("x4companion", "gates")` | menu_diplomacy.lua:381 | MD kapulekérdezés |
 | `RegisterEvent`, `SetScript("onUpdate")`, `GetCurRealTime`, `DebugError` | chatwindow.lua:32, debug.lua:14, menu_ship_configuration.lua:9924 | |
+| `ReadText(page, id)` (1.40) | menu_map.lua:1517-1521 (küldetéscsoport-nevek), md\notifications.xml {1016,37} | missions `catn`; a „… is under attack.” napló-bejegyzés felismerése (`ua`) |
+| `GetFactionData` további mezői (1.40): `isdiplomacyactive`, `relationlockshortreason`, `relationlockreason`, `willclaimspace`, `policefaction`, `prioritizedrelationrangename` | menu_diplomacy.lua:1198, :1567, :1224 | factions |
+| `GetOwnLicences` további mezői (1.40): `id`, `precursor`, `isbasic`, `desc` | menu_diplomacy.lua:1200, :1762-1837 | factions `lic[]`, `ld` |
+| `GetComponentData(obj, "isonlineobject")` (1.40) | menu_map.lua:7301, :7350 | sector `vis` |
+| `rawget(Color, id)` (1.40) | widget_fullscreen.lua:884-893 (hiányzó id-re a metatábla hibát naplóz) | theme `ui` további színei |
 | `GetPlayerSpeed()` | **core** környezet: `crosshair handling.lua:3358` | opcionális: ha a menus környezetben nincs, a böngésző a pozícióváltozásból számol |
 
 `GetComponentData` tulajdonságok (mind előfordul a vanilla menükben): `name idcode hullpercent shieldpercent owner

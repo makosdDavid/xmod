@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Bar, listColorCss } from "@/components/bits";
+import { CountUp, Flash } from "@/components/blocks";
 import { ControlMenu } from "@/components/ControlMenu";
 import { useBus, useT, useTick } from "@/core/hooks";
 import { connState, S } from "@/core/store";
@@ -50,7 +51,7 @@ export function StateBadge() {
   );
 }
 
-export function LangFontControls() {
+export function LangFontControls({ fontClass }: { fontClass?: string } = {}) {
   const { t, i18n } = useTranslation();
   const font = useUI((s) => s.font);
   return (
@@ -69,7 +70,7 @@ export function LangFontControls() {
           <SelectItem value="hu">HU · {t("lang.hu")}</SelectItem>
         </SelectContent>
       </Select>
-      <div className="flex items-center rounded-sm border border-input" role="group" aria-label={t("font.label")}>
+      <div className={cn("flex items-center rounded-sm border border-input", fontClass)} role="group" aria-label={t("font.label")}>
         <Tooltip><TooltipTrigger asChild>
           <Button variant="ghost" size="icon" className="size-7 rounded-r-none" disabled={font <= FONT_STEPS[0]} onClick={() => fontStep(-1)} aria-label={t("font.smaller")}><AArrowDown /></Button>
         </TooltipTrigger><TooltipContent>{t("font.smaller")}</TooltipContent></Tooltip>
@@ -89,12 +90,12 @@ export function LangFontControls() {
 type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitFullscreenEnabled?: boolean; webkitExitFullscreen?: () => Promise<void> | void };
 type FsEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
 const fsDoc = () => document as FsDoc;
-const fsActive = () => !!(document.fullscreenElement || fsDoc().webkitFullscreenElement);
-const fsAvailable = () => {
+export const fsActive = () => !!(document.fullscreenElement || fsDoc().webkitFullscreenElement);
+export const fsAvailable = () => {
   const d = fsDoc(), el = document.documentElement as FsEl;
   return !!((d.fullscreenEnabled || d.webkitFullscreenEnabled) && (el.requestFullscreen || el.webkitRequestFullscreen));
 };
-function toggleFullscreen() {
+export function toggleFullscreen() {
   const d = fsDoc(), el = document.documentElement as FsEl;
   try {
     const r = fsActive()
@@ -141,7 +142,8 @@ export function TopBar() {
       <StateBadge />
       <Separator orientation="vertical" className="h-6" />
       <Group label={t("top.captain")} className="hidden min-[1700px]:flex"><b className="truncate font-semibold">{text(p && p.name) ?? "–"}</b></Group>
-      <Group label={t("top.credits")} className="shrink-0"><b className="font-semibold text-gold tabular-nums">{(p && f.money(p.money)) ?? "–"}</b></Group>
+      <Group label={t("top.credits")} className="shrink-0"><b className="font-semibold text-gold tabular-nums" data-credits>
+        <Flash value={p ? toNum(p.money) : null}><CountUp value={p ? toNum(p.money) : null} format={(v) => f.money(v)} /></Flash></b></Group>
       <Group label={t("top.sector")} className="min-w-0 shrink"><b className="truncate font-semibold" title={text(p && p.sector && p.sector.name) ?? ""}>{text(p && p.sector && p.sector.name) ?? "–"}</b></Group>
       <Group label={t("top.ship")} className="min-w-0 shrink-[2]">
         <b className="truncate font-semibold" title={shipName ?? ""}>{shipName ?? "–"}</b>

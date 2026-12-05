@@ -96,6 +96,16 @@ body[data-state="paused"] .x4c-work, body[data-state="background"] .x4c-work { f
 .x4map-root .zbtn { width: 2.25rem; height: 2.25rem; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm);
   background: var(--x4-panel); }
 
+/* quick filter column (left edge, v1.4): square game buttons like the zoom column; a filter that is on shows
+   the selected-row frame, one that is off is dimmed (map.js sets opacity inline so plain hosts show it too).
+   Layout stays stable: only colours change on hover / press (no scale, no shift). */
+.x4map-root .qfbox { z-index: 3; }
+.x4map-root .qf { border-radius: var(--radius-sm); background: var(--x4-panel); transition: background-color .12s, border-color .12s, opacity .12s; }
+.x4map-root .qf.on { border-color: var(--x4-row-highlight); box-shadow: inset 0 -2px 0 var(--x4-azure-bright); }
+.x4map-root .qf:not(.on) { border-style: dashed; }
+.x4map-root .qf:hover { background: var(--x4-button-hover); }
+.x4map-root .qf:active { background: var(--x4-button-pressed); }
+
 /* follow banner (top centre) */
 .followbadge { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); padding: 3px 12px; border-radius: var(--radius-sm); font-size: 0.75rem;
   font-weight: 600; pointer-events: none; white-space: nowrap; max-width: 46%; overflow: hidden; text-overflow: ellipsis; z-index: 2;
@@ -115,3 +125,17 @@ body[data-state="paused"] .x4c-work, body[data-state="background"] .x4c-work { f
   border: 1px solid var(--x4-button-border); font-size: 0.78rem; white-space: nowrap; }
 .x4map-root .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; }
 .x4map-root svg.ic { display: inline-block; vertical-align: middle; }
+
+/* Mobile map mode (html.x4c-mobile, components/MobileApp.tsx): the shell's 44 px thumb cluster (bottom right)
+   replaces the map's zoom column (map.setZoomButtons(false), core/mapHost setMapChrome); the map's follow selector sits in the menu sheet, without its Sector/Galaxy
+   switch (the bar has one) and at touch size. */
+.x4c-mobile .x4c-mobile-follow .segs, .x4c-mobile .x4c-mobile-follow .retlbl, .x4c-mobile .x4c-mobile-follow .followbtn { display: none !important; }
+.x4c-mobile .x4c-mobile-follow select { height: 44px; max-width: 11rem !important; font-size: 0.875rem; }
+/* the bar floats over the map's top edge: the map's top-row overlays start below it. Only until the shell
+   passes the bar to the map with map.setInsets(...) (the map then adds .x4map-insets and places everything
+   itself - with both, the offset would count twice) */
+.x4c-mobile .x4map-root:not(.x4map-insets) .mapinfo, .x4c-mobile .x4map-root:not(.x4map-insets) .layerbox, .x4c-mobile .x4map-root:not(.x4map-insets) .followbadge {
+  margin-top: calc(40px + env(safe-area-inset-top));
+}
+.x4c-mobile .x4map-root:not(.x4map-insets) .mapinfo { margin-left: env(safe-area-inset-left); }
+.x4c-mobile .x4map-root:not(.x4map-insets) .layerbox { margin-right: env(safe-area-inset-right); }

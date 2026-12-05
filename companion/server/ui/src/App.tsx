@@ -10,6 +10,8 @@ import { NavBar } from "@/components/NavBar";
 import { AlertBanner, InfoSheet, StaleBanner } from "@/components/Overlays";
 import { LangFontControls, StateBadge, TopBar } from "@/components/TopBar";
 import { ControlMenu } from "@/components/ControlMenu";
+import { MobileApp } from "@/components/MobileApp";
+import { useMobile } from "@/core/mobile";
 import { Workspace } from "@/components/Workspace";
 import { installKeyboard } from "@/core/hotkeys";
 import { isPanelId, type PanelId } from "@/core/layout";
@@ -57,12 +59,13 @@ function PopoutApp({ id }: { id: PanelId }) {
   const Icon = PANEL_ICON[id];
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-10 shrink-0 items-center gap-3 border-b border-input bg-card px-3">
-        <span className="rounded-sm border border-input bg-(--x4-button-bg) px-1.5 text-[0.8rem] font-bold">X4</span>
-        <Icon className="size-4 text-primary" /><span className="text-(length:--x4-fs-title) font-bold">{t("modules." + id)}</span>
+      {/* every item shrinks or drops its label on a narrow window: the header never widens the page (>= 320 px) */}
+      <header className="flex h-10 min-w-0 shrink-0 items-center gap-2 border-b border-input bg-card px-2 sm:gap-3 sm:px-3">
+        <span className="shrink-0 rounded-sm border border-input bg-(--x4-button-bg) px-1.5 text-[0.8rem] font-bold">X4</span>
+        <Icon className="size-4 shrink-0 text-primary" /><span className="min-w-0 truncate text-(length:--x4-fs-title) font-bold">{t("modules." + id)}</span>
         <StateBadge />
-        <div className="flex min-w-0 flex-1 justify-center gap-2"><StaleBanner inline /><AlertBanner inline /></div>
-        <LangFontControls />
+        <div className="flex min-w-0 flex-1 justify-center gap-2 overflow-hidden"><StaleBanner inline /><AlertBanner inline /></div>
+        <LangFontControls fontClass="hidden sm:flex" />
         <ControlMenu />
       </header>
       <main className="x4c-work min-h-0 flex-1"><PanelBody id={id} mode="single" collapsed={false} parentDir={null} /></main>
@@ -78,10 +81,11 @@ function PopoutApp({ id }: { id: PanelId }) {
 export default function App() {
   useFontScale();
   const { t } = useTranslation();
+  const mobile = useMobile(SINGLE);          // phone / tablet portrait, or the map pop-out on a touch device
   useEffect(() => { if (!SINGLE) document.title = t("app.name"); }, [t]);
   return (
     <TooltipProvider delayDuration={350}>
-      {SINGLE ? <PopoutApp id={SINGLE} /> : <MainApp />}
+      {mobile ? <MobileApp single={SINGLE === "map"} /> : SINGLE ? <PopoutApp id={SINGLE} /> : <MainApp />}
       <Toaster position="bottom-right" visibleToasts={5} closeButton />
     </TooltipProvider>
   );

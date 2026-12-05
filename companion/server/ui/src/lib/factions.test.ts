@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import en from "@/i18n/en.json";
 import hu from "@/i18n/hu.json";
 import {
-  filterCounts, knownSectors, licAvailable, licOwned, matchesFilter, matchesText, nextThreshold, normalize, rangeOf, relationChanges,
+  applyGameRanges, gameRangeName, RANGES, filterCounts, knownSectors, licAvailable, licOwned, matchesFilter, matchesText, nextThreshold, normalize, rangeOf, relationChanges,
   relPct, relSigned, sortFactions, thresholdRange, tiers, type Faction,
 } from "./factions";
 
@@ -115,6 +115,46 @@ describe("sectors and logbook", () => {
   });
 });
 
+describe("logbook relation changes (1.31: fa = faction name)", () => {
+  it("read the game's 'Reputation gained / lost' entries with the faction name", () => {
+    const log = [   // real shapes from the live logbook (2026-12-02)
+      { t: 10165.8, cat: "general", ti: "Reputation lost", tx: ["Reason: Unauthorised Kill", "Current reputation: -25"].join("\n"), fa: "Yaki" },
+      { t: 14456.5, cat: "general", ti: "Reputation lost: -2", tx: ["Reason: Unauthorised Kill", "Current reputation: 8"].join("\n"), fa: "Hatikvah Free League" },
+      { t: 18401.8, cat: "general", ti: "Reputation gained: +12", tx: ["Reason: Mission Completed", "Current reputation: 0"].join("\n"), fa: "Argon Federation" },
+      { t: 100, cat: "general", ti: "Police Interdiction", tx: "…", fa: "Argon Federation" },
+    ];
+    const m = relationChanges(log, ALL);
+    expect(m.get("yaki")).toEqual([{ t: 10165.8, delta: null, reason: "Unauthorised Kill", now: -25 }]);
+    expect(m.get("hatikvah")![0]).toMatchObject({ delta: -2, now: 8 });
+    expect(m.get("argon")).toEqual([{ t: 18401.8, delta: 12, reason: "Mission Completed", now: 0 }]);
+  });
+});
+
+describe("bridge 1.40 faction fields", () => {
+  it("default sort puts unreceptive factions (dip false) last, like the game", () => {
+    const a = normalize({ id: "a", n: "Alpha", rel: 0, dip: false }), b = normalize({ id: "b", n: "Beta", rel: 0, dip: true }), c = normalize({ id: "c", n: "Gamma", rel: 0, dip: true, lk: true });
+    expect(sortFactions([a, b, c], "default", false).map((f) => f.id)).toEqual(["b", "c", "a"]);
+    expect(normalize({ id: "x", rel: 0, lk: true, lr: "At war", lrl: "Long reason" })).toMatchObject({ lr: "At war", lrl: "Long reason" });
+  });
+  it("puts a ceremony's sub-licences (pre) after their parent inside the tier", () => {
+    const f = normalize({ id: "x", rel: 0, lic: [
+      { t: "militaryship", n: "A Military Ship", mr: 10, pr: 0, has: false, pre: "ceremonyfriend" },
+      { t: "ceremonyfriend", n: "Z Friend", mr: 10, pr: 0, has: false }] });
+    expect(tiers(f)[0].list.map((l) => [l.t, l.pre])).toEqual([["ceremonyfriend", false], ["militaryship", true]]);
+  });
+  it("takes the game's relation ranges when sent, else keeps the inferred ones", () => {
+    const before = RANGES.map((r) => ({ ...r }));
+    expect(applyGameRanges(undefined)).toBe(false);
+    const ranges = [];
+    for (let v = -30; v <= 30; v++) ranges.push({ lo: v, hi: v, n: v <= -25 ? "Nemesis" : v <= -10 ? "Enemy" : v < 10 ? "Neutral" : v < 20 ? "Friend" : "Ally",
+      col: v <= -25 ? "text_hostile" : v <= -10 ? "text_enemy" : v < 10 ? "text_relation_neutral" : v < 20 ? "text_friend" : "text_ally" });
+    expect(applyGameRanges(ranges)).toBe(true);
+    expect(RANGES.map((r) => [r.id, r.min, r.max])).toEqual([["hostile", -30, -24], ["enemy", -24, -9], ["neutral", -9, 10], ["friend", 10, 20], ["ally", 20, 30]]);
+    expect(gameRangeName("hostile")).toBe("Nemesis");
+    RANGES.splice(0, RANGES.length, ...before);
+  });
+});
+
 describe("factions.* tokens", () => {
   type Tree = { [k: string]: string | Tree };
   const E = (en as unknown as Tree).factions as Tree, H = (hu as unknown as Tree).factions as Tree;
@@ -122,6 +162,6 @@ describe("factions.* tokens", () => {
     expect(Object.keys(H).sort()).toEqual(Object.keys(E).sort());
     for (const k of ["sort_default", "sort_name", "sort_relation", "f_all", "f_friendly", "f_neutral", "f_hostile", "owned", "obtainable", "known",
       "show_map", "next", "to_go", "unlocks", "recent", "available", "no_licences", "top", "locked", "no_sectors", "no_match", "open", "general",
-      "r_hostile", "r_enemy", "r_neutral", "r_friend", "r_ally"]) expect([k, !!E[k], !!H[k]]).toEqual([k, true, true]);
+      "r_hostile", "r_enemy", "r_neutral", "r_friend", "r_ally", "show_all", "now_rel"]) expect([k, !!E[k], !!H[k]]).toEqual([k, true, true]);
   });
 });

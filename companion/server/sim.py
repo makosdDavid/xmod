@@ -150,6 +150,16 @@ SIM_HOLO = {"playercolor": (77, 255, 77), "friendcolor": (0, 149, 255), "enemyco
             "highwaycolor": (77, 181, 255), "radarcolor": (179, 0, 179), "visitorcolor": (255, 255, 0), "missilecolor": (255, 0, 0)}
 
 
+# bridge 1.40 theme additions (approximate sample values, not the game's table)
+SIM_UI140 = {"holomap_sectorbg": (64, 64, 64), "holomap_fogofwar_periphery": (16, 16, 16), "holomap_radar_range": (0, 255, 0),
+             "holomap_radar_range_reduced": (255, 255, 0), "holomap_missiontarget": (255, 191, 0), "holomap_inactivemissiontarget": (179, 134, 0),
+             "holomap_visitor": (255, 255, 0), "holomap_highway": (77, 181, 255), "holomap_superhighway": (0, 105, 179),
+             "holomap_jumpgate_line": (255, 255, 255), "holomap_selected": (255, 255, 255), "holomap_orderline_active": (0, 149, 255),
+             "holomap_orderline_inactive": (32, 32, 32), "text_logbook_highlight": (255, 191, 0), "text_positive": (0, 255, 0),
+             "text_negative": (255, 0, 0), "text_ally": (77, 255, 77), "text_friend": (0, 149, 255), "text_relation_neutral": (255, 255, 255),
+             "transactionlog_graph_data": (0, 149, 255)}
+
+
 def jd(o) -> str:
     return json.dumps(o, separators=(",", ":"), ensure_ascii=False)
 
@@ -157,6 +167,7 @@ def jd(o) -> str:
 class World:
     def __init__(self, nships: int, seed: int, bad_bytes: bool):
         self.r = random.Random(seed)
+        self.r140 = random.Random(seed * 1009 + 140)     # bridge 1.40 sample fields: own RNG, the seeded world stays as before
         self.bad = bad_bytes
         self.t0 = time.time()
         self.gametime = 123456.0
@@ -269,6 +280,7 @@ class World:
         self.target = None
         self.money = 41_234_567
         self.missions = self._missions()
+        self._missions140()
         self.offers = self._offers()
         self.factions = self._factions()
         self.logbook: list[dict] = []
@@ -364,6 +376,36 @@ class World:
                         "pn": "Szállított", "pc": r.randint(0, 50), "pm": 120, "acs": sid if sid in self.known else None})
         return out
 
+    # ---------------------------------------------------------------- bridge 1.40 sample fields (BRIDGE-1.40-CONTRACT.md)
+    MISSION_CATS = {"plot": "plot", "guild": "guild", "upkeep": "upkeep", "guidance": "guidance"}
+
+    def _missions140(self) -> None:
+        r = self.r140
+        for i, m in enumerate(self.missions):
+            m["cat"] = self.MISSION_CATS.get(m["mt"], "other")
+            if m["cat"] in ("plot", "guild") or r.random() < 0.3:
+                m["gid"] = r.choice(["story_terran", "guild_argon", "story_boron"])
+                m["gn"] = {"story_terran": "Segaris Pioneers", "guild_argon": "Argon Fleet Guild", "story_boron": "The Queen's Herald"}[m["gid"]]
+                if m["gid"].startswith("story"):
+                    m["gs"] = True
+                    m["cat"] = "plot" if m["cat"] in ("guild", "other") else m["cat"]
+                elif m["cat"] == "other":
+                    m["cat"] = "guild"            # a mission group without story = guild (menu_map.lua:18820)
+            if m["dur"] and m["dur"] > 0:
+                m["tl"] = m["dur"]
+                m["te"] = round(self.gametime + m["dur"], 1)
+            n = r.randint(0, 4)
+            if n:
+                m["as"] = r.randint(1, n)
+                m["steps"] = [{"s": k + 1, "tx": t} for k, t in enumerate(["Talk to the contact", "Fly to the target sector", "Hack: Repair Terminal", "Return to base"][:n])]
+                if n >= 3 and r.random() < 0.3:
+                    m["steps"][-1]["co"] = True
+                if n >= 2 and r.random() < 0.2:
+                    m["steps"][0]["f"] = True
+            if m["rw"] == 0 or r.random() < 0.15:
+                m["rw"] = 0
+                m["rt"] = "Blueprint: Argon Destroyer"
+
     def _offers(self) -> list[dict]:
         r = self.r
         return [{"id": self.nid(), "n": r.choice(["Hajószállítás", "Áruszállítás", "Bérgyilkosság", "Javítás", "Felderítés"]) + f" ({i + 1})",
@@ -380,6 +422,19 @@ class World:
                     ("capitalship", "Nagyhajó", 2000000, 20), ("police", "Rendőrségi", 0, 20), ("station_gen_basic", "Alap állomás", 0, -5))]
             out.append({"id": fid, "n": name, "sn": short, "rel": rel, "rn": rn, "e": rel <= -10 or None, "h": rel <= -25 or None,
                         "lk": fid in ("xenon", "khaak") or None, "col": {"r": col[0], "g": col[1], "b": col[2]}, "lic": lic})
+        # 1.40 sample fields (own RNG)
+        r = self.r140
+        for f in out:
+            locked = bool(f.get("lk"))
+            f.update(dip=(not locked) or None, wcs=(r.random() < 0.6) or None, rr=f["rn"],
+                     pol=f["id"] if not locked and r.random() < 0.7 else None,
+                     lr="Hostile to all" if locked else None, lrl="This faction cannot be negotiated with." if locked else None)
+            for l in f["lic"]:
+                l["id"] = l["t"] + "_" + f["id"]
+                if l["t"] == "station_gen_basic":
+                    l["bas"] = True
+                if l["t"] == "police":
+                    l["pre"] = "militaryship"
         return out
 
     def _fill(self, tpl: str) -> str:
@@ -402,10 +457,30 @@ class World:
             e["ia"] = "showonmap"
             e["ic"] = ship["id"]
             e["hl"] = True
+            if ship["s"] in self.known:
+                e["is"] = ship["s"]               # 1.40: sector of the related object
         if not e["tx"]:
             e.pop("tx")
         self.logbook.append(e)
         return e
+
+    def logbook140(self) -> None:
+        """1.40 sample entries: the game's "<object> is under attack." upkeep notice (ua) and a showlocationonmap entry"""
+        r = self.r140
+        if r.random() < 0.08 and self.ships:
+            ship = r.choice(sorted(self.ships.values(), key=lambda o: o["id"]))
+            e = {"cat": "upkeep", "t": round(self.gametime, 2), "ti": f"{ship['n']} ({ship['code']}) is under attack.",
+                 "tx": "Location: " + self.sectors[ship["s"]]["name"] if ship["s"] in self.known else "", "hl": True,
+                 "ia": "showonmap", "ic": ship["id"], "ua": True}
+            if ship["s"] in self.known:
+                e["is"] = ship["s"]
+            if not e["tx"]:
+                e.pop("tx")
+            self.logbook.append(e)
+        if r.random() < 0.03:
+            sid = r.choice(sorted(self.known))
+            self.logbook.append({"cat": "general", "t": round(self.gametime, 2), "ti": "Signal detected", "ia": "showlocationonmap",
+                                 "ic": sid, "is": sid, "ix": r.randint(-100, 100) * 1000, "iz": r.randint(-100, 100) * 1000})
 
     def _new_ticker(self) -> dict:
         r = self.r
@@ -690,6 +765,12 @@ class Bridge:
         gd = w.gd_field(self.a.guidance, act)
         if gd:
             m["gd"] = gd
+        # 1.40: contested sector, own objects under attack in the last 120 game-seconds (from the ua logbook entries)
+        if sec.get("owner") is None or int(sec["id"]) % 7 == 0:
+            m["sector"]["ct"] = True
+        ua = [{"id": e["ic"], "s": e.get("is"), "t": e["t"]} for e in w.logbook[-60:] if e.get("ua") and w.gametime - e["t"] <= 120]
+        if ua:
+            m["ua"] = [{k: v for k, v in u.items() if v is not None} for u in ua]
         if self.watch:
             m["watch"] = self.watch
         self.send(m)
@@ -697,7 +778,8 @@ class Bridge:
     def ch_theme(self, now):
         self.send({"type": "theme", "sim": True,
                    "holo": {k: {"r": c[0], "g": c[1], "b": c[2], "a": 100} for k, c in SIM_HOLO.items()},
-                   "ui": {"text_normal": {"r": 255, "g": 255, "b": 255, "a": 100}, "text_inactive": {"r": 128, "g": 128, "b": 128, "a": 100}}})
+                   "ui": {"text_normal": {"r": 255, "g": 255, "b": 255, "a": 100}, "text_inactive": {"r": 128, "g": 128, "b": 128, "a": 100},
+                          **{k: {"r": c[0], "g": c[1], "b": c[2], "a": 100} for k, c in SIM_UI140.items()}}})
 
     def ch_galaxy(self, now):
         self.gen += 1
@@ -746,6 +828,15 @@ class Bridge:
                 e["ic"] = o["ic"]
             if o.get("mt"):
                 e["mt"] = True
+            tg = getattr(w, "gd_target", None)
+            if tg is not None and tg["id"] == o["id"]:
+                e["mt"] = True
+                e["mta"] = True               # 1.40: target of the active mission
+            if o["o"] != "player" and int(o["id"]) % 97 == 0:
+                e["vis"] = True               # 1.40: visitor
+            if o["o"] != "player" and int(o["id"]) % 53 == 0:
+                e["nl"] = True                # 1.40: name not unlocked
+                e["n"] = "???"
             if o["o"] == "player":
                 e["pl"] = True
                 if o.get("rr"):
@@ -779,6 +870,8 @@ class Bridge:
         rr = random.Random(int(sid) * 7919)
         out = [{"id": "si:" + sid, "c": "x4c_sectorinfo", "core": rr.randint(260, 460) * 1000,
                 "cx": rr.randint(-20, 20) * 1000, "cz": rr.randint(-20, 20) * 1000, "contested": rr.random() < 0.15}]
+        out[0]["size"] = out[0]["core"] * 2 + 100000            # 1.40: MD sector.size / safesize (sample values)
+        out[0]["safe"] = round(out[0]["size"] * 1.1)
         # a local highway (two lanes) in most sectors, always in the start sector (deterministic tests)
         if rr.random() < 0.6 or sid == self.w.home[0]:
             p0 = (rr.uniform(-150, -60), rr.uniform(-150, 150))
@@ -841,6 +934,7 @@ class Bridge:
         w = self.w
         if w.r.random() < 0.35:
             w._new_log(cat="alerts" if w.r.random() < 0.3 else None)
+        w.logbook140()
         new = w.logbook[self.sent_log:]
         self.sent_log = len(w.logbook)
         for cat in {e["cat"] for e in new}:
@@ -868,13 +962,26 @@ class Bridge:
         for m in self.w.missions:
             if m["dur"] and m["dur"] > 0:
                 m["dur"] = max(0, m["dur"] - 3)
-        self.send({"type": "missions", "items": [{k: v for k, v in m.items() if v is not None} for m in self.w.missions]})
+        for m in self.w.missions:
+            if m.get("tl"):
+                m["tl"] = max(0, m["tl"] - 3)
+        self.send({"type": "missions", "items": [{k: v for k, v in m.items() if v is not None} for m in self.w.missions],
+                   "catn": {"plot": "Main", "guild": "Guild", "other": "Other", "upkeep": "Upkeep", "guidance": "Guidance"},
+                   "cati": {"plot": "mapst_mission_main", "guild": "mapst_mission_guild", "other": "mapst_mission_other",
+                            "upkeep": "mapst_mission_upkeep", "guidance": "mapst_mission_guidance"}})
 
     def ch_offers(self, now):
         self.send({"type": "offers", "items": self.w.offers})
 
+    RANGES = [(-30, -25, "Nemesis", "text_hostile"), (-24, -10, "Enemy", "text_enemy"), (-9, -1, "Hostile", "text_relation_neutral"),
+              (0, 0, "Neutral", "text_relation_neutral"), (1, 9, "Friendly", "text_relation_neutral"), (10, 19, "Friend", "text_friend"),
+              (20, 30, "Ally", "text_ally")]
+    LICENCE_DESC = {"generaluseequipment": "Allows buying general use equipment.", "militaryship": "Allows buying military ships.",
+                    "capitalship": "Allows buying capital ships.", "police": "Allows working as police.", "station_gen_basic": "Allows building basic stations."}
+
     def ch_factions(self, now):
-        self.send({"type": "factions", "items": self.w.factions})
+        self.send({"type": "factions", "items": [{k: v for k, v in f.items() if v is not None} for f in self.w.factions],
+                   "ld": self.LICENCE_DESC, "ranges": [{"lo": a, "hi": b, "n": n, "col": c} for a, b, n, c in self.RANGES]})
 
     def ch_economy(self, now):
         r = self.w.r
@@ -888,7 +995,31 @@ class Bridge:
                               {"n": "Javítás", "mo": -900_000}, {"n": "Küldetés jutalom", "mo": 3_300_000}],
                    "top": top, "partners": [{"n": s["n"] + " (" + s["code"] + ")", "mo": r.randint(100000, 4000000)}
                                             for s in list(self.w.ships.values())[:8]],
-                   "money": self.w.money})
+                   "money": self.w.money, **self.economy140()})
+
+    def economy140(self) -> dict:
+        r, w = self.w.r140, self.w
+        gt = w.gametime
+        bal, m = [], w.money - 1_500_000
+        for i in range(60):
+            m += r.randint(-60000, 90000)
+            bal.append([round(gt - 3600 + i * 60, 1), m])
+        bal.append([round(gt, 1), w.money])
+        ships = list(w.ships.values())
+        tys = [("trade", "Trade Sale"), ("trade", "Trade Purchase"), ("script_add", "Mission reward"), ("transfer", "Transfer"),
+               ("orderqueue_remove", "Incoming Transfer from Trade Order"), ("sellship", "Sold ships")]
+        tx = []
+        for k in range(40):
+            ty, tn = r.choice(tys)
+            mo = r.randint(1000, 900000) * (-1 if tn.endswith("Purchase") else 1)
+            e = {"t": round(gt - k * r.uniform(20, 80), 1), "mo": mo, "ty": ty, "tn": tn}
+            if ty in ("trade", "orderqueue_remove"):
+                s = r.choice(ships)
+                e.update(pa=s["id"], pn=s["n"], pc=s["code"], w="energycells", wn="Energy Cells", am=r.randint(10, 5000), pr=r.randint(12, 20))
+            tx.append(e)
+        st = [{"id": o["id"], "n": o["n"], "inc": r.randint(0, 5_000_000), "exp": r.randint(0, 2_000_000), "c": r.randint(0, 200)}
+              for o in list(w.stations.values())[:40]]
+        return {"bal": bal, "tx": tx, "due": {"tr": r.choice([0, 0, 125000]), "bu": r.choice([0, 1500000])}, "st": st}
 
     def ch_stats(self, now):
         r = self.w.r
@@ -984,7 +1115,7 @@ class Bridge:
             if now - self.last_hello >= 2.0:
                 self.last_hello = now
                 self.session += 1
-                if self.send({"type": "hello", "mod": "x4_companion", "ver": "110", "session": self.session,
+                if self.send({"type": "hello", "mod": "x4_companion", "ver": "140", "session": self.session,
                               "allow": sorted(self.allow), "hotkeys": 17 if self.a.hotkeys else 0,
                               "loglib": True, "timer": "qpc"}):
                     self.connected = True

@@ -52,22 +52,24 @@ export function RelationText({ f, className }: { f: Faction; className?: string 
   const { t } = useT();
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1 tabular-nums", className)} style={{ color: rankColor(f) }}>
-      <span className="truncate" title={f.rn || ""}>{relSigned(f.rel)} {f.rn || ""}</span>
-      {f.lk && <span className="inline-flex shrink-0" title={t("factions.locked")} data-locked><Lock className="size-3.5 text-(--x4-text-off)" aria-label={t("factions.locked")} /></span>}
+      <span className="truncate" title={f.rr || f.rn || ""}>{relSigned(f.rel)} {f.rn || ""}</span>
+      {f.lk && <span className="inline-flex shrink-0" title={f.lrl || f.lr || t("factions.locked")} data-locked><Lock className="size-3.5 text-(--x4-text-off)" aria-label={t("factions.locked")} /></span>}
     </span>
   );
 }
 
 /** a licence line like the game's licence tab (:1778-1782): green tick if owned, red cross and the
  *  inactive grey otherwise; price when it has one; "Available now" when the relation already allows it */
-export function LicenceLine({ l, f }: { l: Licence; f: Faction }) {
+export function LicenceLine({ l, f, desc }: { l: Licence; f: Faction; desc?: string }) {
   const { t, f: fmt } = useT();
   const now = !l.has && l.mr <= f.rel;
   const price = l.pr > 0 ? fmt.money(l.pr) : null;
   return (
-    <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-1.5 py-px" data-licence={l.t} data-has={l.has ? "1" : "0"}>
+    <div className={cn("grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-1.5 py-px", (l.pre || l.bas) && "pl-4")} data-licence={l.t} data-has={l.has ? "1" : "0"}
+      data-sub={l.pre || l.bas ? "1" : undefined}>
       {l.has ? <Check className="size-3.5 text-pos" strokeWidth={3} aria-label={t("factions.owned")} /> : <X className="size-3.5 text-neg" strokeWidth={3} aria-hidden />}
-      <span className={cn("truncate", l.has || now ? "text-foreground" : "text-(--x4-text-off)")} title={l.n || l.t}>{l.n || l.t}</span>
+      <span className={cn("truncate", l.has || now ? "text-foreground" : "text-(--x4-text-off)")} title={desc ? `${l.n || l.t}
+${desc}` : l.n || l.t}>{l.n || l.t}</span>
       <span className={cn("whitespace-nowrap tabular-nums", now ? "text-primary" : "text-muted-foreground")}>
         {now ? t("factions.available") + (price ? " · " + price : "") : price ?? ""}
       </span>

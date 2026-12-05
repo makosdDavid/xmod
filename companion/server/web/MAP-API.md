@@ -55,16 +55,21 @@ waits and draws as soon as the element gets a real size. `map.resize()` forces a
 | `resize()` | re-measure the container |
 | `setTranslator(t)` | swap the translator at runtime (null = English); re-renders all texts |
 | `setStaticMap(json)` | optional: cluster layout source, the `data/static_map.json` export (or the subset `{clusters:[{macro, sectors:[{macro, x, z}]}]}` of clusters that have ≥1 known sector). Only used to place sectors inside their cluster hexagon independent of discovery; nothing undiscovered is drawn from it |
-| `overlayRects()` | `{w, h, rects: {info, layersBtn, layers, legend, legendBtn, miniBtn, zoom, follow, back, mini, scale}}` of the visible overlays (container px) |
+| `overlayRects()` | `{w, h, rects: {info, layersBtn, layers, legend, legendBtn, miniBtn, zoom, follow, back, quick, mini, scale, reserved0…}}` of the visible overlays (container px); `quick` = the quick filter column (v1.4), `reservedN` = the host's `setReserved` rectangles (v1.4.1) |
 | `showGuidance()` | v1.3: show the active mission guidance – the target's sector, camera focused on the target (zoom rules unchanged), else the galaxy view; `false` = nothing to show |
+| `highlightSectors(ids, opts?)` | v1.4 (phase E): galaxy view frames and outlines the given sectors. `ids`: array of sector ids (strings or numbers; unknown ids are ignored). `opts`: `{ fit?: boolean = true, label?: string }` – `fit` moves and zooms the galaxy camera so that all of them are on screen (it then stays put until the highlight is cleared); `label` is shown in the follow banner (e.g. the faction's name). Switches to the galaxy view (`mapmode` is emitted). Returns the number of sectors highlighted (0 = none known: nothing changes). Cleared by `highlightSectors([])` / `clearHighlight()`, by Esc, by `auto()` and by the next selection (`select` bus event). Emits `maphighlight` (array of highlighted ids, `[]` when cleared). The outline uses the selection colour (`--x4map-select`). |
+| `clearHighlight()` | removes the sector highlight (no-op when none) |
+| `setInsets({top, right, bottom, left})` | v1.4.1: bands along the container's edges (container px) the map keeps clear - e.g. a host's top bar: `setInsets({ top: 40 + safeTop })`. Every overlay (info, Layers, banner, zoom column, quick filters, legend, mini galaxy, back-to-ship, scale bar) is placed inside them; labels and edge indicators keep out of them. `setInsets(null)` = none. The map adds the class `x4map-insets` to its container (a host's own CSS offsets can step aside with `:not(.x4map-insets)`). The device's `env(safe-area-inset-bottom)` is always added to the bottom band by the map itself |
+| `setReserved([{x, y, w, h}, …])` | v1.4.1: areas a host draws its own controls over (container px), e.g. a thumb cluster at the bottom right. Labels and edge indicators avoid them; the scale bar moves left of them, back-to-ship / mini galaxy / its button / the zoom column above them. Listed by `overlayRects()` as `reserved0`, `reserved1`, …; `setReserved([])` clears |
+| `setZoomButtons(false \| true \| {show, size})` | v1.4.1: hide / show the map's own zoom column (`.zoombox`), `size` = button size in px (default by container size) |
 | `destroy()` | stops the animation loop, disconnects observers, removes window/bus listeners and all DOM the map added. The instance is dead afterwards |
 
 ## Bus events
 
 Consumed (`bus.on`): `player`, `scan`, `galaxy`, `property`, `factions`, `status`, `details`, `icons`
 (redraw), `theme` (redraw + legend), `select` (sel), `sectorchange`, `alert` (log items with `ic`),
-`hotkey` ({action: view_toggle|zoom_in|zoom_out|zoom_fit}), `auto`, `resize`; also the window event
-`x4c-layout`. Emitted (`bus.emit`): `mapmode` (mode), `mapsector` (sid).
+`hotkey` ({action: view_toggle|zoom_in|zoom_out|zoom_fit}), `auto`, `resize`, `hello` (v1.4: bridge version); also the window event
+`x4c-layout`. Emitted (`bus.emit`): `mapmode` (mode), `mapsector` (sid), `maphighlight` (ids, v1.4).
 If `bus.on` returns a function it is used as the unsubscribe; otherwise `bus.off(name, fn)` if present;
 otherwise the handlers become no-ops after `destroy()`.
 
@@ -108,6 +113,8 @@ falls back to English. Number/distance formatting uses `t("map.locale")` (e.g. `
 `labels` auto|all|off, `npc`, `grid`, `mini`, `radar`, `lines`, `hull`, `factioncol`, `rotate`
 (default false, layer "Ship heading"), `iconscale`, `mode`, `ret` (ship follow: seconds until the camera
 returns to the ship after a manual move, 0 = manual, camera stays put; default 8), `legend`.
+v1.4: `qf_station`, `qf_ship`, `qf_deploy`, `qf_own`, `qf_hostile`, `qf_other` (quick filters, default true), `visitors`
+("Highlight visitors", default false).
 A **manual** camera (`ret` 0) is also stored in `x4c.map.cam` and restored by a new instance (reload,
 pop-out window).
 
@@ -156,6 +163,49 @@ returns their rectangles (tests use it).
   `map.lastLabels` = the labels of the last frame (`{text, full, box:[x0,y0,x1,y1], kind, pri, id}`;
   kind `obj` / `player` / `badge` / `route` / `line` / `edge` / `sector` / `count` / `stub`),
   `map.lastDropped` their dropped count.
+* Continuous motion (v1.4, phase E): ships and the player's ship glide between snapshots instead of
+  jumping. `MotionTracker` (`mapstyle.js`, pure): the velocity is measured from the last two snapshots
+  (arrival times; seeded from `speed` + `yaw` where a first snapshot has them - the player message), the
+  drawn position is the last snapshot carried along it for at most 1.5 snapshot intervals plus the
+  difference to what was drawn when the snapshot arrived, faded out (ease-out, <= 400 ms) - so nothing
+  jumps when a snapshot disagrees. Headings turn the shortest way (120 ms). Not carried across: an object
+  that left the scan (sector change, docked), the player's sector change / docking / ship change (new
+  track), a displacement faster than 30 km/s (teleport). Fed on the bus events `scan` (one group per
+  sector) and `player`; hosts need nothing new. Everything drawn uses the drawn position: icons, labels,
+  brackets, radar circles, the guidance line's start, order / target lines, the follow camera. Paused or
+  not-live game (`S.status.game !== "live"`): nothing moves. `prefers-reduced-motion` (or
+  `map.reduceMotion = true`): the snapshot positions themselves, no glide, no pulses, no fades. Objects
+  far off screen are not interpolated. The map draws every animation frame only while something moves
+  or animates. `map.frameMs` = smoothed cost of a drawn frame.
+* Events on the map (v1.4): own property under attack - a ring in the game's `hostilecolor` that pulses
+  once a second plus the game's `mapob_alert` icon; off screen an edge indicator in that colour
+  ("Under attack: name · distance", click = go there + select); in the galaxy view the object's sector is
+  ringed (edge indicator when off screen). Sources: the bus event `alert` (log items with the object
+  `ic`; bridge 1.40 adds the sector `is`) - 20 s per alert - and, bridge 1.40, `S.player.ua`
+  (`[{id, s, t}]`, what the game reported under attack in the last 120 game seconds) for as long as it is
+  listed. Selecting the object acknowledges it. A new discovery - a gate / station that appears in a
+  sector's scan after its first scan, a sector the galaxy data did not have before - gets ONE ring that
+  fades in 1.4 s (and its name). `map.alerts`, `map.lastAlerts`, `map.lastFresh` expose the state.
+* Selection emphasis (v1.4): with an object of the shown sector selected, everything else is drawn at
+  32 % (the game's `holomap_lowlight` is grey_64 = 25 %; 160 ms fade); the selected object, what its
+  orders point at, mission targets, alerted objects and the player stay lit. Esc (inside the map; the
+  shell's own Esc does the same) or a click on empty space clears the selection.
+* Quick filter column (v1.4): six square buttons at the left edge between the info box and the mini
+  galaxy - kinds: Stations / Ships / Deployables (the tabs of the game map's object list,
+  menu_map.lua:1134-1137), relations: Own / Enemies / Others. An object is drawn when its kind AND its
+  relation are on (gates, the selected object, mission targets and alerted objects always). Click =
+  toggle, Shift- or Alt-click = only this one of its group (again = all). Persisted (`qf_*` settings).
+  The column is in `overlayRects()` (`quick`) and therefore in the label collision field; when the
+  container is too low for it (or a popover lies over it) the same six filters are chips in the Layers
+  popover. Icons: map / ship icons of the exported set (the game's `mapst_ol_*` tab icons are not
+  exported). Sector view only.
+* Bridge 1.40 flags (consumed behind presence checks, `S.hello.ver >= 140`): `mt` without `mta` = target
+  of a mission that is not the active one -> `holomap_inactivemissiontarget` (theme, else amber_dark
+  179/134/0); `vis` = visitor -> the game's visitor colour, only with the Layers chip "Highlight visitors"
+  on (the game's own filter, default off; the chip is offered from bridge 1.40 on); `nl` = name not
+  unlocked -> the label in `text_inactive` (#808080). An abandoned ship's ICON has the game's
+  `faction_ownerless` colour (grey 192, or the factions message's colour); the dashed ring and the badge
+  stay chartreuse on purpose (the user wants them to stand out).
 * Edge indicators (B7): the route's end in the shown sector (next-hop gate or target) and the selected
   object, when off screen, get an arrow at the canvas border on the ray from the map centre, with
   "name · distance"; in the galaxy view the guidance target's sector and the selected sector likewise.
