@@ -695,14 +695,17 @@
 .ck-mapview { position: fixed; inset: 0; z-index: 9000; background: #000000; }
 .ck-mapview[hidden] { display: none !important; }
 .ck-mapview iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #000000; }
+/* every variant = the kit's button (x4kit.css .x4-btn, mirrored: own sizes): 2px border, radius 0, hover only where a
+   mouse can hover, the kit's focus ring, the "click" fill while pressed; floating = the primary action (azure fill) */
 .cked-pill {
     position: fixed; right: 12px; bottom: 12px; z-index: 10005;
     height: 40px; padding: 0 16px;
     background: var(--x4-azure); color: var(--x4-text);
-    border: 1px solid var(--x4-azure-bright); border-radius: 2px;
+    border: 2px solid var(--x4-azure-bright); border-radius: 0;
     box-shadow: 0 0 10px var(--x4-glow);
     font-family: var(--x4-font); font-size: 13px; font-weight: 700;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
 }
 .cked-pill[hidden] { display: none !important; }
 /* while playing: a flat X4 button inside the page's top bar (tablet #system-bar, phone #status), covers no control */
@@ -715,9 +718,18 @@
     font-size: 11px; letter-spacing: 0; line-height: 1;
     white-space: nowrap;
 }
-.cked-pill.is-inline:hover { border-color: var(--x4-azure-bright); }
-.cked-pill.is-inline:active { background: var(--x4-button-click); }
-#status .cked-pill.is-inline { height: 30px; font-size: 13px; margin-left: auto; }
+@media (hover: hover) {
+    .cked-pill:hover { background: var(--x4-button-hover); }
+}
+.cked-pill:focus { outline: none; }
+.cked-pill:focus-visible { background: var(--x4-button-hover); outline: 2px solid var(--x4-row-highlight); outline-offset: 1px; }
+.cked-pill:active { background: var(--x4-button-click); }
+/* relative: anchor of the touch area. No offsets: the floating pill's right / bottom 12px and any inline left / top
+   ckshell.js left from an earlier at-top placement (ignored while static) must not move it, hence !important on those */
+#status .cked-pill.is-inline {
+    position: relative; right: auto; bottom: auto; left: auto !important; top: auto !important;
+    height: 30px; font-size: 13px; margin-left: auto;
+}
 #status .cked-pill.is-inline + .st-cal { margin-left: 6px; }
 /* tablet: centred over the middle column, just above its title row (left / top set by ckshell.js) */
 .cked-pill.is-inline.at-top {
@@ -726,6 +738,11 @@
     transform: translateX(-50%);
     height: 26px; padding: 0 14px;
     font-size: 12px;
+}
+/* touch screens: a 44 x 44 px touch area round the pill (as x4kit .x4-hit; the look keeps its size; every variant is
+   positioned there: fixed, or relative in the phone's #status row) */
+@media (pointer: coarse) {
+    .cked-pill:not(.is-inline)::after, .cked-pill.at-top::after, #status .cked-pill::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; }
 }
 
 /* ---------- touch screens: 44 px chips and handles ---------- */

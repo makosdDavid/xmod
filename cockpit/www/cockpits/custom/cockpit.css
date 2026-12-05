@@ -115,12 +115,9 @@
 }
 
 /* ---------- small controls: maximize / close / page dots / speaker (layout.json html elements) ---------- */
-.ck-max {
+.ck-max {                         /* fill, border, states: "small controls" in pass 2 below */
     width: 100%; height: 100%;
     padding: 0; margin: 0;
-    background: var(--x4-azure-xdark);
-    border: 1px solid var(--x4-border-strong);
-    border-radius: 2px;
     color: var(--x4-text);
     font-family: var(--x4-font);
     font-size: 20px; line-height: 1;
@@ -513,8 +510,15 @@ body.ckmax-2 [data-id="sub_next"] { left: calc(var(--ck-tg-l0, 376px) + var(--ck
     box-shadow: none;
 }
 
-/* ---------- small controls (⛶ / ✕ / speaker / dots): game buttons ---------- */
+/* ---------- small controls (⛶ / ✕ / speaker / dots): game buttons = assets/ui/x4kit.css .x4-btn, mirrored (canvas
+   elements of layout.json / layoutgen.js): 2px border in canvas px like every button of the hand-made canvas (.ck2-sbg),
+   radius 0, hover only where a mouse can hover (no sticky hover on the iPad), the kit's focus ring, "click" fill ---------- */
 .ck-max { background: var(--x4-button-bg); border: 2px solid var(--x4-button-border); border-radius: 0; }
+@media (hover: hover) {
+    .ck-max:hover { background: var(--x4-button-hover); }
+}
+.ck-max:focus { outline: none; }
+.ck-max:focus-visible { background: var(--x4-button-hover); outline: 2px solid var(--x4-row-highlight); outline-offset: 1px; }
 .ck-max:active { background: var(--x4-button-click); border-color: var(--x4-button-border); }
 .ck-pg { color: var(--x4-text); }
 /* ==================== end: X4 menu look, pass 2 ==================== */

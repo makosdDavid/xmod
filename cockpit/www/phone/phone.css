@@ -86,8 +86,11 @@ body.server-on:not(.game-off) .st-dot { background: var(--x4-azure-bright); box-
 }
 body:not(.helper-off) .st-helper { display: none; }
 
-/* CAL + full screen: flat frame buttons at the right end of the header row (full row height) */
+/* CAL + full screen: flat frame buttons at the right end of the header row (full row height). Look and states =
+   assets/ui/x4kit.css .x4-btn, mirrored here (the header keeps its own 30 px button size): 2px border, radius 0, hover
+   only where a mouse can hover, the kit's focus ring, the "click" fill while pressed, the inactive greys when off. */
 .st-cal, .st-fs {
+    position: relative;                                   /* anchor of the 44 px touch area (pointer: coarse, below) */
     flex: none;
     height: 30px; padding: 0;
     display: flex; align-items: center; justify-content: center;
@@ -106,10 +109,31 @@ body:not(.helper-off) .st-helper { display: none; }
 .st-fs { width: 38px; color: var(--x4-azure-bright); }
 .st-cal + .st-fs { margin-left: 6px; }
 .st-fs[hidden] { display: none; }
+@media (hover: hover) {
+    .st-cal:hover, .st-fs:hover { background: var(--x4-button-hover); }
+}
+.st-cal:focus, .st-fs:focus { outline: none; }
+.st-cal:focus-visible, .st-fs:focus-visible {
+    background: var(--x4-button-hover);
+    outline: 2px solid var(--x4-row-highlight); outline-offset: 1px;
+}
 .st-cal:active, .st-fs:active {
     background: var(--x4-button-click);                   /* the game's "click" fill */
 }
-body.helper-off .st-cal, body.game-off .st-cal { color: var(--x4-text-off); opacity: 0.75; pointer-events: none; }
+/* off (no helper / no game): the game's inactive button (button_*_inactive), not pressable */
+body.helper-off .st-cal, body.game-off .st-cal {
+    background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); color: var(--x4-button-off-text);
+    pointer-events: none;
+}
+/* touch screens: a 44 x 44 px touch area round the small header buttons (as x4kit .x4-hit; the look keeps its size).
+   The header row lets it reach 4 px above / 7 px below the row (page padding / grid gap: no other control there). */
+@media (pointer: coarse) {
+    #status { overflow: visible; }
+    .st-cal::after, .st-fs::after {
+        content: ""; position: absolute; left: 50%; top: 50%;
+        width: 44px; height: 44px; margin: -22px 0 0 -22px;
+    }
+}
 
 /* ------------------------------------------------------------------ pages */
 
@@ -156,6 +180,8 @@ body.helper-off .st-cal, body.game-off .st-cal { color: var(--x4-text-off); opac
     border: 1.5px solid var(--x4-text-low);
 }
 .pdot.is-on::before { background: var(--x4-text); border-color: var(--x4-text); }
+.pdot:focus { outline: none; }
+.pdot:focus-visible { outline: 2px solid var(--x4-row-highlight); outline-offset: -2px; }   /* the kit's focus ring */
 
 .pgrid {
     flex: 1; min-height: 0;
@@ -212,6 +238,15 @@ body.helper-off .st-cal, body.game-off .st-cal { color: var(--x4-text-off); opac
 }
 .pb.wide .lbl { font-size: 16px; }
 
+/* hover (a mouse only: no sticky hover on touch screens) and keyboard focus = assets/ui/x4kit.css .x4-btn (the game's
+   button_highlight_default + the kit's focus ring, drawn over the border: the page grid is a scroll box and would clip
+   it); the states below win over the fill, the ring stays */
+@media (hover: hover) {
+    .pb:hover { background: var(--x4-button-hover); }
+}
+.pb:focus { outline: none; }
+.pb:focus-visible { background: var(--x4-button-hover); outline: 2px solid var(--x4-row-highlight); outline-offset: -2px; }
+
 /* states (same meaning as the main cockpit) */
 .pb.is-on {                                               /* selected: row_background_selected + table_row_highlight */
     background: var(--x4-selected);
@@ -243,14 +278,21 @@ body.helper-off .st-cal, body.game-off .st-cal { color: var(--x4-text-off); opac
 .pb[data-throttle="-1"] .sym { color: var(--x4-warning); }    /* full back */
 .pb[data-throttle="0"] .sym { color: var(--x4-error); }       /* stop engines */
 
-/* disabled: every control needs the game (the throttle uses the game's own keys, not the helper) */
-body.game-off .gbtn,
-body.game-off .hbtn,
-body.game-off .stop {
-    opacity: 0.28;
-    filter: grayscale(0.7);
+/* disabled: every control needs the game (the throttle uses the game's own keys, not the helper) - the game's inactive
+   button (button_*_inactive), as a placed button without its ability (.is-unavail) */
+body.game-off .pb.gbtn,
+body.game-off .pb.hbtn,
+body.game-off .pb.stop {
+    background: var(--x4-button-off-bg);
+    border-color: var(--x4-button-off-border);
+    color: var(--x4-button-off-text);
+    box-shadow: none;
     pointer-events: none;
 }
+body.game-off .pb.gbtn .lbl, body.game-off .pb.hbtn .lbl, body.game-off .pb.stop .lbl,
+body.game-off .pb.hbtn .sym, body.game-off .pb.stop .sym { color: var(--x4-button-off-text); }   /* no lit throttle colours */
+body.game-off .pb.gbtn .sym, body.game-off .pb.hbtn .sym, body.game-off .pb.stop .sym,
+body.game-off .pb.gbtn .lbl, body.game-off .pb.hbtn .lbl, body.game-off .pb.stop .lbl { opacity: 0.55; }
 
 /* ------------------------------------------------------------------ landscape phone */
 /* Same pages, same saved layout (phone.js flows the buttons into 4 columns under the same query: LANDSCAPE). The lever

@@ -53,12 +53,19 @@
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
 }
+/* states = assets/ui/x4kit.css .x4-btn, mirrored (generated canvas markup): hover only where a mouse can hover (no
+   sticky hover on the iPad), the kit's focus ring, the "click" fill while pressed, the inactive greys when off */
+@media (hover: hover) {
+    .ckthr-btn:hover { background: var(--x4-button-hover); }
+}
+.ckthr-btn:focus { outline: none; }
+.ckthr-btn:focus-visible { background: var(--x4-button-hover); outline: 2px solid var(--x4-row-highlight); outline-offset: 1px; }
 .ckthr-btn:active { background: var(--x4-button-click); }   /* the game's "click" fill */
 .ckthr-ahead { color: var(--x4-azure-bright); }
 .ckthr-back { color: var(--x4-warning); }
 .ckthr-stop { color: var(--x4-error); }
 .ckthr-btn.is-unbound { color: var(--x4-button-off-text); background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); }
-body.helper-off .ckthr-cal { color: var(--x4-text-off); }
+body.helper-off .ckthr-cal { color: var(--x4-button-off-text); background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); }
 
 /* ---------- throttle COLUMN (layoutgen.js columnElements: a whole column = one lever, canvas y 50..1150) ----------
    The phone's lever, full height, with CAL under it (outside #thr: the whole #thr is the drag area); beside it the
@@ -89,7 +96,9 @@ body.helper-off .ckthr-cal { color: var(--x4-text-off); }
 .ckthr-col .spd-num { font-size: 23px; }
 .ckthr-col .spd-max { bottom: 6px; font-size: 20px; }
 .ckthr-col .spd-cap { font-size: 17px; }
-/* CAL: a flat X4 button under the lever (phone: .st-cal in the header row); the text shows the calibration progress */
+/* CAL: a flat X4 button under the lever (phone: .st-cal in the header row); the text shows the calibration progress.
+   Border 3px like the column's grid buttons below: the phone's 2px at the canvas scale (2 / 0.655); states as .ckthr-btn
+   (the focus ring 3px for the same reason) */
 .ckthr-calbtn {
     flex: none; height: 64px; min-width: 0;
     padding: 0 8px; margin: 0;
@@ -101,8 +110,13 @@ body.helper-off .ckthr-cal { color: var(--x4-text-off); }
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
 }
+@media (hover: hover) {
+    .ckthr-calbtn:hover { background: var(--x4-button-hover); }
+}
+.ckthr-calbtn:focus { outline: none; }
+.ckthr-calbtn:focus-visible { background: var(--x4-button-hover); outline: 3px solid var(--x4-row-highlight); outline-offset: 2px; }
 .ckthr-calbtn:active { background: var(--x4-button-click); }
-body.helper-off .ckthr-calbtn { color: var(--x4-text-off); }
+body.helper-off .ckthr-calbtn { color: var(--x4-button-off-text); background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); }
 
 /* right side: caption row + the button grid, one PAGE per element (layoutgen.js columnElements: ck_thrpage_<k>, class
    g<k>, paged like a bottom block's groups by custom.js - swipe / page dots; nothing scrolls). The page element sits
@@ -186,6 +200,13 @@ body.ckthrcol-l [data-id="bx_sound"] { left: calc(535px + var(--ck-dc, 0px)) !im
     overflow-wrap: break-word;
 }
 .ckthr-grid .pb.wide .lbl { font-size: 24px; }
+/* hover (a mouse only) and keyboard focus = phone.css .pb (x4kit.css .x4-btn), ring 3px at the canvas scale, drawn
+   over the border (the grid clips: overflow hidden); the states below win over the fill, the ring stays */
+@media (hover: hover) {
+    .ckthr-grid .pb:hover { background: var(--x4-button-hover); }
+}
+.ckthr-grid .pb:focus { outline: none; }
+.ckthr-grid .pb:focus-visible { background: var(--x4-button-hover); outline: 3px solid var(--x4-row-highlight); outline-offset: -3px; }
 .ckthr-grid .pb.is-on {
     background: var(--x4-selected);
     border-color: var(--x4-row-highlight);

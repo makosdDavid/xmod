@@ -28,7 +28,9 @@
             <span class="st-helper" id="st-helper" title="PC helper (port 8790) not reachable">helper offline</span>
             <button class="st-cal" id="btn-cal" type="button" title="Calibrate throttle (ship moves briefly: stop, 1 step forward, reverse, stop)">CAL</button>
             <button class="st-fs" id="btn-fs" type="button" title="Full screen" aria-label="Full screen">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+                <!-- the kit's icon style (assets/ui/icons.js, layoutgen.js ICO(): 24 grid, stroke 2, square caps, miter joins);
+                     the same full-screen corners as the tablet's expand buttons (layoutgen.js EXPAND_ICON) -->
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
             </button>
         </header>
 
