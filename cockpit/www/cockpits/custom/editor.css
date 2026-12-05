@@ -799,3 +799,11 @@
 .cked-cards .cked-wsel { display: none; }
 .cked-cards .cked-gtile.is-sel .cked-wsel { display: flex; }
 @media (hover: hover) { .cked-cards .cked-gtile:hover .cked-wsel { display: flex; } }
+
+/* tablet editor on a touch screen: the palette categories stay ONE row that scrolls sideways (as on the phone) instead
+   of wrapping to ~5 rows that push the button list down */
+@media (pointer: coarse) {
+    .cked[data-device="tablet"] .cked-palcats { flex-wrap: nowrap; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; }
+    .cked[data-device="tablet"] .cked-palcats::-webkit-scrollbar { display: none; }
+    .cked[data-device="tablet"] .cked-palcats .x4-chip { flex: none; }
+}
