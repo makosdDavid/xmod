@@ -23,13 +23,12 @@ const LABELS = {
     scale: { 0.9: "90%", 1: "100%", 1.1: "110%", 1.2: "120%" },
 };
 const ROWS = [
-    ["glow", "Glow", "Halo of selected buttons, rows and the throttle handle"],
-    ["corners", "Corners", "Buttons, tabs and panels"],
-    ["panel", "Panels", "Background of the info panels and lists"],
-    ["density", "Density", "Gaps on the phone, in the editor and here. The tablet grid keeps its size."],
-    ["scale", "Text size", "Info panels, phone buttons, editor and admin text"],
+    ["glow", "Glow"],
+    ["corners", "Corners"],
+    ["panel", "Panels"],
+    ["density", "Density"],
+    ["scale", "Text size"],
 ];
-const SAMPLE = "Shield 87%  Hull 100%  Árvíztűrő tükörfúrógép 0123456789";
 const DEVICES = {
     tablet: { name: "Tablet", w: 1180, h: 820, url: "./?cockpit=custom&style=ven&ckgame=on&skinpreview=1" },
     phone: { name: "Phone", w: 412, h: 915, url: "./phone.html?ckgame=on&skinpreview=1" },
@@ -75,8 +74,7 @@ export function createSkinTab({ onInfo } = {}) {
     // ---- header bar
     const top = el("div", "skn-top");
     const titles = el("div", "skn-titles");
-    titles.append(el("div", "skn-title", { text: "Skin" }),
-        el("div", "skn-note", { text: "One look for the tablet, the phone and this page - stored by the PC helper" }));
+    titles.append(el("div", "skn-title", { text: "Skin" }));
     const stateEl = el("div", "skn-state", { role: "status", "aria-live": "polite" });
     const bDefaults = el("button", "x4-btn", { type: "button", text: "Defaults", title: "Today's look: blue, Titillium, soft glow, square, solid, normal, 100% (not saved until Save)" });
     const bRevert = el("button", "x4-btn", { type: "button", text: "Revert", title: "Back to the last saved skin" });
@@ -100,7 +98,7 @@ export function createSkinTab({ onInfo } = {}) {
     const gameRow = el("div", "skn-row");
     const gameVal = el("span", "skn-val");
     gameRow.append(el("span", "skn-label", { text: "Game accent" }), gameVal);
-    sGame.append(gameRow, el("p", "skn-hint", { text: "Changing the accent in the game changes it here. Changing it here does not change the game." }));
+    sGame.append(gameRow);
 
     const sAccent = sec("accent", "Accent");
     const swatches = el("div", "skn-swatches", { role: "group", "aria-labelledby": "skn-h-accent" });
@@ -108,9 +106,7 @@ export function createSkinTab({ onInfo } = {}) {
         const b = el("button", "x4-tile skn-swatch", { type: "button", "aria-pressed": "false", title: `${ACCENT_NAMES[id]} accent` });
         const ramp = el("span", "skin-ramp skn-ramp", { "data-skin-accent": id, "aria-hidden": "true" });
         for (const k of ["r1", "r2", "r3", "r4"]) ramp.append(el("i", k));
-        const name = el("span", "skn-swname", { text: ACCENT_NAMES[id] });
-        if (id === "blue") name.append(el("small", "", { text: "game default" }));
-        b.append(ramp, name);
+        b.append(ramp, el("span", "skn-swname", { text: ACCENT_NAMES[id] }));
         controls.push([b, "accent", id]);
         swatches.append(b);
     }
@@ -122,10 +118,10 @@ export function createSkinTab({ onInfo } = {}) {
     sFont.append(fontBox);
 
     const sLook = sec("look", "Look");
-    for (const [key, label, sub] of ROWS) {
+    for (const [key, label] of ROWS) {
         const row = el("div", "skn-row");
         const lab = el("div", "skn-labels");
-        lab.append(el("span", "skn-label", { id: `skn-l-${key}`, text: label }), el("span", "skn-sub", { text: sub }));
+        lab.append(el("span", "skn-label", { id: `skn-l-${key}`, text: label }));
         const seg = el("div", "x4-seg skn-seg", { role: "group", "aria-labelledby": `skn-l-${key}` });
         for (const v of OPTIONS[key]) {
             const b = el("button", "", { type: "button", "aria-pressed": "false", text: LABELS[key][v] });
@@ -148,8 +144,7 @@ export function createSkinTab({ onInfo } = {}) {
         pvBtns[id] = b;
         pvSeg.append(b);
     }
-    const pvNote = el("span", "skn-pvnote", { text: "Unsaved changes show here only" });
-    pvHead.append(el("h2", "skn-h skn-pvtitle", { text: "Preview" }), pvSeg, pvNote);
+    pvHead.append(el("h2", "skn-h skn-pvtitle", { text: "Preview" }), pvSeg);
     const host = el("div", "cked-pvhost skn-pvhost");
     const box = el("div", "cked-pvbox skn-pvbox");
     const frame = el("iframe", "skn-frame", { tabindex: "-1", "aria-hidden": "true", inert: "" });
@@ -201,10 +196,10 @@ export function createSkinTab({ onInfo } = {}) {
         const list = fontList || [{ id: draft.font, name: draft.font, family: "" }];
         for (const f of list) {
             const b = el("button", "x4-tile skn-font", { type: "button", "aria-pressed": "false" });
-            const sample = el("span", "skn-fsample", { text: SAMPLE });
-            if (f.family) sample.style.fontFamily = f.family;
+            const name = el("span", "skn-fsample", { text: f.name || f.id });     // the name, shown in its own font
+            if (f.family) name.style.fontFamily = f.family;
             loadFontCss(f);
-            b.append(el("span", "skn-fname", { text: f.name || f.id }), sample);
+            b.append(name);
             controls.push([b, "font", f.id]);
             b.addEventListener("click", () => choose("font", f.id));
             fontBox.append(b);

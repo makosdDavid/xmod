@@ -112,7 +112,16 @@ html.skin-fading, html.skin-fading *, html.skin-fading *::before, html.skin-fadi
     background-position: -1px -1px;
 }
 
-/* ---------- density (normal = today: no rule). Fluid layouts only: the tablet canvas (fixed 2 x 4 grids) is untouched. ---------- */
+/* ---------- density (normal = today: no rule). ---------- */
+/* tablet throttle column (ckmodules.css .ckthr-grid): gap and row height move together so 8 rows + 7 gaps keep the
+   1044 px of layoutgen.js (THRCOL_ROWS 8 x THRCOL_ROW 120 + 7 x THRCOL_GAP 12) - the page never grows or clips.
+   The bottom blocks are placed in canvas px by layoutgen.js (CELL_X / ROW_Y) and keep their spacing. */
+:root[data-skin-density="compact"] .ckthr-grid { gap: 6px; --row: calc((1044px - 7 * 6px) / 8); }
+:root[data-skin-density="comfortable"] .ckthr-grid { gap: 20px; --row: calc((1044px - 7 * 20px) / 8); }
+:root[data-skin-density="compact"] .ckthr-grid .pb { padding: 3px 3px; gap: 3px; }
+:root[data-skin-density="comfortable"] .ckthr-grid .pb { padding: 10px 8px; gap: 8px; }
+:root[data-skin-density="compact"] .ckthr-grid .pb-set-row { gap: 3px; }
+:root[data-skin-density="comfortable"] .ckthr-grid .pb-set-row { gap: 10px; }
 /* phone page: gaps, button padding; portrait row height (landscape keeps phone.css's own row height) */
 :root[data-skin-density="compact"] { --gap: 5px; }
 :root[data-skin-density="comfortable"] { --gap: 11px; }

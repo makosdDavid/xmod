@@ -20,6 +20,11 @@ the helper in `helper/helper.py` (`VERSION`), its skin part in `helper/skin.py` 
 - The version is shown beside the title of the layout editor.
 
 ## Admin
+### [1.1.0] - 2026-12-05
+#### Changed
+- Skin tab: less text. Fonts are listed by name, each name shown in its own font (no sample sentence); no
+  explanation lines under the options, the game-link hint, the preview note or the "game default" tag.
+
 ### [1.0.0] - 2026-12-03
 #### Added
 - First numbered release: the layout admin page as of cockpit-editor-refactor 51af280.
@@ -27,6 +32,11 @@ the helper in `helper/helper.py` (`VERSION`), its skin part in `helper/skin.py` 
 - Versions line under the brand: every page, the skin layer and the PC helper.
 
 ## Skin layer
+### [1.1.0] - 2026-12-05
+#### Added
+- Density now also works on the tablet: the throttle column's button grid (gaps, row height and button padding move
+  together, so a page keeps its size). The bottom blocks keep their spacing (placed in canvas px by layoutgen.js).
+
 ### [1.0.0] - 2026-12-03
 #### Added
 - One skin for the tablet, the phone and the admin page, stored by the PC helper and pushed live (Server-Sent Events).
