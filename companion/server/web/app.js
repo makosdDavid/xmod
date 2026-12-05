@@ -68,7 +68,7 @@ function rebuildLinks() {
   };
   for (const g of S.gates || []) {
     if (g.ds) add(String(g.s), String(g.ds), g.hw ? "hw" : "gate");
-    else if (g.du && !g.hw) S.stubs.push({ s: String(g.s), x: g.x || 0, z: g.z || 0 });   // known gate, unknown destination: "?"
+    else if (g.du && !g.hw && g.a !== false) S.stubs.push({ s: String(g.s), x: g.x || 0, z: g.z || 0 });   // known ACTIVE gate, unknown destination: "?"
     if (!S.gatesBySector.has(String(g.s))) S.gatesBySector.set(String(g.s), []);
     S.gatesBySector.get(String(g.s)).push(g);
   }

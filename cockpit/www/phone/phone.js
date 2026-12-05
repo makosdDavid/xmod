@@ -9,8 +9,12 @@
 // core/engine/mfd.js, custom overrides cockpits/custom/mfd/) + its button groups. Swipe left / right on the page area =
 // next / previous page (the lever is never a swipe area); the dots show the page; the page is remembered on the phone.
 // Landscape phone (LANDSCAPE below, the same query as phone.css): the same pages and saved layout, the lever full height
-// on the left, the buttons in 4 columns (2 when the button area is too narrow for 4, e.g. beside a panel), the panel beside
-// the buttons; turning the phone re-flows the shown page's buttons (page and lever value stay).
+// on the left, two portrait button rows side by side (not when the button area is too narrow, e.g. beside a panel), the
+// panel beside the buttons; turning the phone re-flows the shown page's buttons (page and lever value stay).
+// The buttons sit in the page's cell grid (layoutgen.js: 4 unit columns x 7+ rows, every button at its own cell; a page
+// with the lever uses 2-unit cells). Landscape: two portrait rows side by side (phone/grid.js "paired") when the area is
+// wide enough - 4 two-unit columns of >= 110 px, or 8 one-unit columns of >= 96 px when the page has 1-unit buttons -
+// else the portrait grid (scrolls if its rows do not fit). Nothing is ever hidden.
 // While no save is loaded the page shows the layout editor, in "map only" mode it shows only the Companion map while
 // playing (cockpits/custom/ckshell.js).
 // Every press's click sound goes to the separate PC helper on port 8790:
@@ -113,34 +117,38 @@ async function mountPanel(page) {
     m.start();
 }
 
-// ---- landscape: buttons in 4 columns (phone.css has the same media query for the rest of the landscape layout)
+// ---- landscape: two portrait rows side by side (phone.css has the same media query for the rest of the landscape layout)
 const LANDSCAPE = matchMedia("(orientation: landscape) and (max-height: 520px)");
-// 4 columns of >= 110 px (+ gaps; every catalog label then fits one line in a --row-min row), else 2 - in practice the
-// narrower area beside a panel next to the lever
-const COL4_MIN = 4 * 110 + 3 * 8;
-function colsFor(page) {
-    if (!LANDSCAPE.matches) return 2;
+// paired when every button column stays wide enough: 4 columns of >= 110 px (+ gaps; every catalog label then fits one
+// line in a --row-min row) for half / full buttons, 8 columns of >= 96 px when the page has quarter-width (1-unit)
+// buttons; else the portrait grid - in practice the narrower area beside a panel next to the lever
+const PAIR_MIN = 4 * 110 + 3 * 8;
+const PAIR_MIN_1 = 8 * 96 + 7 * 8;
+function pairedFor(page) {
+    if (!LANDSCAPE.matches) return false;
     const w = page.grid.clientWidth;                   // the shown page: its width does not depend on the column count
-    return !w || w >= COL4_MIN ? 4 : 2;
+    const odd = (page.cfg.items || []).some((e) => e.head === undefined && (e.w % 2 || e.c % 2));
+    return !w || w >= (odd ? PAIR_MIN_1 : PAIR_MIN);
 }
 
 // ---- pages
-let pages = [];                                        // [{ i, cfg, el, panelHost, grid, cols, unbind }]
+let pages = [];                                        // [{ i, cfg, el, panelHost, grid, paired, unbind }]
 let cur = 0;
 let pageIndex = null;
 
-// (re)build one page's buttons in `cols` columns; binder + throttle buttons + press sound bound to the new buttons
-function renderPageGrid(page, cols) {
+// (re)build one page's buttons (paired = landscape, two rows side by side); binder + throttle buttons + press sound
+// bound to the new buttons
+function renderPageGrid(page, paired) {
     page.unbind?.();
-    renderGrid(page.grid, page.cfg.groups, pageIndex, fillSymbol, cols);
-    page.cols = cols;
+    renderGrid(page.grid, page.cfg, pageIndex, fillSymbol, paired);
+    page.paired = paired;
     page.unbind = bind(page.grid);
     bindThrottleButtons(page.grid);
     // Every control press -> click sound on the PC (the throttle does it on drag start)
     for (const b of page.grid.querySelectorAll(".pb")) b.addEventListener("pointerdown", feedback);
 }
 function fitCols(page) {
-    if (page && !page.el.hidden && colsFor(page) !== page.cols) renderPageGrid(page, colsFor(page));
+    if (page && !page.el.hidden && pairedFor(page) !== page.paired) renderPageGrid(page, pairedFor(page));
 }
 
 function buildPages(cfg, catalog) {
@@ -162,9 +170,9 @@ function buildPages(cfg, catalog) {
         const grid = document.createElement("div");
         grid.className = "pgrid";
         el.append(grid);
-        const page = { i, cfg: pc, el, panelHost, grid, cols: 0, unbind: null };
+        const page = { i, cfg: pc, el, panelHost, grid, paired: null, unbind: null };
         pagesEl.append(el);
-        renderPageGrid(page, LANDSCAPE.matches ? 4 : 2);
+        renderPageGrid(page, LANDSCAPE.matches);
         return page;
     });
     dotsEl.textContent = "";
@@ -204,10 +212,10 @@ function showPage(i, dir = 0) {
 // turning the phone (or any resize): the buttons re-flow (the shown page measured, the hidden ones to the default of the
 // orientation - checked again when shown); the page and the lever value stay
 function fitAll() {
-    const def = LANDSCAPE.matches ? 4 : 2;
+    const def = LANDSCAPE.matches;
     for (const p of pages) {
         if (p === pages[cur]) fitCols(p);
-        else if (p.cols !== def) renderPageGrid(p, def);
+        else if (p.paired !== def) renderPageGrid(p, def);
     }
 }
 LANDSCAPE.addEventListener?.("change", fitAll);

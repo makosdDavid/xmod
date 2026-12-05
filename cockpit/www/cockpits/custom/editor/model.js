@@ -3,19 +3,78 @@
 // ctx (editor.js makeCtx): { index (catalogIndex), isTablet, spacer (the "Empty cell" item id or ""), page() = the
 // phone page shown (index into d.pages), nameOf(id) }.
 // Locations: { b, gi, pos } - b = "l" | "c" | "r" (tablet bottom block), "t" (tablet throttle column grid), "p" (the
-// shown phone page); gi = group index; pos = cell (tablet block, 0..7) or list index (list grids).
+// shown phone page); gi = group index (throttle column: its page; phone: always 0 = the page); pos = cell (tablet
+// block 0..7; cell grids: r * cols + c of the item's first cell).
 // Drop targets: { k: "item", ... } a placed button, { k: "slot", ... } an empty cell, { k: "into", b, gi } a group.
+// FREE PLACEMENT (user rule 2026-12-03): every button stays in the cell the user put it in. Nothing here re-flows,
+// compacts or moves a neighbour: a drop on an empty cell puts it there, on a button swaps the two (the cells keep their
+// widths), a width change grows in place; what does not fit is refused with a reason. Duplicates are allowed.
 
-import { BLOCK_IDS, BLOCK_NAMES, MAX_CELLS, MAX_GROUPS, MAX_PHONE_GROUPS, MAX_PHONE_ITEMS, MAX_PHONE_PAGES, PANEL_PAGES, MAX_PANEL_PAGES,
-    DEFAULT_PANELS, flow, forDevice, spanOf } from "../layoutgen.js";
+import { BLOCK_IDS, BLOCK_NAMES, MAX_CELLS, MAX_GROUPS, MAX_PHONE_PAGES, MAX_THRCOL_PAGES, PANEL_PAGES, MAX_PANEL_PAGES,
+    DEFAULT_PANELS, flow, forDevice, spanOf, gridSpec, cellMap, cellsFree } from "../layoutgen.js";
 
-// ------------------------------------------------------------ list model (ordered items in 2 columns)
-// the phone's groups and the tablet throttle column's grid (b = "t"); the tablet blocks are 2 x 4 cell grids
+// ------------------------------------------------------------ cell grids (throttle column pages, phone pages)
+// the tablet throttle column's pages (b = "t", a group = a page) and the shown phone page (b = "p", one grid); the
+// tablet blocks are 2 x 4 cell grids of their own (below)
 export const isList = (ctx, b) => !ctx.isTablet || b === "t";
-export const groupsIn = (ctx, d, b) => (b === "t" ? d.thrcol.groups : ctx.isTablet ? d.blocks[b].groups : pageOf(ctx, d).groups);
 export const pageOf = (ctx, d) => d.pages[Math.max(0, Math.min(ctx.page(), d.pages.length - 1))];
+// phone: the page is the one "group" (code reading groupsIn(...)[gi].items works for every grid)
+export const groupsIn = (ctx, d, b) => (b === "t" ? d.thrcol.groups : ctx.isTablet ? d.blocks[b].groups : [pageOf(ctx, d)]);
 export const newGroup = (ctx, b) => (isList(ctx, b) ? { name: "", items: [] } : { name: "", row2: "", cells: [] });
-export const maxGroupsOf = (ctx, b) => (isList(ctx, b) ? MAX_PHONE_GROUPS : MAX_GROUPS);
+export const maxGroupsOf = (ctx, b) => (isList(ctx, b) ? MAX_THRCOL_PAGES : MAX_GROUPS);
+
+// the grid at a location: { g (group / page), items, cols, rows, step, widths, comp }
+export function gridAt(ctx, d, b, gi) {
+    if (b === "t") { const g = d.thrcol.groups[gi]; return g ? { g, items: g.items, ...gridSpec("t") } : null; }
+    const p = b === "p" ? pageOf(ctx, d) : null;
+    return p ? { g: p, items: p.items, ...gridSpec("p", p) } : null;
+}
+// the grid of phone page i (not only the shown one)
+export function pageGrid(d, i) {
+    const p = d.pages[i];
+    return p ? { g: p, items: p.items, ...gridSpec("p", p) } : null;
+}
+export const posOf = (G, e) => e.r * G.cols + e.c;
+export const itemAtPos = (G, pos) => G.items.findIndex((e) => posOf(G, e) === pos);
+const freeAt = (G, r, c, w, ignore) => cellsFree(cellMap(G.items, G.cols, G.rows), G.cols, G.rows, r, c, w, ignore);
+const sortCells = (items) => items.sort((a, z) => a.r - z.r || a.c - z.c);
+export const isHead = (e) => !!e && e.head !== undefined;
+// width words: throttle column 1 = half / 2 = full; phone 1 = quarter / 2 = half / 4 = full
+export function widthName(G, w) {
+    if (w >= G.cols) return "full width";
+    return G.cols === 4 && w === 1 ? "¼ width" : "½ width";
+}
+// the widths an entry may have in grid G (a composite at least G.comp; a header: the whole row)
+export function widthsFor(ctx, G, e) {
+    if (isHead(e)) return [G.cols];
+    const it = ctx.index.get(e.id);
+    return G.widths.filter((w) => spanOf(it) !== 2 || w >= G.comp);
+}
+// a new item's width: one cell (a lever page's cell = 2 units), a composite its narrowest, a header the whole row
+const newWidth = (G, it) => (it?.head ? G.cols : spanOf(it) === 2 ? G.comp : G.step);
+const makeEntry = (it, r, c, w) => (it.head ? { head: "Header", r, c: 0, w } : { id: it.id, r, c, w });
+// the first cell (row by row) where w cells are free: a drop "into" a page / onto a phone page tab (no cell chosen)
+function firstFit(G, w, head) {
+    const map = cellMap(G.items, G.cols, G.rows);
+    for (let p = 0; p < G.cols * G.rows; p++) {
+        const r = Math.floor(p / G.cols), c = p % G.cols;
+        if (c % (head ? G.cols : G.step) === 0 && cellsFree(map, G.cols, G.rows, r, c, w)) return p;
+    }
+    return -1;
+}
+// why w cells from (r, c) are not possible
+function noRoom(G, name, c, w, head) {
+    if (head) return "A header needs a whole empty row";
+    if (c + w > G.cols) return `${name} is ${widthName(G, w)} - it does not fit from this cell: drop it further left`;
+    return `No room for ${name} here (${widthName(G, w)}) - a cell it needs is taken`;
+}
+// can entry e sit in a cell w wide of grid G (cells keep their widths in a swap / replace)
+function okIn(ctx, G, e, w) {
+    if (isHead(e)) return w >= G.cols ? "" : "A header needs a whole row";
+    if (!G.widths.includes(w)) return `${ctx.nameOf(e.id)} cannot be ${widthName(G, w)} here`;
+    if (spanOf(ctx.index.get(e.id)) === 2 && w < G.comp) return `${ctx.nameOf(e.id)} needs at least ${widthName(G, G.comp)}`;
+    return "";
+}
 
 // ------------------------------------------------------------ tablet cells (2 x 4, positions kept)
 // a group's cell list -> 8 cells: { id, span } at the start cell, "cont" on the 2nd cell of a double-wide one, null = free
@@ -98,62 +157,140 @@ export function tabletPlace(ctx, d, src, dst) {
     if (!same) gD.cells = fromCells(arrD, spacer);
 }
 
-// ------------------------------------------------------------ list grids (phone page, throttle column)
-export function listPlace(ctx, d, src, dst) {
-    const { index } = ctx;
+// ------------------------------------------------------------ cell grids: place / move / swap / remove / width
+export function gridPlace(ctx, d, src, dst) {
     if (dst.b === "t" && !BLOCK_IDS.some((b) => d.columns[b] === "throttle")) return "No throttle column";
-    const gD = groupsIn(ctx, d, dst.b)[dst.gi];
-    const onEntry = dst.k === "item";
-    // insertion index of a slot (an empty cell or "new row"); a group card = the end of the group
-    const insAt = dst.k === "slot" ? Math.max(0, Math.min(dst.pos, gD.items.length)) : gD.items.length;
-    const tgt = onEntry ? gD.items[dst.pos] : null;
-    const tgtWide = !!tgt && (tgt.wide || index.get(tgt.id)?.span === 2);
+    const GD = gridAt(ctx, d, dst.b, dst.gi);
+    if (!GD) return false;
+    const r = Math.floor(dst.pos / GD.cols), c = dst.pos % GD.cols;
     if (src.k === "new") {
-        if (onEntry && tgtWide && index.get(tgt.id)?.span !== 2) {   // onto a full-width button: halve it, new one beside it
-            if (gD.items.length >= MAX_PHONE_ITEMS) return `At most ${MAX_PHONE_ITEMS} buttons per group`;
-            delete tgt.wide;
-            gD.items.splice(dst.pos + 1, 0, { id: src.id });
+        const it = ctx.index.get(src.id);
+        if (!it) return false;
+        const name = ctx.nameOf(src.id);
+        if (dst.k === "item") {                                   // a palette button onto a placed one: replaces it
+            const i = itemAtPos(GD, dst.pos);
+            const o = GD.items[i];
+            if (!o) return false;
+            if (it.spacer) { GD.items.splice(i, 1); return; }    // "Empty cell" = clear that cell
+            const e = makeEntry(it, o.r, o.c, o.w);
+            const why = okIn(ctx, GD, e, o.w);
+            if (why) return why;
+            GD.items[i] = e;
             return;
         }
-        if (onEntry) { gD.items[dst.pos] = { id: src.id }; return; }       // replace
-        if (gD.items.length >= MAX_PHONE_ITEMS) return `At most ${MAX_PHONE_ITEMS} buttons per group`;
-        gD.items.splice(insAt, 0, { id: src.id });
+        if (it.spacer) return false;                              // an empty cell is empty already
+        const w = newWidth(GD, it);
+        if (dst.k === "into") {
+            const p = firstFit(GD, w, !!it.head);
+            if (p < 0) return `No free room for ${name} on that page`;
+            GD.items.push(makeEntry(it, Math.floor(p / GD.cols), p % GD.cols, w));
+        } else {
+            const cc = it.head ? 0 : c;
+            if (!freeAt(GD, r, cc, w)) return noRoom(GD, name, cc, w, !!it.head);
+            GD.items.push(makeEntry(it, r, cc, w));
+        }
+        sortCells(GD.items);
         return;
     }
-    const gS = groupsIn(ctx, d, src.b)[src.gi];
-    const a = gS.items[src.pos];
+    const GS = gridAt(ctx, d, src.b, src.gi);
+    const si = GS ? itemAtPos(GS, src.pos) : -1;
+    const a = si >= 0 ? GS.items[si] : null;
     if (!a) return false;
-    if (onEntry) {
-        if (gS === gD && dst.pos === src.pos) return false;
-        const o = gD.items[dst.pos];
-        gS.items[src.pos] = o;
-        gD.items[dst.pos] = a;
+    const same = GS.g === GD.g;
+    const name = isHead(a) ? "The header" : ctx.nameOf(a.id);
+    if (dst.k === "item") {                                       // swap the two: each takes the other's cell
+        if (same && dst.pos === src.pos) return false;
+        const di = itemAtPos(GD, dst.pos);
+        const o = GD.items[di];
+        if (!o) return false;
+        const why = okIn(ctx, GD, a, o.w) || okIn(ctx, GS, o, a.w);
+        if (why) return `Cannot swap: ${why.charAt(0).toLowerCase()}${why.slice(1)}`;
+        const A = { r: a.r, c: a.c, w: a.w }, O = { r: o.r, c: o.c, w: o.w };
+        Object.assign(a, O);
+        Object.assign(o, A);
+        if (!same) { GS.items[si] = o; GD.items[di] = a; }
+        sortCells(GS.items);
+        if (!same) sortCells(GD.items);
         return;
     }
-    if (gS !== gD && gD.items.length >= MAX_PHONE_ITEMS) return `At most ${MAX_PHONE_ITEMS} buttons per group`;
-    gS.items.splice(src.pos, 1);
-    const at = gS === gD && src.pos < insAt ? insAt - 1 : insAt;     // into that empty cell / new row
-    gD.items.splice(at, 0, a);
+    // onto an empty cell / into a page: it moves with its own width (a cell it does not fit: refused)
+    let w = a.w;
+    if (!GD.widths.includes(w) && !isHead(a)) w = GD.widths.find((x) => x >= w) || GD.widths[GD.widths.length - 1];
+    if (isHead(a)) w = GD.cols;
+    let rr = r, cc = isHead(a) ? 0 : c;
+    if (dst.k === "into") {
+        const tmp = same ? { ...GD, items: GD.items.filter((x) => x !== a) } : GD;
+        const p = firstFit(tmp, w, isHead(a));
+        if (p < 0) return `No free room for ${name} on that page`;
+        rr = Math.floor(p / GD.cols);
+        cc = p % GD.cols;
+    } else if (!freeAt(GD, rr, cc, w, same ? [si] : [])) return noRoom(GD, name, cc, w, isHead(a));
+    a.r = rr; a.c = cc; a.w = w;
+    if (!same) { GS.items.splice(si, 1); GD.items.push(a); }
+    sortCells(GD.items);
 }
 
 export function removeIn(ctx, d, loc) {
-    if (isList(ctx, loc.b)) { groupsIn(ctx, d, loc.b)[loc.gi].items.splice(loc.pos, 1); return; }
+    if (isList(ctx, loc.b)) {
+        const G = gridAt(ctx, d, loc.b, loc.gi);
+        const i = G ? itemAtPos(G, loc.pos) : -1;
+        if (i < 0) return false;
+        G.items.splice(i, 1);                                     // the others stay where they are
+        return;
+    }
     const g = d.blocks[loc.b].groups[loc.gi];
     const arr = toCells(g.cells, ctx.index);
     clearAt(arr, loc.pos);
     g.cells = fromCells(arr, ctx.spacer);
 }
 
-// full width <-> half width of a list entry
-export function toggleWide(ctx, d, b, gi, pos) {
-    const e = groupsIn(ctx, d, b)[gi].items[pos];
-    if (!e) return false;
-    if (e.wide) delete e.wide; else e.wide = true;
+// where width w puts the entry: from its own first cell to the right; when the row ends there, it starts further left
+// so it stays in its row (a lever page: on the 0 / 2 grid). Shrinking keeps the first cell.
+function widthStart(G, e, w) {
+    let s = e.c;
+    if (s + w > G.cols) s = G.cols - w;
+    return s - (s % G.step);
+}
+// the entries a width change would push out (they share a cell of the new span) - for the editor's message
+export function evictedBy(ctx, d, b, gi, pos, w) {
+    const G = gridAt(ctx, d, b, gi);
+    const i = G ? itemAtPos(G, pos) : -1;
+    if (i < 0) return [];
+    const e = G.items[i], s = widthStart(G, e, w);
+    return G.items.filter((x, k) => k !== i && x.r === e.r && x.c < s + w && x.c + x.w > s);
+}
+// width w for the entry at loc (the user's choice, both ways): wider = it takes the cells it needs and whatever sits there
+// is pushed out of the grid (removed - Undo brings it back); narrower = it keeps its first cell, the rest becomes empty.
+export function setWidth(ctx, d, b, gi, pos, w) {
+    const G = gridAt(ctx, d, b, gi);
+    const i = G ? itemAtPos(G, pos) : -1;
+    const e = i >= 0 ? G.items[i] : null;
+    if (!e || isHead(e) || e.w === w) return false;
+    const name = ctx.nameOf(e.id);
+    if (!widthsFor(ctx, G, e).includes(w)) return okIn(ctx, G, e, w) || `${name} cannot be ${widthName(G, w)} here`;
+    const s = widthStart(G, e, w);
+    const out = new Set(G.items.filter((x, k) => k !== i && x.r === e.r && x.c < s + w && x.c + x.w > s));
+    for (let k = G.items.length - 1; k >= 0; k--) if (out.has(G.items[k])) G.items.splice(k, 1);
+    e.c = s;
+    e.w = w;
+    sortCells(G.items);
+}
+// the next width of the tile's width button: the allowed widths in a cycle
+export function nextWidth(ctx, G, e) {
+    const ws = widthsFor(ctx, G, e);
+    return ws[(ws.indexOf(e.w) + 1) % ws.length];
+}
+// a header's text (phone)
+export function setHead(ctx, d, b, gi, pos, text) {
+    const G = gridAt(ctx, d, b, gi);
+    const i = G ? itemAtPos(G, pos) : -1;
+    if (i < 0 || !isHead(G.items[i])) return false;
+    G.items[i].head = String(text).slice(0, 60);
 }
 
 // ------------------------------------------------------------ groups
 export function swapGroups(ctx, d, a, z) {
-    if (isList(ctx, a.b) !== isList(ctx, z.b)) return "The throttle column's groups swap only among themselves";
+    if (isList(ctx, a.b) !== isList(ctx, z.b)) return "The throttle column's pages swap only among themselves";
     const A = groupsIn(ctx, d, a.b), Z = groupsIn(ctx, d, z.b);
     const tmp = A[a.gi];
     A[a.gi] = Z[z.gi];
@@ -171,7 +308,7 @@ export function moveGroup(ctx, d, from, b, idx) {
         src.splice(idx > from.gi ? idx - 1 : idx, 0, g);
         return;
     }
-    if (isList(ctx, from.b) || isList(ctx, b)) return "The throttle column's groups move only among themselves";
+    if (isList(ctx, from.b) || isList(ctx, b)) return "The throttle column's pages move only among themselves";
     const dst = groupsIn(ctx, d, b);
     if (dst.length >= MAX_GROUPS) return `At most ${MAX_GROUPS} groups per block`;
     src.splice(from.gi, 1);
@@ -181,7 +318,7 @@ export function moveGroup(ctx, d, from, b, idx) {
 
 export function addGroup(ctx, d, b) {
     const list = groupsIn(ctx, d, b);
-    if (list.length >= maxGroupsOf(ctx, b)) return `At most ${maxGroupsOf(ctx, b)} groups`;
+    if (list.length >= maxGroupsOf(ctx, b)) return `At most ${maxGroupsOf(ctx, b)} ${b === "t" ? "pages" : "groups"}`;
     list.push(newGroup(ctx, b));
 }
 
@@ -280,7 +417,7 @@ export function resetPanelPages(list, b, taken) {
 // ------------------------------------------------------------ phone pages
 export function addPage(d) {
     if (d.pages.length >= MAX_PHONE_PAGES) return `At most ${MAX_PHONE_PAGES} pages`;
-    d.pages.push({ lever: true, panel: null, groups: [{ name: "", items: [] }] });
+    d.pages.push({ lever: true, panel: null, items: [] });
 }
 export function deletePage(d, at) {
     if (d.pages.length <= 1) return "The phone needs at least one page";
@@ -293,28 +430,93 @@ export function movePage(d, from, idx) {
     const p = d.pages.splice(from, 1)[0];
     d.pages.splice(at, 0, p);
 }
-// a button onto another page (dropped on its tab): to the end of that page's last group; a palette button is added
+// the lever of page i on / off. Off: the page's 4 unit columns are all usable (nothing moves). On: the buttons share the
+// right half = 2 columns of 2 units - refused while a button is ¼ wide or between two columns (nothing is moved for it)
+export function setLever(ctx, d, i, on) {
+    const p = d.pages[i];
+    if (!p || (p.lever !== false) === on) return false;
+    if (on) {
+        const bad = p.items.filter((e) => !isHead(e) && (e.w % 2 || e.c % 2 || (spanOf(ctx.index.get(e.id)) === 2 && e.w < 4)));
+        if (bad.length) {
+            const names = bad.slice(0, 3).map((e) => ctx.nameOf(e.id)).join(", ") + (bad.length > 3 ? ` +${bad.length - 3}` : "");
+            return `Lever on leaves 2 columns beside it: ${names} ${bad.length > 1 ? "are" : "is"} ¼ wide or between two columns (or a 4-button set below full width) - change ${bad.length > 1 ? "them" : "it"} first`;
+        }
+    }
+    p.lever = on;
+}
+// "4 per row" on a page without the lever - run only by the user's own button (page bar), undoable: every ½-wide
+// button becomes ¼ wide and the page is laid out again in its current order, 4 units per row (a full-width button and
+// a header keep their whole row, a 4-button set stays ½). Refused when the page has the lever or would need more rows.
+export function quarterPage(ctx, d, i) {
+    const p = d.pages[i];
+    if (!p) return false;
+    if (p.lever !== false) return "4 per row needs the page without the lever - switch Lever off first";
+    const G = pageGrid(d, i);
+    const half = (e) => !isHead(e) && e.w === 2 && spanOf(ctx.index.get(e.id)) !== 2;
+    if (!p.items.some(half)) return "No ½-wide buttons on this page";
+    const out = [];
+    let r = 0, c = 0;
+    for (const e of [...p.items].sort((a, z) => a.r - z.r || a.c - z.c)) {
+        const w = isHead(e) ? G.cols : half(e) ? 1 : e.w;
+        if ((isHead(e) || c + w > G.cols) && c > 0) { r++; c = 0; }
+        out.push({ ...e, r, c, w });
+        c += w;
+        if (isHead(e) || c >= G.cols) { r++; c = 0; }
+    }
+    const rows = c > 0 ? r + 1 : r;
+    if (rows > G.rows) return `4 per row needs ${rows} rows - this page has ${G.rows}`;
+    p.items = out;
+}
+// a button onto another page (dropped on its tab): the first free cell there that fits it (no cell was chosen); a
+// palette button is added, a placed one moves
 export function moveItemToPage(ctx, d, src, to) {
-    const page = d.pages[to];
-    if (!page) return false;
-    if (!page.groups.length) page.groups.push(newGroup(ctx, "p"));
-    const g = page.groups[page.groups.length - 1];
+    const G = pageGrid(d, to);
+    if (!G) return false;
     if (src.k === "item" && to === Math.max(0, Math.min(ctx.page(), d.pages.length - 1))) return false;
-    if (g.items.length >= MAX_PHONE_ITEMS) return `Page ${to + 1}: its last group is full (${MAX_PHONE_ITEMS} buttons)`;
-    if (src.k === "new") { g.items.push({ id: src.id }); return; }
-    const gS = groupsIn(ctx, d, src.b)[src.gi];
-    const e = gS?.items[src.pos];
-    if (!e) return false;
-    gS.items.splice(src.pos, 1);
-    g.items.push(e);
+    const it = src.k === "new" ? ctx.index.get(src.id) : null;
+    if (it?.spacer) return false;
+    let e;
+    let GS = null, si = -1;
+    if (src.k === "new") e = makeEntry(it, 0, 0, newWidth(G, it));
+    else {
+        GS = gridAt(ctx, d, src.b, src.gi);
+        si = GS ? itemAtPos(GS, src.pos) : -1;
+        if (si < 0) return false;
+        e = GS.items[si];
+    }
+    let w = isHead(e) ? G.cols : e.w;
+    if (!isHead(e) && !widthsFor(ctx, G, e).includes(w)) w = widthsFor(ctx, G, e).find((x) => x >= w) || widthsFor(ctx, G, e).slice(-1)[0];
+    const p = firstFit(G, w, isHead(e));
+    if (p < 0) return `Page ${to + 1} has no free room for it`;
+    if (GS) GS.items.splice(si, 1);
+    Object.assign(e, { r: Math.floor(p / G.cols), c: p % G.cols, w });
+    G.items.push(e);
+    sortCells(G.items);
 }
 
-// ------------------------------------------------------------ the buttons a config uses (palette check marks)
-export function usedIds(ctx, cfg) {
-    const used = new Set();
+// ------------------------------------------------------------ how often each button is placed (palette counters)
+// tablet: the bottom blocks + the throttle column's pages (while there is a throttle column); phone: every page
+export function usedCounts(ctx, cfg) {
+    const n = new Map();
+    const add = (id) => { if (id && id !== ctx.spacer) n.set(id, (n.get(id) || 0) + 1); };
     if (ctx.isTablet) {
-        for (const b of BLOCK_IDS) for (const g of cfg.blocks[b].groups) for (const id of g.cells) used.add(id);
-        if (BLOCK_IDS.some((b) => cfg.columns[b] === "throttle")) for (const g of cfg.thrcol.groups) for (const e of g.items) used.add(e.id);
-    } else for (const p of cfg.pages) for (const g of p.groups) for (const e of g.items) used.add(e.id);
-    return used;
+        for (const b of BLOCK_IDS) {
+            if (cfg.columns[b] === "throttle" || cfg.blocks[b].kind === "throttle") continue;
+            for (const g of cfg.blocks[b].groups) for (const id of g.cells) add(id);
+        }
+        if (BLOCK_IDS.some((b) => cfg.columns[b] === "throttle")) for (const g of cfg.thrcol.groups) for (const e of g.items) add(e.id);
+    } else for (const p of cfg.pages) for (const e of p.items) if (!isHead(e)) add(e.id);
+    return n;
+}
+// where a button is placed: [{ b, gi, page }] (tablet: block / "t" + group; phone: b "p" + page index)
+export function placesOf(ctx, cfg, id) {
+    const out = [];
+    if (ctx.isTablet) {
+        for (const b of BLOCK_IDS) {
+            if (cfg.columns[b] === "throttle" || cfg.blocks[b].kind === "throttle") continue;
+            cfg.blocks[b].groups.forEach((g, gi) => { if (g.cells.includes(id)) out.push({ b, gi }); });
+        }
+        if (BLOCK_IDS.some((b) => cfg.columns[b] === "throttle")) cfg.thrcol.groups.forEach((g, gi) => { if (g.items.some((e) => e.id === id)) out.push({ b: "t", gi }); });
+    } else cfg.pages.forEach((p, i) => { if (p.items.some((e) => e.id === id)) out.push({ b: "p", gi: 0, page: i }); });
+    return out;
 }

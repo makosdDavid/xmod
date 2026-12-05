@@ -1,5 +1,5 @@
 // A scroll container without visible scrollbars (U7): it shows what fits; when more rows are below
-// (or above) the visible part, a clear "+N more" / "N above" pill appears — click it (or use the mouse
+// (or above) the visible part, a clear "+N more" / "N above" row appears (its own row, never over a list row) — click it (or use the mouse
 // wheel / keyboard list navigation) to page on. Rows are the descendants with a data-key attribute.
 import * as React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -48,25 +48,23 @@ export const FitScroll = React.forwardRef<HTMLDivElement, { children: React.Reac
     }, [measure]);
     useEffect(() => { const id = requestAnimationFrame(measure); return () => cancelAnimationFrame(id); }, [deps, children, measure]);
     const page = (d: number) => { const el = ref.current; if (el) el.scrollBy({ top: d * el.clientHeight * 0.85, behavior: "smooth" }); };
+    // B5: the "N above" / "+N more" controls take their OWN row at the top / bottom of the list area (outside the
+    // scrolling box), so they never sit on a list row; the rows scroll in the box between them.
+    const strip = "flex h-6 w-full shrink-0 items-center justify-center gap-1 bg-sub-head text-[0.7rem] font-semibold text-foreground hover:bg-(--x4-button-hover) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
     return (
       <div className={cn("relative flex min-h-0 flex-1 flex-col", className)}>
-        <div ref={setRefs} className="no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
-          <div>{children}</div>
-        </div>
         {above > 0 && (
-          <button type="button" onClick={() => page(-1)}
-            className="absolute top-1 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1 rounded-sm border border-input bg-popover px-2.5 py-0.5 text-[0.7rem] font-semibold text-foreground hover:border-primary hover:bg-accent">
+          <button type="button" data-fit="above" onClick={() => page(-1)} className={cn(strip, "border-b border-input")}>
             <ChevronUp className="size-3" />{t("fit.above", { n: above })}
           </button>
         )}
+        <div ref={setRefs} data-fit-box className="no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+          <div>{children}</div>
+        </div>
         {below > 0 && (
-          <>
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-input" />
-            <button type="button" onClick={() => page(1)}
-              className="absolute bottom-1.5 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1 rounded-sm border border-input bg-popover px-2.5 py-0.5 text-[0.7rem] font-semibold text-foreground hover:border-primary hover:bg-accent">
-              <ChevronDown className="size-3" />{t("fit.more", { n: below })}
-            </button>
-          </>
+          <button type="button" data-fit="more" onClick={() => page(1)} className={cn(strip, "border-t border-input")}>
+            <ChevronDown className="size-3" />{t("fit.more", { n: below })}
+          </button>
         )}
       </div>
     );

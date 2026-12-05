@@ -5,6 +5,9 @@ The X4 telemetry server (port 8080) can only press keys. This helper adds what i
   GET /health             -> {"ok", "beep", "throttle_ready", "throttle_active", "version", "helper" (= version),
                               "skin" (skin.py VERSION)}
   GET /beep               -> 204 at once; plays a short soft UI blip on the PC speakers (async)
+  GET /key?name=pause     -> 204; one key press with SendInput by virtual-key code (only while X4.exe is the
+                             foreground window, else 409). For keys the telemetry server cannot inject:
+                             X4 ignores its Pause key (scan code), a VK_PAUSE press works (measured 2026-12-03).
   GET /throttle?v=<-1..1> -> 204; sets the LEFT STICK Y axis of a virtual Xbox 360 controller
                              (+1 = stick fully up, -1 = fully down, 0 = centre). v is clamped.
   GET /throttle/release   -> 204; destroys the virtual controller (unplugs it)
@@ -209,7 +212,11 @@ class Wheel:
             _anonymous_ = ("u",)
             _fields_ = [("type", wintypes.DWORD), ("u", _U)]
 
-        self.MOUSEINPUT, self.INPUT = MOUSEINPUT, INPUT
+        class KEYBDINPUT(ctypes.Structure):
+            _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                        ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+        self.MOUSEINPUT, self.INPUT, self.KEYBDINPUT = MOUSEINPUT, INPUT, KEYBDINPUT
 
     def foreground_is_x4(self) -> bool:
         ct, wt = self.ct, self.wt
@@ -256,6 +263,25 @@ class Wheel:
                 self.user32.SendInput(1, ct.byref(inp), ct.sizeof(self.INPUT))
                 self.last_notch_at = time.monotonic()
         return True
+
+
+# keys /key may press: name -> virtual-key code (a whitelist - nothing else can be injected)
+KEYS = {"pause": 0x13}   # VK_PAUSE
+
+
+def press_key(wheel: "Wheel", vk: int) -> bool:
+    """One key press (down + up) by virtual-key code with SendInput, only while X4.exe is the foreground window.
+    VK only, no scan code: X4 reacted to this for Pause (2026-12-03), not to the telemetry server's scan-code press."""
+    if not wheel.foreground_is_x4():
+        return False
+    ct = wheel.ct
+    seq = (wheel.INPUT * 2)()
+    for i, flags in enumerate((0, 0x0002)):                          # 0 = down, KEYEVENTF_KEYUP
+        seq[i].type = 1                                              # INPUT_KEYBOARD
+        ct.memmove(ct.addressof(seq[i]) + wheel.INPUT.u.offset,
+                   ct.byref(wheel.KEYBDINPUT(vk, 0, flags, 0, 0)), ct.sizeof(wheel.KEYBDINPUT))
+    with wheel.lock:
+        return wheel.user32.SendInput(2, seq, ct.sizeof(wheel.INPUT)) == 2
 
 
 # ---------------------------------------------------------------- throttle (virtual Xbox 360 pad)
@@ -580,6 +606,15 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json({"error": "gap must be a number (ms)"}, 400)
                 ok = self.wheel.send(max(-200, min(200, n)), gap)
                 log.info("wheel n=%d gap=%s from %s -> %s", n, rawgap or "default", self.client_address[0], "sent" if ok else "REFUSED (X4 not foreground)")
+                if not ok:
+                    return self._json({"error": "X4 is not the foreground window - nothing sent"}, 409)
+                self._empty(204)
+            elif route == "/key":
+                name = (parse_qs(url.query).get("name") or [""])[0].lower()
+                if name not in KEYS:
+                    return self._json({"error": "name must be one of: " + ", ".join(sorted(KEYS))}, 400)
+                ok = press_key(self.wheel, KEYS[name])
+                log.info("key %s from %s -> %s", name, self.client_address[0], "sent" if ok else "REFUSED (X4 not foreground)")
                 if not ok:
                     return self._json({"error": "X4 is not the foreground window - nothing sent"}, 409)
                 self._empty(204)

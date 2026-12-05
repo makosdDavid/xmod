@@ -78,8 +78,9 @@ export async function putLayout(device, body) {
 }
 
 // Saves one device's config through the helper. Tablet: also the complete layout.json, generated from the config, the
-// catalog and the current layout.json on disk. Phone: stored as layoutgen.js storedConfig() (the form the helper
-// accepts). Used by the admin page (admin.html) and the tablet cockpit (ckapp.js).
+// catalog and the current layout.json on disk. Stored as layoutgen.js storedConfig() (phone: the form the helper
+// accepts; both: the old list form beside the cell grids for an older page). Used by the admin page (admin.html) and the
+// tablet cockpit (ckapp.js).
 export async function saveLayout(device, config, catalog) {
     const { buildTabletLayout, checkLayout, storedConfig } = await import("./layoutgen.js");
     if (device !== "tablet") return putLayout(device, { config: storedConfig(config) });
@@ -88,7 +89,7 @@ export async function saveLayout(device, config, catalog) {
     const layout = buildTabletLayout(config, catalog, await r.json());
     const errs = checkLayout(layout);
     if (errs.length) throw new Error(errs.slice(0, 3).join("; "));
-    return putLayout("tablet", { config, layout });
+    return putLayout("tablet", { config: storedConfig(config), layout });
 }
 
 // true = no save loaded (editor allowed)
@@ -244,6 +245,21 @@ export function startShell(opts) {
     };
     watchSaved();
     setInterval(watchSaved, 4000);
+
+    // Keys the telemetry server cannot inject: X4 ignores its scan-code Pause press, a virtual-key press works
+    // (measured 2026-12-03). A button whose action is one of these goes to the PC helper (GET /key) instead; the
+    // listener runs in the capture phase, before the binder's click handler, and stops it.
+    const HELPER_KEYS = { INPUT_ACTION_PAUSE: "pause" };
+    document.addEventListener("click", (e) => {
+        if (document.body.classList.contains("ck-editing")) return;
+        const el = e.target.closest?.("[data-action]");
+        const key = el && HELPER_KEYS[el.dataset.action];
+        if (!key || el.closest(".cked")) return;
+        e.stopImmediatePropagation();
+        fetch(`${HELPER}/key?name=${key}`, { cache: "no-store" })
+            .then((r) => { if (!r.ok) console.warn(`helper /key ${key}: HTTP ${r.status} (X4 not in front?)`); })
+            .catch((err) => console.error(`helper /key ${key}`, err));
+    }, true);
 
     window.ckLayout = { openEditor, showMap, gameOff, get editor() { return editor; } };   // for checking from the console
 }

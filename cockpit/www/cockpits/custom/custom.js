@@ -7,6 +7,8 @@
 //     pg-c<k> / pg-r<k> for group k >= 2 (k = 2 is styled by cockpit.css, every k by the rules this file writes).
 //     The dots (pager) show the current group. Expanded block (⛶, body.bxp-*): up to 3 groups side by side;
 //     with more than 3, a swipe shows the next 3.
+//     A throttle column's button grid pages (layoutgen.js columnElements: ck_thrpage_<k>, class b<col> g<k>, dots
+//     pager_<col> in its caption row) are paged by the same code: swipe on the grid / tap the dots.
 //   * Swipe left/right on an info panel (MFD): next / previous page of that panel.
 //   A swipe never presses the button it started on (the click after a swipe is swallowed).
 //   * Loads ckapp.js (ES module): layout editor while no game is loaded, "map only" mode, throttle module.

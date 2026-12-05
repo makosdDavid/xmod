@@ -32,6 +32,9 @@ export const FALLBACK_HOLO = {
 };
 // colors.xml text_normal (:267 -> white): the object list's colour for everything without a relation colour
 export const TEXT_NORMAL = { r: 255, g: 255, b: 255 };
+// colors.xml holomap_inactivejumpgate (:826 -> grey_32_glow): the game map's colour of a jump gate that is
+// switched off (parameters.xml :802). The bridge does not send it, so it is fixed here.
+export const INACTIVE_GATE = { r: 32, g: 32, b: 32 };
 
 export function rgb(c, a = 1) {
   if (!c) return `rgba(200,210,220,${a})`;
@@ -349,7 +352,7 @@ export function galaxyIndex(liveGalaxy, gates = [], scans = {}, hwlinks = [], st
   };
   for (const g of gates || []) {
     if (g.ds) add(String(g.s), String(g.ds), g.hw ? "hw" : "gate");
-    else if (g.du && !g.hw) stubs.push({ s: String(g.s), x: g.x || 0, z: g.z || 0 });
+    else if (g.du && !g.hw && g.a !== false) stubs.push({ s: String(g.s), x: g.x || 0, z: g.z || 0 });   // an inactive gate leads nowhere: no "?"
     if (!gatesBySector.has(String(g.s))) gatesBySector.set(String(g.s), []);
     gatesBySector.get(String(g.s)).push(g);
   }
@@ -417,10 +420,60 @@ export const RESOURCE_CATEGORY = {
 export const RESOURCE_COLOR = { mineral: { r: 179, g: 97, b: 0 }, gas: { r: 0, g: 175, b: 179 }, scrap: { r: 192, g: 192, b: 192 } };
 export const resourceCategory = (w) => RESOURCE_CATEGORY[w] || "mineral";
 
+// ---------------------------------------------------------------- label collision field (B3 / B7)
+// One registry per drawn frame for everything a canvas label must keep clear of: the map's own overlays
+// (info box, Layers button / popover, legend, mini galaxy, zoom column, scale bar, follow banner,
+// back-to-ship button), object icons (with the priority of their object), markers and the labels already
+// placed. Boxes are [x0, y0, x1, y1] in canvas px. Label priorities, smaller = more important:
+export const LABEL_PRI = { player: 0, edge: 0.5, selected: 1, mission: 2, gate: 3, badge: 3.4, ownerless: 3.5, own: 4, station: 5, ship: 6, other: 7 };
+export class LabelField {
+  constructor(w, h, cell = 64) {
+    this.w = w; this.h = h; this.cell = cell; this.grid = new Map(); this.n = 0;
+  }
+  cells(b) {
+    const c = this.cell, out = [];
+    for (let gx = Math.floor(b[0] / c); gx <= Math.floor(b[2] / c); gx++) for (let gy = Math.floor(b[1] / c); gy <= Math.floor(b[3] / c); gy++) out.push(gx + "," + gy);
+    return out;
+  }
+  // kind: "overlay" | "icon" | "reserved" | "label"; owner = the object's id (its own label may touch its icon)
+  add(b, kind = "label", owner = null, pri = 0) {
+    const e = { b, kind, owner, pri };
+    for (const k of this.cells(b)) { let a = this.grid.get(k); if (!a) this.grid.set(k, (a = [])); a.push(e); }
+    this.n++;
+    return e;
+  }
+  // fully inside the canvas (a label near an edge has to flip to the inside)
+  inside(b, m = 1) { return b[0] >= m && b[1] >= m && b[2] <= this.w - m && b[3] <= this.h - m; }
+  // Would a label of priority `pri` (object `self`) collide here? Overlays, markers and other labels always
+  // count. Icons: "all" = every other icon, "higher" = only icons of a more important object, "none".
+  hits(b, self = null, pri = 0, icons = "higher", kinds = null) {
+    for (const k of this.cells(b)) for (const e of this.grid.get(k) || []) {
+      if (kinds && !kinds.includes(e.kind)) continue;
+      if (e.kind === "icon") {
+        if (icons === "none" || (self !== null && e.owner === self)) continue;
+        if (icons === "higher" && !(e.pri < pri)) continue;
+      }
+      if (b[0] < e.b[2] && b[2] > e.b[0] && b[1] < e.b[3] && b[3] > e.b[1]) return true;
+    }
+    return false;
+  }
+  free(b, self = null, pri = 0, icons = "higher") { return this.inside(b) && !this.hits(b, self, pri, icons); }
+}
+
+// Where an arrow for an off-screen point (sx, sy) sits on the canvas: on the ray from the canvas centre to
+// the point, `m` px inside the border. Returns null when the point is on screen (inside the `inset` frame).
+export function edgePoint(w, h, sx, sy, m = 18, inset = 6) {
+  if (sx >= inset && sy >= inset && sx <= w - inset && sy <= h - inset) return null;
+  const cx = w / 2, cy = h / 2, dx = sx - cx, dy = sy - cy;
+  const d = Math.hypot(dx, dy) || 1;
+  const t = Math.min(dx ? (w / 2 - m) / Math.abs(dx) : Infinity, dy ? (h / 2 - m) / Math.abs(dy) : Infinity);
+  return { x: cx + dx * t, y: cy + dy * t, ux: dx / d, uy: dy / d };
+}
+
 // ---------------------------------------------------------------- sector border (sector view)
 // The game frames a sector with a flat-top hexagon around its explored area. The 9.00 UI Lua exposes
-// no sector extent (the holomap draws it natively; MD has sector.coresize/coreposition, which the
-// bridge does not send), so this is an APPROXIMATION: the hexagon centred on the sector origin whose
+// no sector extent (the holomap draws it natively; MD sector.coresize/coreposition, which bridge 1.31
+// sends, is not that frame - see map.js sectorHexTarget), so this is an APPROXIMATION: the hexagon centred on the sector origin whose
 // apothem circumscribes every known object and own radar circle with a margin, never below a minimum.
 export const SECTOR_HEX_MIN = 60000;           // m, apothem
 export const SECTOR_HEX_MARGIN = 1.06;

@@ -336,3 +336,34 @@ async def color_checks(b, base: str, check, map_ready: str) -> None:
     check(no_log or (allm(res["logNormal"], TEXT["text_normal"]) and (not res["logHl"] or allm(res["logHl"], TEXT["text_logbook_highlight"])) and sep_ok),
           f"Logbook: text_normal, highlighted entries text_logbook_highlight, entries separated by a 1px row_title line, text indented ({'N/A: no entries in this data' if no_log else (res['logNormal'][:1], res['logHl'][:1], res['logSep'][:1])})")
     await b.close_page(p)
+
+
+# ======================================================================================================
+# Factions view (V1 list + detail) - appended by the Factions task; self-contained, called from smoke_shell
+# ======================================================================================================
+FACTION_RANGE = {  # colors.xml text_* (menu_diplomacy.lua:232-238 relationDisplayOrder)
+    "hostile": (255, 0, 0), "enemy": (255, 153, 153), "neutral": (255, 255, 255), "friend": (153, 255, 153), "ally": (77, 255, 77),
+}
+
+
+async def factions_style_checks(p, check) -> None:
+    """on a page that shows the Factions view: relation colours, selected row, licence ticks, text contrast"""
+    await p.eval(JS_LIB)
+    res = await p.eval("""(() => { const S = window.__x4c, out = { rel: [], sel: null, ticks: [], low: [] };
+        const rangeOf = (f) => f.h ? 'hostile' : f.e ? 'enemy' : f.rel >= 20 ? 'ally' : f.rel >= 10 ? 'friend' : f.rel <= -25 ? 'hostile' : f.rel <= -10 ? 'enemy' : 'neutral';
+        for (const row of document.querySelectorAll('[data-factions-list] [data-key]')) {
+          const f = S.factions[row.dataset.key]; const rt = row.querySelector('[data-relbar]')?.previousElementSibling;
+          if (f && rt) out.rel.push([rangeOf(f), __st.parse(getComputedStyle(rt).color).slice(0, 3)]); }
+        const s = document.querySelector('[data-factions-list] [aria-current=true]');
+        if (s) { const cs = getComputedStyle(s); out.sel = [cs.outlineStyle, cs.outlineWidth, __st.parse(cs.outlineColor)]; }
+        for (const l of document.querySelectorAll('[data-faction-detail] [data-has="1"] svg')) out.ticks.push(__st.parse(getComputedStyle(l).color).slice(0, 3));
+        for (const e of document.querySelectorAll('section[data-panel=factions] *, main [data-factions-list] *, [data-faction-detail] *')) {
+          if (!e.childNodes.length || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+          const r = e.getBoundingClientRect(); if (!r.width) continue; const c = __st.textContrast(e); if (c < 4.5) out.low.push([e.textContent.trim().slice(0, 30), Math.round(c * 100) / 100]); }
+        return out; })()""")
+    bad = [r for r in res["rel"] if tuple(round(v) for v in r[1]) != FACTION_RANGE[r[0]]]
+    check(res["rel"] and not bad, f"Factions: relation text in the game's range colours ({len(res['rel'])} rows, wrong: {bad[:3]})")
+    sel = res["sel"]
+    check(sel and sel[0] == "solid" and sel[1] == "1px" and near(sel[2], GAME["table_row_highlight"]), f"Factions: selected row = table_row_highlight 1px outline ({sel})")
+    check(res["ticks"] and all(tuple(t) == (0, 255, 0) for t in res["ticks"]), f"Factions: owned licence ticks text_positive #00ff00 ({res['ticks'][:2]})")
+    check(not res["low"], f"Factions: every text >= 4.5:1 on its real background ({res['low'][:5]})")

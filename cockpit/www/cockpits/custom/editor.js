@@ -30,22 +30,26 @@
 // in the saved list, trailing ones are dropped). Each column (l / c / r) can be the info panel (+ its bottom block) or
 // one full-height throttle lever (at most one lever per layout: a throttle column or a throttle block). An info panel
 // has its page list (1..6 pages, first = start page; a page is in one panel only). The throttle column has its own
-// button grid beside the lever - the phone's model (groups of an ordered list in 2 columns, full width per button),
-// b = "t". Phone: 1..8 pages; a page's groups are an ordered list shown in 2 columns. The group / button actions work
-// on the shown page. The config format is the one of layoutgen.js.
+// button grid beside the lever: PAGES of 8 x 2 cells (b = "t", a group card = a page; swiped on the tablet). Phone:
+// 1..8 pages, each one cell grid (b = "p"): 4 columns x 7 rows without the lever (buttons 1, 2 or 4 cells wide), 2
+// columns with it (half / full). Cell grids are position-based (editor/model.js): a button stays in the cell it was
+// put in, empty cells stay, nothing re-flows; a width that does not fit is refused. A button may be placed more than
+// once: the palette counts its uses ("2x") and while one is picked / dragged its other places light up (a page tab /
+// preview page button with one gets a mark). The config format is the one of layoutgen.js.
 //
 // Modules: editor/model.js (the rules, pure), editor/cards.js (layout side, keyed partial re-render),
-// editor/palette.js, editor/preview.js (admin), editor/dom.js (helpers), ui/dnd.js (drag and drop), ui/toast.js,
+// editor/palette.js, editor/preview.js + editor/panes.js (admin), editor/dom.js (helpers), ui/dnd.js (drag and drop), ui/toast.js,
 // ui/menu.js, ui/sheet.js. Controls: assets/ui/x4kit.css + assets/ui/icons.js.
 
 import { t, loadTexts } from "../../core/engine/i18n.js";
-import { BLOCK_NAMES, catalogIndex, forDevice, forThrcol, normalize, spanOf, THRCOL_H, THRCOL_MAX_ROWS, thrcolHeight } from "./layoutgen.js";
+import { BLOCK_NAMES, catalogIndex, forDevice, forThrcol, normalize, spanOf } from "./layoutgen.js";
 import { icon } from "../../assets/ui/icons.js";
 import { h, btn, tileContent } from "./editor/dom.js";
 import * as M from "./editor/model.js";
 import { createCards } from "./editor/cards.js";
 import { createPalette } from "./editor/palette.js";
 import { createPreview } from "./editor/preview.js";
+import { createPanes } from "./editor/panes.js";
 import { createDnd } from "./ui/dnd.js";
 import { createToaster } from "./ui/toast.js";
 import { closeMenu, openMenu, openPopover } from "./ui/menu.js";
@@ -60,23 +64,26 @@ const HOLD_MS = 250;
 export function createEditor(opts) {
     const device = opts.device;                      // layout kind: "tablet" | "phone"
     const admin = opts.variant === "admin";
-    const catalog = opts.catalog;
-    const index = catalogIndex(catalog);
     const isTablet = device === "tablet";
+    // phone: a "Header row" tile in the palette (the old group names are header rows of the page grid); editor only,
+    // a placed header is stored as { head: text } (layoutgen.js)
+    const HEAD = { id: "_head", cat: "Layout", name: "Header row", text: "Header", head: true, devices: ["phone"] };
+    const catalog = isTablet ? opts.catalog : { ...opts.catalog, items: [...(opts.catalog.items || []), HEAD] };
+    const index = catalogIndex(catalog);
     const devName = opts.deviceName || (isTablet ? "Tablet" : "Phone");
     const SPACER = (catalog.items || []).find((it) => it.spacer && forDevice(it, device))?.id || "";
     const onPalette = (it) => (isTablet ? forThrcol(it) : forDevice(it, device));
-    let saved = normalize(opts.config || catalog.defaults[device], catalog, device).config;
+    let saved = normalize(opts.config || opts.catalog.defaults[device], opts.catalog, device).config;
     let cfg = clone(saved);
     let sel = null;                                  // { k: "new", id } | { k: "item", b, gi, pos, id } | { k: "group", b, gi }
     let saving = false;
     const undo = [];
     const redo = [];
-    const view = { l: 0, c: 0, r: 0 };               // admin preview: the group shown in each tablet block
+    const view = { l: 0, c: 0, r: 0, t: 0 };         // admin preview: the group shown in each tablet block / throttle page
     let curPage = 0;                                 // phone: the page shown (index into cfg.pages)
     let textsVersion = 0;                            // bumped when the texts are loaded: parts showing t() redraw
     const panelName = (id) => { const s = t(`@page_${id}`); return s && s !== `page_${id}` ? s : id.charAt(0).toUpperCase() + id.slice(1); };
-    const nameOf = (id) => { const it = index.get(id); return it ? (it.spacer ? "Empty cell" : it.text || it.name || id) : id; };
+    const nameOf = (id) => { const it = index.get(id); return it ? (it.spacer ? "Empty cell" : it.head ? "Header row" : it.text || it.name || id) : id; };
     const ctx = { index, isTablet, spacer: SPACER, page: () => curPage, nameOf };
     const isList = (b) => M.isList(ctx, b);
     const groupsIn = (d, b) => M.groupsIn(ctx, d, b);
@@ -120,16 +127,19 @@ export function createEditor(opts) {
         get cfg() { return cfg; }, index, isTablet, admin, devName, view, ctx, page: () => curPage, tv: () => textsVersion,
         get base() { return opts.base; },
         commit, say, pushUndo, refreshTools, renderPreview: () => preview?.render(), panelName, nameOf,
-        moveGroup, deleteGroup, addGroup, showPageTab, addPage, deletePage, showGroup, setMode: (m) => setMode(m),
+        moveGroup, deleteGroup, addGroup, showPageTab, addPage, deletePage, showGroup, setMode: (m) => setMode(m), setLever,
+        setWidth, headEntry, quarterPage,
         panel: { place: placePanel, remove: removePanel },
     };
     const palette = createPalette({ catalog, index, isTablet, onPalette, after: () => { markUsed(); applySel(); dnd?.refresh(); },
         sheet: phoneDevice, onSheet: (open) => root.classList.toggle("pal-open", open) });
     const cards = createCards(ed);
     const preview = admin ? createPreview(ed, main) : null;
-    if (preview) main.append(preview.toggle, preview.host, cards.el); else main.append(cards.el);
+    if (preview) main.append(preview.toggle, preview.pane, cards.el); else main.append(cards.el);
     if (isTablet || admin) body.append(palette.el, main); else body.append(main, palette.el);
     root.append(top, body);
+    // admin: resizable panes (palette | layout | preview), sizes kept per device (editor/panes.js)
+    const panes = preview ? createPanes({ root, body, pal: palette.el, main, cards: cards.el, preview, key: device, isTablet }) : null;
 
     // ------------------------------------------------------------ toasts + tools
     // phone (device): toasts at the top, under the header (the thumb and the palette are at the bottom)
@@ -166,14 +176,6 @@ export function createEditor(opts) {
         try { res = fn(draft); } catch (e) { res = e.message || String(e); }
         if (typeof res === "string") { say(res, "warn", 3500); return false; }
         if (res === false) return false;
-        // the throttle column's grid holds only what fits the column height (as in the cockpit, no scrolling)
-        if (isTablet && draft.thrcol && cfg.thrcol) {
-            const hN = thrcolHeight(draft.thrcol.groups, index);
-            if (hN > THRCOL_H && hN > thrcolHeight(cfg.thrcol.groups, index)) {
-                say(`The throttle column is full (${THRCOL_MAX_ROWS} rows of 2 buttons; a group name takes a third of a row) - remove something first`, "warn", 4000);
-                return false;
-            }
-        }
         pushUndo();
         cfg = draft;
         if (!keepSel) sel = null;
@@ -208,7 +210,29 @@ export function createEditor(opts) {
         } } });
     }
 
-    function markUsed() { palette.markUsed(M.usedIds(ctx, cfg)); }
+    // palette: how often each button is placed ("2x")
+    function markUsed() { palette.markUsed(M.usedCounts(ctx, cfg)); }
+
+    // "it is already here": every other place of the button that is picked / dragged lights up (.is-dup); a phone page
+    // tab / admin preview page button whose page holds it gets a mark (.has-dup). No question, nothing blocked.
+    function markDup(src) {
+        for (const e of root.querySelectorAll(".is-dup, .has-dup")) e.classList.remove("is-dup", "has-dup");
+        const id = src && (src.k === "new" || src.k === "item") ? src.id : null;
+        if (!id || id === SPACER || id === "_head") return;
+        const places = M.placesOf(ctx, cfg, id);
+        if (!places.length) return;
+        for (const e of root.querySelectorAll(`[data-k="item"][data-id="${CSS.escape(id)}"]`)) {
+            if (src.k === "item" && e.dataset.b === src.b && +e.dataset.gi === src.gi && +e.dataset.pos === src.pos) continue;
+            e.classList.add("is-dup");
+        }
+        for (const pl of places) {
+            if (pl.page !== undefined) root.querySelector(`[data-k="ptab"][data-i="${pl.page}"]`)?.classList.toggle("has-dup", pl.page !== curPage);
+            root.querySelector(`.ckpv [data-pvg="${pl.b}:${pl.gi}"]`)?.classList.add("has-dup");
+        }
+        if (!isTablet && places.some((pl) => pl.page !== curPage)) {
+            for (const pl of places) if (pl.page !== curPage) root.querySelector(`.ckpv-pdot[data-i="${pl.page}"]`)?.classList.add("has-dup");
+        }
+    }
 
     // ------------------------------------------------------------ placing / removing
     function place(src, dst) {
@@ -217,19 +241,17 @@ export function createEditor(opts) {
         if (dst.k === "item") msg = src.k === "new" ? `${nameOf(dst.id)} replaced by ${what}` : `Swapped ${what} and ${nameOf(dst.id)}`;
         else msg = src.k === "new" ? `${what} added` : `${what} moved`;
         if (isTablet && src.k === "item" && isList(src.b) !== isList(dst.b)) {
-            // between a bottom block (cells) and the throttle column's grid (list): placed as new there, removed here
-            if (dst.k === "item") return say("Swap works within the throttle column grid or within the bottom blocks - tap an empty cell to move it", "warn", 3500), false;
+            // between a bottom block (cells) and the throttle column's pages: placed as new there, removed here
+            if (dst.k === "item") return say("Swap works within the throttle column or within the bottom blocks - tap an empty cell to move it", "warn", 3500), false;
             return commit((d) => {
-                const r = isList(dst.b) ? M.listPlace(ctx, d, { k: "new", id: src.id }, dst) : M.tabletPlace(ctx, d, { k: "new", id: src.id }, dst);
+                const r = isList(dst.b) ? M.gridPlace(ctx, d, { k: "new", id: src.id }, dst) : M.tabletPlace(ctx, d, { k: "new", id: src.id }, dst);
                 if (typeof r === "string" || r === false) return r;
                 M.removeIn(ctx, d, src);
             }, msg);
         }
-        if (!isList(dst.b)) {
-            if (dst.k !== "into") view[dst.b] = dst.gi;
-            return commit((d) => M.tabletPlace(ctx, d, src, dst), msg);
-        }
-        return commit((d) => M.listPlace(ctx, d, src, dst), msg);
+        if (dst.k !== "into" && dst.b !== "p") view[dst.b] = dst.gi;
+        if (!isList(dst.b)) return commit((d) => M.tabletPlace(ctx, d, src, dst), msg);
+        return commit((d) => M.gridPlace(ctx, d, src, dst), msg);
     }
 
     function removeAt(loc) {
@@ -238,14 +260,41 @@ export function createEditor(opts) {
 
     // a button dropped on a phone page chip: onto that page (the end of its last group)
     function toPage(src, i) {
-        return commit((d) => M.moveItemToPage(ctx, d, src, i), `${nameOf(src.id)} ${src.k === "new" ? "added" : "moved"} to page ${i + 1}`);
+        return commit((d) => M.moveItemToPage(ctx, d, src, i), `${nameOf(src.id)} ${src.k === "new" ? "added" : "moved"} to page ${i + 1} (its first free cell)`);
+    }
+
+    // width of a grid entry (the tile's ¼ / ½ / 1 buttons, the selection bar): wider pushes out what is in the way
+    // (removed - the message says what, Undo brings it back), narrower frees cells (editor/model.js setWidth)
+    function setWidth(loc, w) {
+        const G = M.gridAt(ctx, cfg, loc.b, loc.gi);
+        if (!G) return false;
+        const out = M.evictedBy(ctx, cfg, loc.b, loc.gi, loc.pos, w).map((x) => (M.isHead(x) ? "a header" : nameOf(x.id)));
+        const msg = `${nameOf(loc.id)}: ${M.widthName(G, w)}` + (out.length ? ` - ${out.join(", ")} removed (Undo brings ${out.length > 1 ? "them" : "it"} back)` : "");
+        return commit((d) => M.setWidth(ctx, d, loc.b, loc.gi, loc.pos, w), msg, sel && sameLoc(sel, loc));
+    }
+    // a phone page's lever on / off (page bar toggle, page menu)
+    function setLever(i, on) {
+        return commit((d) => M.setLever(ctx, d, i, on),
+            `Page ${i + 1}: ${on ? "throttle lever on the left half - 2 button columns" : "no lever - a 4 x 7 button grid over the whole width"}`);
+    }
+    // "4 per row" (page bar, page without the lever): ½-wide buttons -> ¼, laid out again in order (editor/model.js)
+    function quarterPage(i) {
+        return commit((d) => M.quarterPage(ctx, d, i), `Page ${i + 1}: 4 buttons per row`);
+    }
+    // the stored entry at a grid location (its width / header text)
+    function headEntry(loc) {
+        const G = M.gridAt(ctx, cfg, loc.b, loc.gi);
+        const i = G ? M.itemAtPos(G, loc.pos) : -1;
+        return i >= 0 ? { G, e: G.items[i] } : null;
     }
 
     // ------------------------------------------------------------ groups
     const groupLabel = (b, gi) => {
         const g = groupsIn(cfg, b)[gi];
         const n = g && g.name ? t(g.name) : "";
-        const where = b === "t" ? "Throttle column " : isTablet ? BLOCK_NAMES[b] + " " : "";
+        if (b === "t") return `Throttle column page ${gi + 1}${n ? ` "${n}"` : ""}`;
+        if (b === "p") return `Page ${curPage + 1}`;
+        const where = isTablet ? BLOCK_NAMES[b] + " " : "";
         return `${where}group ${gi + 1}${n ? ` "${n}"` : ""}`;
     };
 
@@ -270,8 +319,8 @@ export function createEditor(opts) {
         return commit((d) => {
             const r = M.addGroup(ctx, d, b);
             if (r !== undefined) return r;
-            if (!isList(b)) view[b] = groupsIn(d, b).length - 1;
-        }, "Group added - drop or place buttons into it");
+            if (b !== "p") view[b] = groupsIn(d, b).length - 1;
+        }, b === "t" ? "Page added - swipe left / right on the tablet" : "Group added - drop or place buttons into it");
     }
 
     // at once; the toast offers Undo
@@ -280,9 +329,10 @@ export function createEditor(opts) {
         const n = M.groupCount(ctx, groupsIn(cfg, b)[gi], b);
         const ok = commit((d) => {
             M.deleteGroup(ctx, d, b, gi);
-            if (!isList(b)) view[b] = Math.min(view[b], groupsIn(d, b).length - 1);
+            if (b !== "p") view[b] = Math.min(view[b], groupsIn(d, b).length - 1);
         });
         if (ok) undoToast(`${label.charAt(0).toUpperCase()}${label.slice(1)} deleted${n ? ` (${n} button${n > 1 ? "s" : ""})` : ""}`);
+        if (ok && b === "t") view.t = Math.min(view.t, cfg.thrcol.groups.length - 1);
     }
 
     // admin preview: show group gi of block b
@@ -320,6 +370,7 @@ export function createEditor(opts) {
         root.classList.toggle("has-sel", !!sel);
         for (const k of ["new", "item", "group"]) root.classList.toggle(`sel-${k}`, sel?.k === k);
         if (sel) for (const e of root.querySelectorAll(selector(sel))) e.classList.add("is-sel");
+        if (!dnd?.active()) markDup(sel);
         renderBar();
     }
     function renderBar() {
@@ -342,14 +393,38 @@ export function createEditor(opts) {
                 ? (phoneDevice ? "tap a cell · or a button to replace it" : "tap an empty cell to place it, or a placed button to replace it")
                 : (phoneDevice ? "tap a cell = move · a button = swap" : "tap an empty cell to move it, another button to swap")));
             if (sel.k === "item") {
-                if (isList(sel.b) && it && it.span !== 2) {
-                    const entry = groupsIn(cfg, sel.b)[sel.gi]?.items[sel.pos];
-                    const w = add({ icon: "width-full", text: phoneDevice ? "" : "Full width", cls: entry?.wide ? "is-on" : "",
-                        title: isTablet ? "Full width in the throttle column grid" : "Full width on the phone" }, () => {
-                        const keep = sel;
-                        commit((d) => M.toggleWide(ctx, d, keep.b, keep.gi, keep.pos), "", true);
+                const he = isList(sel.b) ? headEntry(sel) : null;
+                if (he && M.isHead(he.e)) {
+                    // a header row: its text
+                    const inp = h("input", "x4-field cked-headtext", { type: "text", maxlength: 60, "aria-label": "Header text", "data-fk": "headtext", enterkeyhint: "done" });
+                    inp.value = he.e.head;
+                    let snap = false;
+                    const keep = sel;
+                    inp.addEventListener("input", () => {
+                        if (!snap) { pushUndo(); snap = true; }
+                        const x = headEntry(keep);
+                        if (x && M.isHead(x.e)) x.e.head = inp.value.slice(0, 60);
+                        for (const tl of root.querySelectorAll(`${selector(keep)} .lbl`)) tl.textContent = inp.value || "Header";
+                        refreshTools();
+                        preview?.render();
                     });
-                    w.setAttribute("aria-pressed", entry?.wide ? "true" : "false");
+                    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") inp.blur(); });
+                    barBtns.append(inp);
+                } else if (he) {
+                    // the widths this cell may have (¼ / ½ / full): a chosen one grows in place or is refused
+                    const ws = M.widthsFor(ctx, he.G, he.e);
+                    if (ws.length > 1) {
+                        const sg = h("div", "x4-seg x4-seg--xs cked-wseg", { role: "group", "aria-label": "Width" });
+                        for (const w of ws) {
+                            const label = w >= he.G.cols ? "Full" : he.G.cols === 4 && w === 1 ? "¼" : "½";
+                            const b = h("button", w === he.e.w ? "is-on" : "", { type: "button", text: label, "aria-pressed": w === he.e.w ? "true" : "false",
+                                title: M.widthName(he.G, w), "data-fk": `wseg:${w}` });
+                            const keep = sel;
+                            b.addEventListener("click", () => { if (w !== he.e.w) setWidth(keep, w); });
+                            sg.append(b);
+                        }
+                        barBtns.append(sg);
+                    }
                 }
                 add({ icon: phoneDevice ? "trash" : "", text: phoneDevice ? "" : "Remove", variant: "danger", title: "Remove from the layout (Delete key)" }, () => removeAt(sel));
             }
@@ -408,7 +483,7 @@ export function createEditor(opts) {
     function deletePage(i = curPage) {
         const p = cfg.pages[i];
         if (!p) return;
-        const n = p.groups.reduce((k, g) => k + g.items.length, 0);
+        const n = p.items.filter((e) => !M.isHead(e)).length;
         const back = curPage;
         const ok = commit((d) => {
             const r = M.deletePage(d, i);
@@ -483,9 +558,10 @@ export function createEditor(opts) {
         "Drag a button from the palette onto a cell. Onto a placed button: swap (a palette button replaces it).",
         phoneDevice || !admin ? "Touch: hold a button briefly, then drag - a plain swipe scrolls." : "Or tap a button, then tap the place it goes.",
         ...(phoneDevice || !admin ? ["Or tap a button, then tap the place it goes."] : []),
+        "Every button stays in the cell you put it in; empty cells stay empty. A button may be placed more than once - while you drag it, its other places light up.",
         "Group handles drag too (also into another block); tap two handles to swap the groups.",
         isTablet ? "Info panel pages: drag the chips between the Pages tray and the columns; tap a chip for its options."
-            : "Drop a button on a page chip to move it to that page; tap the shown page's chip for its options.",
+            : "Drop a button on a page chip to move it to that page; Lever on / off beside the chips; tap the shown page's chip for its options.",
         "Drop on the palette = remove. Deleting shows Undo.",
         { text: `Keys: Space picks up, arrows move, Space drops, Esc cancels · Ctrl+Z undo, Ctrl+Shift+Z redo${admin ? ", Ctrl+S save" : ""}.`, dim: true },
         ...(admin ? [] : [{ text: "Cockpit buttons are off while this is open. Save applies the layout at once.", dim: true }]),
@@ -587,7 +663,6 @@ export function createEditor(opts) {
             if (w.list === "groups") return src.k === "group" && isList(src.b) === isList(w.el.dataset.b) && (!isTablet || src.b === w.el.dataset.b || !isList(src.b));
             if (w.list === "pages") return src.k === "pchip";
             if (w.list === "ptabs") return src.k === "ptab";
-            if (w.list === "buttons") return isButton(src);
             return false;
         }
         if (!isButton(src)) return false;
@@ -613,12 +688,6 @@ export function createEditor(opts) {
             if (idx === src.i || idx === src.i + 1) return { k: "self" };
             return { k: "tpos", idx };
         }
-        if (kind === "buttons") {
-            const gi = +list.dataset.gi;
-            const pos = before ? +before.dataset.pos : +list.dataset.len;
-            if (src.k === "item" && src.b === b && src.gi === gi && (pos === src.pos || pos === src.pos + 1)) return { k: "self" };
-            return { k: "slot", b, gi, pos };
-        }
         return null;
     }
     // the dragged page chip's own chip in a column strip (also when the drag started in the tray)
@@ -634,8 +703,7 @@ export function createEditor(opts) {
         if (tg.k === "tpos") return cardsQ(`[data-k="ptab"][data-i="${curPage}"]`);
         if (tg.k === "ptab") return cardsQ(`[data-k="ptab"][data-i="${tg.i}"]`);
         if (tg.k === "item" || tg.k === "slot") {
-            const pos = tg.k === "slot" && isList(tg.b) && src.k === "item" && src.b === tg.b && src.gi === tg.gi && src.pos < tg.pos ? tg.pos - 1 : tg.pos;
-            return cardsQ(`[data-k="item"][data-b="${tg.b}"][data-gi="${tg.gi}"][data-pos="${pos}"]`) || cardsQ(`[data-b="${tg.b}"][data-gi="${tg.gi}"][data-pos="${tg.pos}"]`);
+            return cardsQ(`[data-k="item"][data-b="${tg.b}"][data-gi="${tg.gi}"][data-pos="${tg.pos}"]`) || cardsQ(`[data-b="${tg.b}"][data-gi="${tg.gi}"][data-pos="${tg.pos}"]`);
         }
         return null;
     }
@@ -663,7 +731,8 @@ export function createEditor(opts) {
             case "self": return "its own place";
             case "trash": return src.k === "pchip" ? "remove from its panel" : "remove";
             case "item": return `onto ${nameOf(tg.id)} (${src.k === "new" ? "replace" : "swap"}), ${groupLabel(tg.b, tg.gi)}`;
-            case "slot": return `empty cell ${tg.pos + 1}, ${groupLabel(tg.b, tg.gi)}`;
+            case "slot": return isList(tg.b) ? `empty cell row ${Math.floor(tg.pos / (M.gridAt(ctx, cfg, tg.b, tg.gi)?.cols || 2)) + 1} column ${(tg.pos % (M.gridAt(ctx, cfg, tg.b, tg.gi)?.cols || 2)) + 1}, ${groupLabel(tg.b, tg.gi)}`
+                : `empty cell ${tg.pos + 1}, ${groupLabel(tg.b, tg.gi)}`;
             case "into": return groupLabel(tg.b, tg.gi);
             case "gpos": return `position ${(tg.b === src.b && tg.idx > src.gi ? tg.idx : tg.idx + 1)}${isTablet ? `, ${tg.b === "t" ? "throttle column" : `${BLOCK_NAMES[tg.b]} block`}` : ""}`;
             case "ppos": return `position ${(tg.b === src.b && tg.idx > src.i ? tg.idx : tg.idx + 1)} of the ${BLOCK_NAMES[tg.b]} panel${tg.idx === 0 ? " (start page)" : ""}`;
@@ -681,7 +750,8 @@ export function createEditor(opts) {
         onTap: tap,
         onArea: (g) => { if (sel && sel.k !== "group") place(sel, { k: "into", b: g.b, gi: g.gi }); },   // first free cell there
         onDrop,
-        onStart: (src) => { closeMenu(); if (src.k === "new" || src.k === "item") palette.setOpen(false); },
+        onStart: (src) => { closeMenu(); markDup(src); if (src.k === "new" || src.k === "item") palette.setOpen(false); },
+        onEnd: () => { if (!sel) markDup(null); },
         say: {
             lifted: (src, kbd) => `${srcLabel(src)} picked up.${kbd ? " Arrow keys choose the place, Space drops, Escape cancels." : ""}`,
             target: (src, tg) => targetLabel(src, tg),
@@ -709,9 +779,9 @@ export function createEditor(opts) {
 
     return {
         el: root,
-        show() { root.hidden = false; document.body.classList.add("cked-open"); preview?.fit(); },
+        show() { root.hidden = false; document.body.classList.add("cked-open"); if (panes) panes.apply(); else preview?.fit(); },
         hide() { closeMenu(); dnd.cancel(); root.hidden = true; document.body.classList.remove("cked-open"); },
-        destroy() { closeMenu(); dnd.destroy(); preview?.destroy(); for (const f of cleanups.splice(0)) f(); root.remove(); document.body.classList.remove("cked-open"); },
+        destroy() { closeMenu(); dnd.destroy(); panes?.destroy(); preview?.destroy(); for (const f of cleanups.splice(0)) f(); root.remove(); document.body.classList.remove("cked-open"); },
         get config() { return clone(cfg); },
         get dirty() { return isDirty(); },
     };

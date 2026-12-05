@@ -16,9 +16,9 @@
 import { loadSettings, saveSettings, factionColor } from "./util.js";
 import { clampScale, wheelFactor, applyBias, zoomAt, fitScale, pinchFactor } from "./camera.js";
 import { iconEl } from "./icons.js";
-import { objColor, holo, rgb, iconFor, iconSize, isShip, drawIcon, hexCellsInRange, radarCell, route,
+import { objColor, holo, rgb, INACTIVE_GATE, iconFor, iconSize, isShip, drawIcon, hexCellsInRange, radarCell, route,
          headingFromYaw, galaxyGeometry, staticClusterIndex, insideHex, overlayModes, sectorMarkerSpots, isOwnerlessShip, OWNERLESS_COLOR, sectorHexApothem, hexRadiusOfApothem, hexPoints, RESOURCE_COLOR, resourceCategory, CLUSTER_R,
-         guidanceModel, guidanceRuns } from "./mapstyle.js";
+         guidanceModel, guidanceRuns, LabelField, LABEL_PRI, edgePoint } from "./mapstyle.js";
 import { withFallback } from "./map-strings.js";
 
 const HEX = CLUSTER_R;           // cluster grid edge length (vanilla menu_mapeditor.lua:163)
@@ -264,6 +264,8 @@ export class MapView {
     const r = parseFloat(v("--x4map-mini-radius"));
     this.miniLook = { fill: v("--x4map-mini-fill") || DEFAULT_MINI.fill, stroke: v("--x4map-mini-stroke") || DEFAULT_MINI.stroke,
                       radius: Number.isFinite(r) ? Math.max(0, r) : DEFAULT_MINI.radius };
+    // canvas chrome a skin may restyle: label background plate, selection colour (brackets, edge indicator)
+    this.look = { labelBg: v("--x4map-label-bg") || "rgba(2,6,14,0.7)", select: v("--x4map-select") || "#ffffff" };
     // a web font that loads after the first frame: draw again once it is there
     const fonts = this.doc && this.doc.fonts;
     if (fonts && fonts.load && FONT !== DEFAULT_FONT && !this._fontWait) {
@@ -470,24 +472,20 @@ export class MapView {
     // info: full box or one-line pill (top left)
     const pill = ov.info === "pill";
     this.info.classList.toggle("pill", pill);
-    st(this.info, { top: px(top0), left: px(M), maxWidth: px(pill ? Math.min(W * 0.42, 340) : Math.min(280, W * 0.42)),
-                    whiteSpace: pill ? "nowrap" : "", overflow: pill ? "hidden" : "", textOverflow: pill ? "ellipsis" : "",
-                    padding: pill ? "3px 10px" : "", borderRadius: pill ? "999px" : "" });
     if (pill !== this._pill) { this._pill = pill; this._infoKey = null; }
     // layers button (top right)
     st(this.layerBox, { top: px(top0), right: px(M) });
-    const lb = rel(this.layersBtn), ib = rel(this.info);
-    // follow banner: centred in the top row if it fits, else its own row below, always truncated
-    const infoR = M + (pill ? Math.min(W * 0.42, 340) : Math.min(280, W * 0.42)) + 26;   // its widest possible extent (+padding)
-    const avail = W - 2 * Math.max(infoR, ib.r, W - lb.l) - 16;
-    let row2 = 0;
-    if (avail >= 120 && !this.toolsBar) {
-      st(this.followBadge, { top: px(top0), left: "50%", transform: "translateX(-50%)", maxWidth: px(Math.min(avail, W * 0.46)) });
-    } else {
-      const t = Math.max(ib.b, lb.b) + 6;
-      st(this.followBadge, { top: px(t), left: px(M), transform: "none", maxWidth: px(W - M - (zb + 24)) });
-      row2 = t + (this.followBadge.offsetHeight || 24);
-    }
+    const lb = rel(this.layersBtn);
+    // B7: the info line and the follow banner size to their content and are never cut mid-word. The pill
+    // may use the whole row up to the Layers button and drops its least important parts until it fits
+    // (fitInfo); the banner takes the gap that is left, in its longest variant that fits, else its own row.
+    const rowW = Math.max(60, lb.l - 8 - M);
+    st(this.info, { top: px(top0), left: px(M), maxWidth: px(pill ? rowW : Math.min(280, W * 0.42)),
+                    whiteSpace: pill ? "nowrap" : "", overflow: "", textOverflow: "",
+                    padding: pill ? "3px 10px" : "", borderRadius: pill ? "999px" : "" });
+    if (pill) this.fitInfo(rowW);
+    const ib = rel(this.info);
+    const row2 = this.fitBanner(ib, lb, top0, W, M, zb);
     // bottom-left: mini galaxy (canvas) or its button
     this.miniBtn.hidden = !(ov.mini === "button" && this.cfg.mini && this.mode === "sector");
     st(this.miniBtn, { left: px(M), bottom: px(M), width: px(zb), height: px(zb) });
@@ -545,6 +543,73 @@ export class MapView {
       if (L.l < m.r && L.r > m.l && L.t < m.b && L.b > m.t) this.miniRect = null;
     }
     this.dirty = true;
+  }
+
+  // B7: the one-line info pill in the widest form that fits `maxW`: parts are dropped whole, least
+  // important first (drawInfo sets the order); if even the name alone is wider, it wraps - never "…".
+  fitInfo(maxW) {
+    const P = this._infoPill, e = this.info;
+    if (!P || !this._pill) return;
+    e.style.whiteSpace = "nowrap"; e.style.maxWidth = "none";
+    let ok = false, drop = 0;
+    for (; drop <= P.max; drop++) { P.render(drop); if (e.getBoundingClientRect().width <= maxW) { ok = true; break; } }
+    this._infoDrop = ok ? drop : P.max;
+    e.style.maxWidth = Math.round(maxW) + "px";
+    if (!ok) e.style.whiteSpace = "normal";
+  }
+  // B7: the follow banner in its longest variant that fits - in the top row between the info box and the
+  // Layers button (centred on the map where possible), else in its own row below; if even the shortest
+  // variant is wider than that row it wraps. Returns the bottom of the second row (0 = top row).
+  fitBanner(ib, lb, top0, W, M, zb) {
+    const b = this.followBadge, px = (n) => Math.round(n) + "px";
+    const vars = this._fbVariants && this._fbVariants.length ? this._fbVariants : [b.textContent || ""];
+    Object.assign(b.style, { whiteSpace: "nowrap", maxWidth: "none", left: "0px", top: px(top0), transform: "none" });
+    const widths = vars.map((v) => { b.textContent = v; return b.getBoundingClientRect().width; });
+    const show = (i, o) => { b.textContent = vars[i]; this._fbShown = vars[i]; Object.assign(b.style, o); };
+    const gapL = ib.r + 10, gapR = lb.l - 10;
+    if (!this.toolsBar) {
+      for (let i = 0; i < vars.length; i++) {
+        if (widths[i] > gapR - gapL) continue;
+        show(i, { top: px(top0), left: px(Math.max(gapL, Math.min(gapR - widths[i], W / 2 - widths[i] / 2))) });
+        return 0;
+      }
+    }
+    const t = Math.max(ib.b, lb.b) + 6, avail = Math.max(60, W - M - (zb + 24));
+    const i = widths.findIndex((w) => w <= avail);
+    if (i >= 0) show(i, { top: px(t), left: px(M) });
+    else show(vars.length - 1, { top: px(t), left: px(M), maxWidth: px(avail), whiteSpace: "normal" });
+    return t + (b.offsetHeight || 24);
+  }
+
+  // The scale bar's geometry (bottom right), known before it is drawn so that labels keep clear of it.
+  scaleGeom(g) {
+    const v = this.view;
+    let step = GRID_STEPS[GRID_STEPS.length - 1];
+    for (const s of GRID_STEPS) if (s * v.scale >= 80) { step = s; break; }
+    const pxl = step * v.scale;
+    const x1 = this.w - 64, x0 = x1 - pxl, y = this.h - 18;
+    const t = this.fmtKm(step);
+    g.font = `11px ${FONT}`;
+    const tw = g.measureText(t).width, tx = x0 + pxl / 2 - tw / 2;
+    return { step, x0, x1, y, t, tx, rect: { l: Math.min(x0, tx) - 2, t: y - 19, r: Math.max(x1, tx + tw) + 2, b: y + 3 } };
+  }
+
+  // B3: the collision field of a frame, holding every overlay rectangle a canvas label must not touch
+  // (the same rectangles as overlayRects, padded; the mini galaxy and the scale bar from this frame's layout)
+  labelField(g) {
+    const F = new LabelField(this.w, this.h);
+    const R = this.overlayRects().rects, pad = 3;
+    for (const [k, r] of Object.entries(R)) {
+      if (k === "mini" || k === "scale") continue;
+      F.add([r.l - pad, r.t - pad, r.r + pad, r.b + pad], "overlay", k);
+    }
+    if (this.mode === "sector") {
+      const mr = this.miniWillDraw ? this.miniRect : null;
+      if (mr) F.add([mr.l - pad, mr.t - pad, mr.r + pad, mr.b + pad], "overlay", "mini");
+      const sr = this.scaleGeom(g).rect;
+      F.add([sr.l - pad, sr.t - pad, sr.r + pad, sr.b + pad], "overlay", "scale");
+    }
+    return F;
   }
 
   // named rectangles of every visible overlay, in container px (used by tests / host layouts)
@@ -1030,6 +1095,15 @@ export class MapView {
     }
     return { sid, sc, objs };
   }
+  // a jump gate that is switched off (the game's "isactive" = false). The gate list carries the flag (a),
+  // the sector scan does not, so a scanned gate is looked up in the gate list of its sector.
+  gateInactive(o, sid) {
+    if (!o || (o.c !== "gate" && o.c !== "highwayentrygate")) return false;
+    if (o.a === false) return true;
+    if (o.a === true) return false;
+    const g = ((this.S.gatesBySector && this.S.gatesBySector.get(String(sid))) || []).find((x) => String(x.id) === String(o.id));
+    return !!g && g.a === false;
+  }
   colorOf(o) {
     const S = this.S;
     const cur = S.player && S.player.object ? S.player.object.id : null;
@@ -1090,26 +1164,38 @@ export class MapView {
     const T = this.t;
     const p = S.player;
     const who = p && p.object ? (p.object.name || T("map.ship")) : T("map.none");
-    let text, cls;
+    // B7: the banner's text variants, longest first; each later one drops the least important part
+    // (fitBanner shows the longest that fits, so the text is never cut mid-word)
+    let vars, cls;
     if (this.cam === "follow" && !this.viewSector) {
-      text = this.mode === "galaxy" ? T("map.follow", { name: p && p.sector ? p.sector.name : "" }) :
-        T("map.follow", { name: who + (p && p.where ? " · " + this.whereText(p.where) : "") });
+      if (this.mode === "galaxy") vars = [T("map.follow", { name: p && p.sector ? p.sector.name : "" })];
+      else {
+        const where = p && p.where ? this.whereText(p.where) : "";
+        vars = [T("map.follow", { name: who + (where ? " · " + where : "") }), T("map.follow", { name: who })];
+      }
       cls = "on";
     } else if (this.cam === "focus") {
       const gm = guidanceModel(S);
       const gt = gm && gm.target && gm.target.id === this.focusObj ? { n: gm.target.n || gm.ob } : null;
       const o = this.objects().objs.find((x) => x.id === this.focusObj) || (S.property && S.property.get(this.focusObj)) || gt || {};
-      text = T("map.selected", { name: (o.n || this.focusObj) + (this.viewSector ? " · " + this.sectorName(this.viewSector) : "") });
+      vars = [T("map.selected", { name: (o.n || this.focusObj) + (this.viewSector ? " · " + this.sectorName(this.viewSector) : "") }),
+              T("map.selected", { name: o.n || this.focusObj })];
       cls = "focus";
     } else if (this.cam === "fit") {
-      text = this.viewSector ? T("map.overviewOf", { name: this.sectorName(this.viewSector) }) : T("map.overview");
+      vars = [this.viewSector ? T("map.overviewOf", { name: this.sectorName(this.viewSector) }) : T("map.overview")];
       cls = "focus";
     } else {
       const left = this.manualUntil === Infinity ? null : Math.max(0, Math.ceil((this.manualUntil - now) / 1000));
-      text = T("map.manual") + (left !== null ? T("map.manual.in", { n: left }) : T("map.manual.off"));
+      vars = left !== null ? [T("map.manual") + T("map.manual.in", { n: left }), T("map.manual") + T("map.manual.short", { n: left }), T("map.manual")]
+        : [T("map.manual") + T("map.manual.off"), T("map.manual")];
       cls = "off";
     }
-    if (this._fbText !== text) { this.followBadge.textContent = text; this._fbText = text; }
+    vars = vars.filter((s, i) => i === 0 || s !== vars[i - 1]);
+    const fbKey = vars.join("\u0001");
+    if (this._fbText !== fbKey) {
+      this._fbText = fbKey; this._fbVariants = vars;
+      if (this.w) this.layoutOverlays(); else this.followBadge.textContent = vars[0];
+    }
     this.followBadge.className = "followbadge " + cls;
     const following = this.cam === "follow" && !this.viewSector && this.mode === "sector";
     const icon = this.ov && this.ov.back === "icon";
@@ -1274,10 +1360,11 @@ export class MapView {
     const nameZoom = visW < 70000, stationZoom = visW < 400000;
     const scale = this.cfg.iconscale || 1;
 
-    // lines below the icons
+    // lines below the icons; their labels (route, orders, distances) are requests for the label pass
     this._lineBoxes = [];
+    this._labelReq = [];
     this.lastResources = 0; this.lastHighways = 0;
-    this.gdHit = null; this.lastGuidance = null;
+    this.gdHit = null; this.lastGuidance = null; this._gdEdge = null;
     if (this.cfg.resources !== false) this.drawResources(g, sid);
     if (this.cfg.highways !== false) this.drawHighways(g, sid);
     if (this.cfg.lines) this.drawLines(g, sid, objs, inPlayer);
@@ -1286,12 +1373,13 @@ export class MapView {
     const sorted = objs.filter((o) => o.x !== null && o.x !== undefined)
       .map((o, i) => [o, drawLayer(o), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
     this.hit = [];
-    const labels = [];
+    this.lastInactiveGates = 0;
+    const labels = this._labelReq;
     let nNpc = 0, nOwn = 0, nHostile = 0, nOwnerless = 0;
     const many = sorted.length > 250;
     const still = !!(this.win.matchMedia && this.win.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    const reserved = [];          // ownerless badges: labels keep clear of them
     this.lastOwnerless = [];
+    const P = LABEL_PRI;
     for (const o of sorted) {
       if (p && inPlayer && o.id === p.id) continue;
       const ship = isShip(o);
@@ -1302,17 +1390,35 @@ export class MapView {
       if (x < -40 || y < -40 || x > this.w + 40 || y > this.h + 40) continue;
       if (ship) { if (o.pl) nOwn++; else nNpc++; if (o.h) nHostile++; }
       if (ownerless) nOwnerless++;
-      // inactive gates greyed like the game map (v1.2 bridge sends them, a=false)
-      const col = (o.c === "gate" || o.c === "highwayentrygate") && o.a === false ? { r: 128, g: 136, b: 148 } : this.colorOf(o);
+      // inactive jump gates in the game map's own inactive colour (holomap_inactivejumpgate)
+      const gateOff = this.gateInactive(o, sid);
+      if (gateOff) this.lastInactiveGates++;
+      const col = gateOff ? INACTIVE_GATE : this.colorOf(o);
       const size = iconSize(o, scale);
       const rot = this.cfg.rotate && ship && typeof o.yaw === "number" ? this.heading(o.yaw) : 0;
       drawIcon(g, iconFor(o), x, y, size, col, rot);
-      if (mark) {
-        const bb = ownerlessMark(g, x, y, size, now, T("map.ownerless.badge"), still, reserved);
-        reserved.push(bb);
-        this.lastOwnerless.push({ id: o.id, x, y, badge: bb });
-      }
       const important = o.id === sel || (tg && tg.id === o.id) || (this.hover && this.hover.id === o.id);
+      const gate = o.c === "gate" || o.c === "highwayentrygate";
+      // the object's priority for labels and for its icon (a label never covers a more important icon)
+      const pri = important ? P.selected : o.mt ? P.mission : gate ? P.gate : mark ? P.ownerless : o.pl ? P.own : o.c === "station" ? P.station : ship ? P.ship : P.other;
+      if (mark) {
+        // the ring here; the "abandoned" badge is a label of its own (right of the ring, else left, else none)
+        const ring = ownerlessMark(g, x, y, size, now, null, still);
+        const rec = { id: o.id, x, y, badge: ring };
+        this.lastOwnerless.push(rec);
+        const bt = T("map.ownerless.badge"), rr = size / 2 + 9;
+        labels.push({ kind: "badge", o: o.id, x, y, text: bt, size: 9, bold: true, pri: P.badge, near: true, exact: true,
+          boxAt: (lx, ly, w) => [lx - 1, ly - 1, lx + w + 9, ly + 13],
+          cands: (w) => [[x + rr + 3, y - 6], [x - rr - 3 - w - 8, y - 6]],
+          draw: (gg, pos, box, txt, w) => {
+            gg.save();
+            gg.fillStyle = rgb(OWNERLESS_COLOR); roundRect(gg, pos[0], pos[1], w + 8, 12, 6); gg.fill();
+            gg.strokeStyle = "rgba(0,0,0,0.85)"; gg.lineWidth = 1; gg.stroke();
+            gg.font = `bold 9px ${FONT}`; gg.fillStyle = "#0b1600"; gg.fillText(txt, pos[0] + 4, pos[1] + 9);
+            gg.restore();
+          },
+          onPlace: (r) => { rec.badge = r.box; } });
+      }
       if (this.cfg.hull && o.hull !== undefined && o.hull !== null && (ship || o.c === "station") && (important || nameZoom || (!many && o.pl))) {
         hullBar(g, x, y - size / 2 - 5, Math.max(14, size * 0.9), o.hull, o.shield, th);
       }
@@ -1321,26 +1427,59 @@ export class MapView {
         if (pu < now) this.pulses.delete(o.id);
         else { const ph = (now % 1000) / 1000; g.strokeStyle = `rgba(255,70,70,${1 - ph})`; g.lineWidth = 2; g.beginPath(); g.arc(x, y, size / 2 + 4 + ph * 18, 0, Math.PI * 2); g.stroke(); }
       }
-      this.hit.push({ x, y, r: size / 2 + (mark ? 9 : 3), o });
+      this.hit.push({ x, y, r: size / 2 + (mark ? 9 : 3), o, pri });
       // name candidates (rule: see placeLabels)
       if (mark) {
-        labels.push({ o: o.id, x, y, isz: size + 14, always: true, ownerless: true, col: OWNERLESS_COLOR, pri: important ? 0 : 1,
+        labels.push({ o: o.id, x, y, isz: size + 14, always: true, ownerless: true, col: OWNERLESS_COLOR, pri: important ? P.selected : P.ownerless,
                       text: o.n || this.className(o.c) || T("map.unknown") });
-      } else if (o.c === "gate" || o.c === "highwayentrygate") {
-        // M8: jump gate / accelerator / superhighway names (= destination sector) at every zoom level
+      } else if (gate && !gateOff) {
+        // M8: jump gate / accelerator / superhighway names (= destination sector) at every zoom level;
+        // an inactive gate has no destination: it is named like any other object (below), never "Unknown sector"
         const dn = o.ds ? this.sectorName(o.ds) : null;
-        labels.push({ o: o.id, x, y, isz: size, always: true, gate: true, col, pri: important ? 0 : 1.1,
+        labels.push({ o: o.id, x, y, isz: size, always: true, gate: true, col, pri: important ? P.selected : P.gate,
                       text: dn && dn !== T("map.unknown") && dn !== "?" ? dn : T("map.gate.unknownDest") });
       } else if (lblMode !== "off" || important) {
         const txt = o.n || this.className(o.c) || "";
-        if (txt) labels.push({ o: o.id, x, y, isz: size, col, text: txt, important,
-                               pri: important ? 0 : o.pl ? 2 : o.mt ? 3 : o.c === "station" ? 4 : ship ? 5 : 6 });
+        // an inactive gate's name: the game's inactive text colour (the icon's grey_32 is too dark to read)
+        const lcol = gateOff ? ((th && th.ui && th.ui.text_inactive) || { r: 128, g: 128, b: 128 }) : col;
+        if (txt) labels.push({ o: o.id, x, y, isz: size, col: lcol, text: txt, important, pri });
       }
     }
-    this.placeLabels(g, labels, reserved, lblMode, inPlayer && p && p.x !== null && p.x !== undefined ? this.toScreen(p.x, p.z) : null);
+    const pAt = inPlayer && p && p.x !== null && p.x !== undefined ? this.toScreen(p.x, p.z) : null;
+    // the info box first (it may change size), then this frame's collision field: overlays, icons, markers
+    this.drawInfo(sec, sc, nOwn, nNpc, nHostile, nOwnerless);
+    this.miniWillDraw = !!(this.cfg.mini && this.miniRect && sec);
+    const F = this.labelField(g);
+    for (const h of this.hit) F.add([h.x - h.r + 2, h.y - h.r + 2, h.x + h.r - 2, h.y + h.r - 2], "icon", h.o && h.o.id, h.pri);
+    if (pAt) F.add([pAt[0] - 16, pAt[1] - 16, pAt[0] + 16, pAt[1] + 16], "icon", p.id, P.player);
+    const gm = this.lastGuidance && this.lastGuidance.marker;
+    if (gm) F.add([gm.x - gm.r, gm.y - gm.r, gm.x + gm.r, gm.y + gm.r], "icon", this.gdHit && this.gdHit.target ? this.gdHit.target.id : null, P.mission);
+    if (pAt) {
+      const sub = S.player.where && S.player.where.mode !== "pilot" ? this.whereText(S.player.where) : null;
+      labels.push({ kind: "player", o: p.id, x: pAt[0], y: pAt[1], isz: 32, text: T("map.you", { name: p.name || "" }), sub, size: 13, col: "#ffffff",
+                    pri: P.player, forced: true, exact: true, noLeader: true,
+                    cands: (w) => [[pAt[0] + 22, pAt[1] - 6], [pAt[0] - 22 - w, pAt[1] - 6], [pAt[0] - w / 2, pAt[1] + 38], [pAt[0] - w / 2, pAt[1] - 26 - (sub ? 15 : 0)],
+                                   [pAt[0] + 22, pAt[1] + 30], [pAt[0] - 22 - w, pAt[1] + 30], [pAt[0] + 22, pAt[1] - 30], [pAt[0] - 22 - w, pAt[1] - 30]] });
+    }
+    // edge indicators: the guidance end / target and the selected object when they are off screen
+    const edges = [];
+    if (this._gdEdge) edges.push(this._gdEdge);
+    if (sel && !(this._gdEdge && this._gdEdge.id === sel)) {
+      const so = objs.find((o) => o.id === sel && o.x !== null && o.x !== undefined) || (inPlayer && p && p.id === sel && pAt ? p : null);
+      if (so) {
+        const [sx, sy] = this.toScreen(so.x, so.z);
+        const nm = so.n || so.name || this.className(so.c || so.class) || T("map.unknown");
+        const d = inPlayer && p && so !== p && typeof p.x === "number" ? Math.hypot(so.x - p.x, so.z - p.z) : null;
+        edges.push({ key: "sel", id: sel, sx, sy, col: this.look.select, text: d !== null ? T("map.edge.label", { name: nm, dist: this.fmtKmAlways(d) }) : nm,
+                     tip: nm + T("map.edge.tip"), go: () => this.panTo(sel, so.x, so.z) });
+      }
+    }
+    for (const L of this.edgeIndicators(g, F, edges)) labels.push(L);
+    const placed = this.placeLabels(g, F, labels, lblMode);
+    this._lineBoxes = placed.filter((l) => l.kind === "line" || l.kind === "route").map((l) => l.box);
     // player (always on top)
-    if (inPlayer && p && p.x !== null && p.x !== undefined) {
-      const [px, py] = this.toScreen(p.x, p.z);
+    if (pAt) {
+      const [px, py] = pAt;
       const col = holo(th, "currentplayershipcolor");
       const ph = (performance.now() % 1800) / 1800;
       g.strokeStyle = `rgba(255,255,255,${0.75 - ph * 0.6})`; g.lineWidth = 2;
@@ -1351,20 +1490,17 @@ export class MapView {
       if (mode === "station" || mode === "aboard" || mode === "spacesuit") { g.fillStyle = rgb(col); g.beginPath(); g.arc(px, py, 6, 0, Math.PI * 2); g.fill(); }
       else drawIcon(g, iconFor(pobj), px, py, 24 * scale, col, typeof p.yaw === "number" && this.cfg.rotate ? this.heading(p.yaw) : 0);
       if (this.cfg.hull && p.hull !== undefined) hullBar(g, px, py - 24, 26, p.hull, p.shield, th);
-      text(g, T("map.you", { name: p.name || "" }), px + 22, py - 6, "#ffffff", 13, true);
-      if (S.player.where && S.player.where.mode !== "pilot") text(g, this.whereText(S.player.where), px + 22, py + 10, "#e8eef7", 11, true);
-      this.hit.push({ x: px, y: py, r: 16, o: { ...p, c: p.class, n: p.name, pl: true } });
+      this.hit.push({ x: px, y: py, r: 16, o: { ...p, c: p.class, n: p.name, pl: true }, pri: P.player });
       this.dirty = true;   // pulse animation
     }
     // selection: the game's corner brackets
     if (sel) {
       const h = this.hit.find((q) => q.o.id === sel);
-      if (h) brackets(g, h.x, h.y, Math.max(12, h.r + 5), "#ffffff");
+      if (h) brackets(g, h.x, h.y, Math.max(12, h.r + 5), this.look.select);
     }
     this.drawScale(g);
     if (this.cfg.mini) this.drawMini(g, sid);
     if (this.lastOwnerless.length && !still) this.dirty = true;     // the marker's slow pulse
-    this.drawInfo(sec, sc, nOwn, nNpc, nHostile, nOwnerless);
   }
 
   // Resource areas (v1.2 bridge: S.resources[sid] = {cell, areas:[{w, pts:[x_km, z_km, amount, ...]}]}):
@@ -1477,100 +1613,163 @@ export class MapView {
   }
   wareName(w) { const k = "map.ware." + w; const s = this.t(k); return s === k ? w : s; }
 
-  // Names in the sector view. Rule (v1.2):
-  //  * always (every zoom, every "Names" mode): jump gates / accelerators / superhighways (destination
-  //    sector), abandoned (ownerless) ships, the selected / targeted / hovered object;
-  //  * "when zoomed in" (auto): density based - every other object on screen is a candidate, in this
-  //    order: own property, mission targets, stations, ships, other objects, nearest to the screen centre
-  //    first; a name is placed below / above / right / left of its icon only where it overlaps no other
-  //    name, no other icon and nothing reserved (player label, abandoned-ship badges, route labels) -
-  //    otherwise it is left out. So names appear as soon as the icons are far enough apart, at any zoom.
-  //  * "always": every object gets its name; if no free spot exists it is placed anyway.
-  //  * "never": only the always-on names above.
-  // Always-on names never overlap each other or the route labels: free spot -> stepped below ->
-  // abbreviated -> a spot further out with a leader line.
-  placeLabels(g, labels, reserved, mode, playerAt) {
-    const T = this.t;
-    const GC = 64, grid = new Map();
-    const cellsOf = (b) => { const out = []; for (let gx = Math.floor(b[0] / GC); gx <= Math.floor(b[2] / GC); gx++) for (let gy = Math.floor(b[1] / GC); gy <= Math.floor(b[3] / GC); gy++) out.push(gx + "," + gy); return out; };
-    const add = (b, owner = null, kind = "label") => { const e = { b, owner, kind }; for (const k of cellsOf(b)) { let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(e); } };
-    const hits = (b, self, ignoreIcons = false) => {
-      for (const k of cellsOf(b)) for (const e of grid.get(k) || []) {
-        if ((self !== null && e.owner === self) || (ignoreIcons && e.kind === "icon")) continue;
-        if (b[0] < e.b[2] && b[2] > e.b[0] && b[1] < e.b[3] && b[3] > e.b[1]) return true;
-      }
-      return false;
-    };
-    for (const h of this.hit || []) add([h.x - h.r + 2, h.y - h.r + 2, h.x + h.r - 2, h.y + h.r - 2], h.o && h.o.id, "icon");
-    if (playerAt) {
-      g.font = `13px ${FONT}`;
-      const pw = g.measureText(T("map.you", { name: (this.S.player.object && this.S.player.object.name) || "" })).width;
-      add([playerAt[0] + 20, playerAt[1] - 20, playerAt[0] + 24 + pw, playerAt[1] + 14], "player-label", "reserved");
-    }
-    for (const b of reserved) add(b, null, "reserved");
-    for (const b of this._lineBoxes || []) add(b, null, "reserved");
+  // Labels on the canvas - ONE collision system for all of them (B3): object names, the player's label,
+  // "abandoned" badges, route / order / distance labels, edge indicators, galaxy sector names.
+  // Order of placement = priority (mapstyle.LABEL_PRI): player, edge indicators, selected / targeted /
+  // hovered, mission target and guidance, gates, abandoned ships, own property, stations, ships, others;
+  // nearest to the screen centre first. A label is placed where its box
+  //   * lies fully inside the canvas (B7: near an edge it flips to the inside),
+  //   * touches no overlay (labelField: info box, Layers, legend, mini galaxy, zoom column, scale bar,
+  //     follow banner, back-to-ship button), no marker and no label placed before it,
+  //   * touches no icon of a more important object - and, where a spot exists, no other icon at all.
+  // A label that fits nowhere is dropped: the object stays, its name shows on hover.
+  // "Names" modes, meaning unchanged: "never" = only the always-on names (gates, abandoned ships, selected /
+  // targeted / hovered, player, routes); "when zoomed in" = every other object is a candidate with the
+  // spots right next to its icon, clear of every other icon - so names appear as the icons move apart;
+  // "always" = every object also tries the wider search of the always-on names (stepped below ->
+  // abbreviated -> further out with a leader line) and may cover icons of less important objects.
+  placeLabels(g, F, labels, mode) {
     const cx = this.w / 2, cy = this.h / 2;
     labels.sort((a, b) => a.pri - b.pri || Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
-    g.font = `12px ${FONT}`;
-    this.lastLabels = [];
+    const placed = [];
+    let dropped = 0;
     const abbrev = (s) => (s.length > 12 ? s.slice(0, 10) + "…" : s);
+    const width = (s, z, bold) => { g.font = `${bold ? "bold " : ""}${z}px ${FONT}`; return g.measureText(s).width; };
     for (const L of labels) {
-      const forced = L.always || L.important || mode === "all";
-      const ownIcon = !L.always && !L.important;       // ordinary names keep clear of other icons too
-      let txt = L.text, w = g.measureText(txt).width;
-      const boxAt = (lx, ly) => [lx - 3, ly - 12, lx + w + 3, ly + 4];
-      const h2 = L.isz / 2;
-      const cands = () => [[L.x - w / 2, L.y + h2 + 12], [L.x - w / 2, L.y - h2 - 8], [L.x + h2 + 6, L.y + 4], [L.x - h2 - 6 - w, L.y + 4]];
-      const free = (p) => !hits(boxAt(p[0], p[1]), L.o, !ownIcon) && p[0] > -w && p[0] < this.w && p[1] > 0 && p[1] < this.h + 12;
-      let pos = cands().find(free), leader = false;
-      if (!pos && forced) {
-        for (let k = 1; !pos && k <= 3; k++) { const c = [L.x - w / 2, L.y + h2 + 12 + 16 * k]; if (free(c)) pos = c; }
-        if (!pos && txt.length > 12) { txt = abbrev(txt); w = g.measureText(txt).width; pos = cands().find(free); }
+      const size = L.size || 12;
+      const forced = L.forced || L.always || L.important || (mode === "all" && (L.kind || "obj") === "obj");
+      let txt = L.text, w = width(txt, size, L.bold);
+      const sw = L.sub ? width(L.sub, 11) : 0;
+      const boxAt = L.boxAt ? (lx, ly) => L.boxAt(lx, ly, w) : (lx, ly) => [lx - 3, ly - size, lx + Math.max(w, sw) + 3, ly + 4 + (L.sub ? 15 : 0)];
+      const h2 = (L.isz || 0) / 2;
+      const cands = () => (L.cands ? L.cands(Math.max(w, sw)) : [
+        [L.x - w / 2, L.y + h2 + 12], [L.x - w / 2, L.y - h2 - 8], [L.x + h2 + 6, L.y + 4], [L.x - h2 - 6 - w, L.y + 4],
+        [L.x - h2, L.y + h2 + 12], [L.x + h2 - w, L.y + h2 + 12], [L.x - h2, L.y - h2 - 8], [L.x + h2 - w, L.y - h2 - 8]]);
+      const free = (p, icons) => F.free(boxAt(p[0], p[1]), L.o === undefined ? null : L.o, L.pri, icons);
+      let pos = cands().find((p) => free(p, "all")), leader = false;
+      if (!pos && forced) pos = cands().find((p) => free(p, "higher"));
+      if (!pos && forced && !L.near) {
+        for (let k = 1; !pos && k <= 3; k++) { const c = [L.x - w / 2, L.y + h2 + 12 + 16 * k]; if (free(c, "higher")) pos = c; }
+        if (!pos && !L.exact && txt.length > 12) { txt = abbrev(txt); w = width(txt, size, L.bold); pos = cands().find((p) => free(p, "higher")); }
         for (let r = 46; !pos && r <= 220; r += 30) {
           for (let k = 0; k < 12 && !pos; k++) {
             const a = Math.PI / 6 * k + Math.PI / 12;
             const c = [L.x + Math.cos(a) * r - w / 2, L.y + Math.sin(a) * r + 4];
-            if (free(c)) { pos = c; leader = true; }
+            if (free(c, "higher")) { pos = c; leader = !L.noLeader; }
           }
         }
-        if (!pos) pos = cands()[0];         // nowhere free at all (extremely dense): keep it readable
       }
-      if (!pos) continue;                   // "when zoomed in": no room -> no name
+      if (!pos) { dropped++; if (L.onDrop) L.onDrop(); continue; }      // no room: no label
       const box = boxAt(pos[0], pos[1]);
-      add(box, L.o, "label");
+      F.add(box, "label", L.o === undefined ? null : L.o, L.pri);
       if (leader) {
         g.strokeStyle = "rgba(220,232,245,0.55)"; g.lineWidth = 1;
         g.beginPath(); g.moveTo(L.x, L.y); g.lineTo(Math.max(box[0], Math.min(box[2], L.x)), Math.max(box[1], Math.min(box[3], L.y))); g.stroke();
       }
-      if (L.always) {
-        g.fillStyle = "rgba(2,6,14,0.62)";
-        roundRect(g, box[0], box[1], box[2] - box[0], box[3] - box[1], 3); g.fill();
+      if (L.draw) L.draw(g, pos, box, txt, w);
+      else {
+        if (L.always || L.bg) {
+          g.fillStyle = L.bg ? this.look.labelBg : "rgba(2,6,14,0.62)";
+          roundRect(g, box[0], box[1], box[2] - box[0], box[3] - box[1], 3); g.fill();
+        }
+        text(g, txt, pos[0], pos[1], typeof L.col === "string" ? L.col : rgb(L.col), size, true);
+        if (L.sub) text(g, L.sub, pos[0], pos[1] + 15, L.subCol || "#e8eef7", 11, true);
       }
-      text(g, txt, pos[0], pos[1], rgb(L.col), 12, true);
-      this.lastLabels.push({ text: txt, full: L.text, x: pos[0], y: pos[1], box, leader, id: L.o,
-                             gate: !!L.gate, ownerless: !!L.ownerless, always: !!L.always });
+      const rec = { text: txt, full: L.text, x: pos[0], y: pos[1], box, leader, id: L.o === undefined ? null : L.o, kind: L.kind || "obj", pri: L.pri,
+                    gate: !!L.gate, ownerless: !!L.ownerless, always: !!L.always || (L.kind || "obj") !== "obj" };
+      placed.push(rec);
+      if (L.onPlace) L.onPlace(rec);
     }
+    this.lastLabels = placed;
+    this.lastDropped = dropped;
+    return placed;
   }
 
-  // The sector's hexagon border. With the v1.2 bridge: the game's own sector core (MD sector.coresize =
-  // core diameter, sector.coreposition = its centre): flat-top hexagon centred on the core, apothem =
-  // coresize / 2 (assumption: the game frames the core). Without it (old bridge, watched sectors): the
-  // approximation of mapstyle.sectorHexApothem around the origin, which only grows. The shown hexagon
-  // eases towards the target (size and centre) and holds still while the user drags.
+  // B7: edge indicators - for a guidance target (or the route's next hop) and a selected object that are
+  // off screen: an arrow at the canvas border pointing to it, with name + distance, clickable to centre
+  // the map on it (camera only: the zoom is left alone). Each item: {sx, sy (screen position, off screen),
+  // text, col, tip, go: () => void, key}. Arrows keep clear of the overlays (moved inwards along their ray);
+  // their labels go through placeLabels like every other label. Returns the label requests.
+  edgeIndicators(g, F, items) {
+    const labels = [];
+    this.edgeHits = [];
+    for (const it of items) {
+      const e = edgePoint(this.w, this.h, it.sx, it.sy, 18, 6);
+      if (!e) continue;
+      let { x, y } = e;
+      const ab = () => [x - 10, y - 10, x + 10, y + 10];
+      for (let k = 0; k < 60 && F.hits(ab(), null, 0, "none", ["overlay", "reserved"]); k++) { x -= e.ux * 8; y -= e.uy * 8; }
+      if (F.hits(ab(), null, 0, "none", ["overlay", "reserved"]) || !F.inside(ab())) continue;
+      // the arrow: a triangle pointing at the target, dark edge underneath
+      const tip = [x + e.ux * 9, y + e.uy * 9], bx = x - e.ux * 6, by = y - e.uy * 6, nx = -e.uy * 7, ny = e.ux * 7;
+      g.save(); g.lineJoin = "round";
+      g.beginPath(); g.moveTo(tip[0], tip[1]); g.lineTo(bx + nx, by + ny); g.lineTo(bx - nx, by - ny); g.closePath();
+      g.strokeStyle = "rgba(0,0,0,0.7)"; g.lineWidth = 3.5; g.stroke();
+      g.fillStyle = it.col; g.fill();
+      g.restore();
+      F.add(ab(), "reserved", null, 0);
+      const hit = { key: it.key, arrow: ab(), label: null, x, y, ux: e.ux, uy: e.uy, text: it.text, tip: it.tip || it.text, go: it.go };
+      this.edgeHits.push(hit);
+      labels.push({ kind: "edge", o: "edge:" + it.key, x, y, isz: 20, text: it.text, col: it.col, pri: LABEL_PRI.edge, forced: true, bg: true, exact: true, near: true,
+        // on the inner side of the arrow first, then above / below it, always clamped into the canvas
+        cands: (w) => {
+          const clampX = (lx) => Math.max(6, Math.min(this.w - w - 6, lx));
+          const inner = e.ux > 0 ? x - 16 - w : x + 16;
+          const out = [[inner, y + 4], [clampX(x - w / 2), e.uy > 0 ? y - 16 : y + 26], [clampX(x - w / 2), e.uy > 0 ? y + 26 : y - 16],
+                       [clampX(inner), y - 16], [clampX(inner), y + 26]];
+          for (let k = 2; k <= 6; k++) out.push([clampX(inner), y + 4 - 18 * k], [clampX(inner), y + 4 + 18 * k]);
+          return out;
+        },
+        onPlace: (rec) => { hit.label = rec.box; } });
+    }
+    return labels;
+  }
+  // an edge indicator under a screen point
+  edgeAt(sx, sy) {
+    const inb = (b) => b && sx >= b[0] - 2 && sx <= b[2] + 2 && sy >= b[1] - 2 && sy <= b[3] + 2;
+    return (this.edgeHits || []).find((h) => inb(h.arrow) || inb(h.label)) || null;
+  }
+  // centre the sector view on a point / object without touching the zoom: the focus camera when it is an
+  // object of the shown sector (or the guidance target), else the manual camera moved there
+  panTo(id, x, z) {
+    const sid = this.currentSid();
+    const p = this.S.player && this.S.player.object;
+    this.lastInteract = performance.now();
+    if (id && p && p.id === id && !this.viewSector) { this.auto(); return; }
+    const has = id && (this.objects().objs.some((o) => o.id === id && o.x !== null && o.x !== undefined) || this.guidanceFocus(id, sid));
+    this.autoZoom = this.autoZoom || {}; this.autoZoom.sector = false;      // camera only: the zoom stays as it is
+    if (has) { this.cam = "focus"; this.focusObj = id; this.manualUntil = 0; this.zoomBias = 1; this.saveCam(); }
+    else { this.toManual(); this.view.cx = x; this.view.cz = z; }
+    this.dirty = true;
+  }
+
+  // The sector's hexagon border: the approximation of mapstyle.sectorHexApothem around the sector origin,
+  // circumscribing every known object, the player, own radar circles and the resource areas (with a
+  // margin), which only grows. Hotfix 1.31: the bridge's MD sector.coresize / coreposition is NOT the
+  // frame the game draws (live data: objects up to 200 km outside that hexagon), so it is not used for
+  // the border any more; only its "contested" flag is. The shown hexagon eases towards the target and
+  // holds still while the user drags.
   sectorHexTarget(sid, objs, inPlayer) {
     this.secHex = this.secHex || new Map();
     const st = this.secHex.get(sid) || { target: 0, shown: 0, cx: 0, cz: 0, scx: 0, scz: 0, source: "approx" };
     const si = this.S.sectorInfo && this.S.sectorInfo[sid];
-    if (si && si.core > 0) {
-      st.target = si.core / 2; st.cx = si.cx || 0; st.cz = si.cz || 0; st.source = "core"; st.contested = !!si.contested;
-    } else {
-      const pts = objs.filter((o) => o.x !== null && o.x !== undefined).map((o) => ({ x: +o.x, z: +o.z }));
-      const p = this.S.player && this.S.player.object;
-      if (inPlayer && p && p.x !== null && p.x !== undefined) pts.push({ x: +p.x, z: +p.z });
-      const a = sectorHexApothem(pts, this.radarSources(objs, inPlayer));
-      st.target = st.source === "approx" ? Math.max(st.target, a) : a;
-      st.cx = 0; st.cz = 0; st.source = "approx"; st.contested = false;
+    const pts = objs.filter((o) => o.x !== null && o.x !== undefined).map((o) => ({ x: +o.x, z: +o.z }));
+    const p = this.S.player && this.S.player.object;
+    if (inPlayer && p && p.x !== null && p.x !== undefined) pts.push({ x: +p.x, z: +p.z });
+    const R = this.S.resources && this.S.resources[sid];
+    if (st.resOf !== R) {           // resource cells (centre +- half a cell), recomputed only when they change
+      st.resOf = R; st.resA = 0;
+      const half = R ? (R.cell || 10000) / 2 : 0, rp = [];
+      for (const ar of (R && R.areas) || []) {
+        const q = ar.pts || [];
+        for (let i = 0; i + 1 < q.length; i += 3) rp.push({ x: q[i] * 1000 + Math.sign(q[i]) * half, z: q[i + 1] * 1000 + Math.sign(q[i + 1]) * half });
+      }
+      if (rp.length) st.resA = sectorHexApothem(rp, [], 0);
     }
+    const a = Math.max(sectorHexApothem(pts, this.radarSources(objs, inPlayer)), st.resA || 0);
+    st.target = st.source === "approx" ? Math.max(st.target, a) : a;
+    st.cx = 0; st.cz = 0; st.source = "approx";
+    st.contested = !!(si && si.contested);
     if (!st.shown) { st.shown = st.target; st.scx = st.cx; st.scz = st.cz; }
     this.secHex.set(sid, st);
     return st;
@@ -1630,11 +1829,26 @@ export class MapView {
     if (this._pill) {              // compact container: one line, the full text as tooltip
       const full = [sec ? sec.name : T("map.none"), pending ? T("map.info.pending") : owner, counts, res ? T("map.info.res", { list: res }) : ""].filter(Boolean).join(" · ");
       this.info.title = full;
-      this.info.replaceChildren(this.mk("b", {}, sec ? sec.name : T("map.none")), " ",
-        pending ? "" : this.mk("span", { class: "dot", style: { background: factionColor(sec && sec.owner, this.S.factions) } }),
-        this.mk("span", { class: "muted" }, " " + (pending ? T("map.info.pending") : owner) + " · " + counts));
+      // B7: whole parts in reading order; when the line is too long the least important are dropped
+      // first (objects not visible, ownerless, ship counts, owner, hostile) - see fitInfo
+      const strip = (s) => s.replace(/^\s*·\s*/, "");
+      const segs = [["owner", pending ? T("map.info.pending") : owner], ["counts", T("map.info.counts", { own: nOwn, npc: nNpc })]];
+      if (nHostile) segs.push(["hostile", strip(T("map.info.hostile", { n: nHostile }))]);
+      if (nOwnerless) segs.push(["ownerless", strip(T("map.info.ownerless", { n: nOwnerless }))]);
+      if (sc && sc.hidden) segs.push(["hidden", strip(T("map.info.hidden", { n: sc.hidden }))]);
+      const order = ["hidden", "ownerless", "counts", "owner", "hostile"].filter((k) => segs.some((s) => s[0] === k));
+      const render = (drop) => {
+        const gone = new Set(order.slice(0, drop));
+        const rest = segs.filter((s) => !gone.has(s[0])).map((s) => s[1]).join(" · ");
+        this.info.replaceChildren(this.mk("b", {}, sec ? sec.name : T("map.none")), rest ? " " : "",
+          pending || gone.has("owner") ? "" : this.mk("span", { class: "dot", style: { background: factionColor(sec && sec.owner, this.S.factions) } }),
+          rest ? this.mk("span", { class: "muted" }, " " + rest) : "");
+      };
+      this._infoPill = { render, max: order.length };
+      this.layoutOverlays();       // fits the pill (fitInfo) and the banner beside it
       return;
     }
+    this._infoPill = null;
     this.info.title = "";
     this.info.replaceChildren(
       this.mk("div", { class: "mi-title" }, sec ? sec.name : T("map.none"), this.mk("span", { class: "muted" }, sec && sec.cname && sec.cname !== sec.name ? "  " + sec.cname : "")),
@@ -1643,6 +1857,7 @@ export class MapView {
       this.mk("div", { class: "muted" }, counts),
       res ? this.mk("div", { class: "muted" }, T("map.info.res", { list: res })) : "",
       sc ? "" : this.mk("div", { class: "muted" }, T("map.info.noscan")));
+    this.layoutOverlays();         // the box may have grown: the banner beside it is placed again
   }
 
   // plotted course, target line, order lines of the selected own ship
@@ -1652,9 +1867,11 @@ export class MapView {
     const p = S.player && S.player.object;
     const th = S.theme;
     const pp = inPlayer && p && p.x !== undefined && p.x !== null ? this.toScreen(p.x, p.z) : null;
-    // route / order / distance labels: names keep clear of them (placeLabels)
-    this._lineBoxes = [];
-    const lbox = (s, x, y, size) => { g.font = `${size}px ${FONT}`; this._lineBoxes.push([x - 2, y - size, x + g.measureText(s).width + 2, y + 4]); };
+    // route / order / distance labels are placed with all other labels (placeLabels): next to their point,
+    // flipped to the other side near an edge / an overlay, dropped when there is no room
+    const req = this._labelReq || (this._labelReq = []);
+    const lineLabel = (s, x, y, col, pri) => req.push({ kind: "line", o: null, x, y, isz: 8, text: s, size: 11, col, pri, forced: true, near: true, exact: true,
+      cands: (w) => [[x + 7, y - 6], [x - 7 - w, y - 6], [x + 7, y + 14], [x - 7 - w, y + 14], [x - w / 2, y - 12], [x - w / 2, y + 20]] });
     // order queue of the selected own ship (details command, refreshed while selected)
     const sel = S.selected && S.selected.kind === "obj" ? S.selected.id : null;
     const det = sel && S.details ? S.details[sel] : null;
@@ -1669,15 +1886,14 @@ export class MapView {
           const [x, y] = this.toScreen(ord.pt.x, ord.pt.z);
           g.strokeStyle = rgb(col, 0.85); g.beginPath(); g.moveTo(lx, ly); g.lineTo(x, y); g.stroke();
           g.setLineDash([]); g.fillStyle = rgb(col); g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fill(); g.setLineDash([6, 4]);
-          text(g, `${i + 1}. ${ord.n || ord.d || ""}`, x + 7, y - 6, rgb(col), 11, true);
-          lbox(`${i + 1}. ${ord.n || ord.d || ""}`, x + 7, y - 6, 11);
+          lineLabel(`${i + 1}. ${ord.n || ord.d || ""}`, x, y, rgb(col), LABEL_PRI.selected + 0.5 + i * 0.01);
           [lx, ly] = [x, y];
         });
         g.restore();
       }
     }
     // mission guidance / plotted course (v1.3): the game's route, see drawGuidance
-    this.drawGuidance(g, sid, objs, inPlayer, lbox);
+    this.drawGuidance(g, sid, objs, inPlayer);
     if (!pp) return;
     // soft target
     const tg = S.player.target;
@@ -1685,8 +1901,7 @@ export class MapView {
       const [tx, ty] = this.toScreen(tg.x, tg.z);
       g.save(); g.strokeStyle = "rgba(255,255,255,0.55)"; g.lineWidth = 1.2; g.setLineDash([3, 4]);
       g.beginPath(); g.moveTo(pp[0], pp[1]); g.lineTo(tx, ty); g.stroke(); g.restore();
-      text(g, this.fmtDist(tg.dist), (pp[0] + tx) / 2 + 6, (pp[1] + ty) / 2 - 6, "rgba(255,255,255,0.85)", 11, true);
-      lbox(this.fmtDist(tg.dist), (pp[0] + tx) / 2 + 6, (pp[1] + ty) / 2 - 6, 11);
+      lineLabel(this.fmtDist(tg.dist), (pp[0] + tx) / 2, (pp[1] + ty) / 2, "rgba(255,255,255,0.85)", LABEL_PRI.selected + 0.7);
     }
   }
 
@@ -1698,7 +1913,7 @@ export class MapView {
   // holomap_missiontarget = amber, the same value), above the sector background / resource areas / local
   // highways, below the object icons. A mission-target marker at the target, a label at the end: the
   // objective and the remaining distance, or "→ next sector · target sector, N jumps" at the next hop.
-  drawGuidance(g, sid, objs, inPlayer, lbox) {
+  drawGuidance(g, sid, objs, inPlayer) {
     const S = this.S;
     const T = this.t;
     const M = guidanceModel(S);
@@ -1735,11 +1950,11 @@ export class MapView {
       missionMarker(g, x, y, r, col);
       marker = { x, y, r: r + 3 };
     }
-    let label = null, lx = 0, ly = 0;
+    let label = null, lx = 0, ly = 0, at = null;       // at: the world point the label belongs to
     const name = M.ob || (t && t.n) || (M.kind === "course" ? T("map.route.plotted") : T("map.gd.mission"));
     if (end) {
       const [ex, ey] = this.toScreen(end.x, end.z);
-      lx = ex + 14; ly = ey + 18;
+      lx = ex; ly = ey; at = { x: end.x, z: end.z, id: end.k === "t" ? (t && t.id) : end.id };
       if (end.k === "t") label = dist !== null ? T("map.gd.label", { ob: name, dist: this.fmtKmAlways(dist) }) : name;
       else {
         const gate = objs.find((o) => o.id === end.id);
@@ -1749,21 +1964,29 @@ export class MapView {
         else label = T(M.jumps === 1 ? "map.gd.hop.one" : "map.gd.hop", { next: nextName, target: this.sectorName(M.targetSid), n: M.jumps });
       }
     } else if (marker) {
-      label = name; lx = marker.x + 14; ly = marker.y + 18;      // the target in a watched sector, no player line
+      label = name; lx = marker.x; ly = marker.y; at = { x: t.x, z: t.z, id: t.id };      // the target in a watched sector, no player line
     }
+    const G = { sid: String(sid), runs: screen, world: runs, end, label, labelBox: null, edge: false, dist, marker, color: col, model: M };
     if (label) {
-      g.font = `12px ${FONT}`;
-      const w = g.measureText(label).width;
-      if (lx + w > this.w - 6) lx = Math.max(6, lx - w - 28);
-      g.fillStyle = "rgba(2,6,14,0.7)"; roundRect(g, lx - 4, ly - 13, w + 8, 18, 3); g.fill();
-      text(g, label, lx, ly, rgb(col), 12, true);
-      lbox(label, lx, ly, 12);
+      const off = edgePoint(this.w, this.h, lx, ly, 18, 6);
+      if (off) {
+        // B7: the end of the line / the target is off screen -> an edge indicator carries the label (+ distance)
+        const txt = dist !== null && end && end.k !== "t" ? T("map.edge.label", { name: label, dist: this.fmtKmAlways(dist) }) : label;
+        G.edge = true;
+        this._gdEdge = { key: "gd", id: at.id || null, sx: lx, sy: ly, col: rgb(col), text: txt, tip: txt + T("map.edge.tip"), go: () => this.panTo(at.id, at.x, at.z) };
+      } else {
+        // B3 / B7: beside the point, on whichever side it is fully visible and free
+        const ex = lx, ey = ly;
+        (this._labelReq || (this._labelReq = [])).push({ kind: "route", o: null, x: ex, y: ey, isz: 24, text: label, col, pri: LABEL_PRI.mission, forced: true, bg: true, exact: true,
+          cands: (w) => [[ex + 14, ey + 18], [ex - 14 - w, ey + 18], [ex + 14, ey - 10], [ex - 14 - w, ey - 10], [ex - w / 2, ey + 30], [ex - w / 2, ey - 22]],
+          onPlace: (rec) => { G.labelBox = rec.box; } });
+      }
     }
     const tip = [M.name || (M.kind === "course" ? T("map.route.plotted") : null), M.ob, t && !M.hidden && t.n && t.n !== M.ob ? t.n : null,
                  t && t.in && t.in.n ? T("map.gd.inside", { name: t.in.n }) : null,
                  dist !== null ? this.fmtKmAlways(dist) : null].filter(Boolean).join(" · ");
     this.gdHit = { segs, marker, tip, target: t && !M.hidden ? t : null };
-    this.lastGuidance = { sid: String(sid), runs: screen, world: runs, end, label, dist, marker, color: col, model: M };
+    this.lastGuidance = G;
   }
   fmtKmAlways(m) {
     return new Intl.NumberFormat(this.t("map.locale"), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(m / 1000) + " km";
@@ -1838,9 +2061,7 @@ export class MapView {
   }
 
   drawGrid(g) {
-    const v = this.view;
-    let step = GRID_STEPS[GRID_STEPS.length - 1];
-    for (const s of GRID_STEPS) if (s * v.scale >= 80) { step = s; break; }
+    const step = this.scaleGeom(g).step;
     const [wx0, wz1] = this.toWorld(0, 0), [wx1, wz0] = this.toWorld(this.w, this.h);
     g.strokeStyle = "rgba(110,160,230,0.10)"; g.lineWidth = 1;
     g.beginPath();
@@ -1851,15 +2072,13 @@ export class MapView {
   }
 
   drawScale(g) {
-    const step = this.gridStep || 10000;
-    const px = step * this.view.scale;
-    const x1 = this.w - 64, x0 = x1 - px, y = this.h - 18;
+    // the step always follows the zoom (also with the km grid layer off)
+    const { step, x0, x1, y, t, tx, rect } = this.scaleGeom(g);
+    this.gridStep = step;
     g.strokeStyle = "rgba(220,235,255,0.85)"; g.lineWidth = 1.5;
     g.beginPath(); g.moveTo(x0, y - 5); g.lineTo(x0, y); g.lineTo(x1, y); g.lineTo(x1, y - 5); g.stroke(); g.lineWidth = 1;
-    g.font = `11px ${FONT}`;
-    const t = this.fmtKm(step);
-    text(g, t, x0 + px / 2 - g.measureText(t).width / 2, y - 7, "rgba(220,235,255,0.9)", 11, true);
-    this.scaleRect = { l: x0, t: y - 19, r: x1, b: y + 1 };
+    text(g, t, tx, y - 7, "rgba(220,235,255,0.9)", 11, true);
+    this.scaleRect = rect;
   }
 
   // mini galaxy (bottom left): drawn from whatever is known - never absent because a slow channel lags
@@ -1913,7 +2132,12 @@ export class MapView {
       if (M && !M.off) this.lastMiniGuidance = this.drawGalaxyGuidance(g, M, tx, ty, 1.6, true);
     }
     g.restore();
-    text(g, cur.name, X + 8, Y + 15, "rgba(220,232,245,0.9)", 11, true);
+    // the sector's name inside the frame: smaller first, shortened only when even that is too wide (B7)
+    let fs = 11, nm = cur.name || "";
+    const fits = () => { g.font = `${fs}px ${FONT}`; return g.measureText(nm).width <= W - 16; };
+    while (!fits() && fs > 9) fs -= 0.5;
+    if (!fits()) { while (nm.length > 2 && !fits()) nm = nm.slice(0, -2) + "…"; }
+    text(g, nm, X + 8, Y + 15, "rgba(220,232,245,0.9)", fs, true);
     this.miniDrawn = true;
   }
 
@@ -1926,6 +2150,26 @@ export class MapView {
     this.setTitle(nsec ? T("map.title.galaxyCount", { n: nsec }) : T("map.title.galaxy"));
     this.drawBackground(g);
     const v = this.gview;
+    const P = LABEL_PRI, labels = [];
+    const nGate = (S.links || []).filter((l) => l.kind === "gate").length, nHw = (S.links || []).filter((l) => l.kind === "hw").length;
+    const key = ["g", nsec, nGate, nHw, this.t("map.locale")].join("|");
+    if (key !== this._infoKey) {
+      this._infoKey = key;
+      if (this._pill) {
+        this.info.title = T("map.galaxy.known");
+        const render = (drop) => this.info.replaceChildren(this.mk("b", {}, T("map.title.galaxy")),
+          drop ? "" : this.mk("span", { class: "muted" }, " · " + T("map.galaxy.info", { s: nsec, g: nGate, h: nHw })));
+        this._infoPill = { render, max: 1 };
+      } else {
+        this._infoPill = null;
+        this.info.title = "";
+        this.info.replaceChildren(this.mk("div", { class: "mi-title" }, T("map.title.galaxy")),
+          this.mk("div", {}, T("map.galaxy.info", { s: nsec, g: nGate, h: nHw })),
+          this.mk("div", { class: "muted" }, S.liveGalaxy && S.liveGalaxy.length ? T("map.galaxy.known") : T("map.galaxy.none")),
+          this.mk("div", { class: "muted" }, T("map.galaxy.dbl")));
+      }
+      this.layoutOverlays();
+    }
     const own = new Map(), ownSt = new Map();
     for (const e of (S.property && S.property.values()) || []) {
       if (e.k === "station") ownSt.set(e.s, (ownSt.get(e.s) || 0) + 1); else own.set(e.s, (own.get(e.s) || 0) + 1);
@@ -1988,7 +2232,7 @@ export class MapView {
       const [x1, y1] = this.toScreen(gx, gz), [x2, y2] = this.toScreen(ex, ez);
       g.strokeStyle = "rgba(235,242,255,0.35)"; g.setLineDash([2, 4]);
       g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.setLineDash([]);
-      text(g, "?", x2 - 3, y2 + 4, "rgba(235,242,255,0.8)", 13, true);
+      labels.push({ kind: "stub", o: null, x: x2, y: y2, text: "?", size: 13, col: "rgba(235,242,255,0.8)", pri: P.other, exact: true, cands: () => [[x2 - 3, y2 + 4]] });
     }
     // 4. mission guidance / plotted course (v1.3): the game's route through the actual gate positions of each
     //    hop, the target sector outlined, the target marked (layer "Routes and orders")
@@ -2020,7 +2264,8 @@ export class MapView {
       const n = own.get(s.id) || 0, ns = ownSt.get(s.id) || 0;
       if ((n || ns) && r > 18) {
         drawIcon(g, "ship_s_fight_01", x + spot.count.x, y + spot.count.y, spot.count.size, pc);
-        if (r > 22) text(g, String(n + ns), x + spot.count.textX, y + spot.count.textY, rgb(pc), 11, true);
+        if (r > 22) labels.push({ kind: "count", o: null, x, y, text: String(n + ns), size: 11, col: rgb(pc), pri: P.ship, exact: true,
+                                  cands: () => [[x + spot.count.textX, y + spot.count.textY]] });
       }
       if (s.id === ps) {
         const ph = (performance.now() % 2000) / 2000;
@@ -2040,7 +2285,11 @@ export class MapView {
         while (tw > maxW && fs > 9) { fs -= 0.5; g.font = `${fs}px ${FONT}`; tw = g.measureText(s.name).width; }
         let name = s.name;
         if (tw > maxW) { while (name.length > 2 && g.measureText(name + "…").width > maxW) name = name.slice(0, -1); name += "…"; tw = g.measureText(name).width; }
-        text(g, name, x - tw / 2, y + spot.label.y, s.id === ps ? "#ffffff" : "rgba(225,234,246,0.92)", fs, true);
+        const gsel = S.selected && S.selected.kind === "sector" && S.selected.id === s.id;
+        const gtarget = this.lastGalaxyGuidance && this.lastGalaxyGuidance.targetSid === s.id;
+        const lx0 = x - tw / 2, ly0 = y + spot.label.y;
+        labels.push({ kind: "sector", o: "s" + s.id, x, y, text: name, size: fs, col: s.id === ps ? "#ffffff" : "rgba(225,234,246,0.92)",
+                      pri: s.id === ps ? P.player : gsel ? P.selected : gtarget ? P.mission : P.station, exact: true, cands: () => [[lx0, ly0]] });
       }
     }
     // the player's sector before the galaxy message reports it (M6): estimated, dashed
@@ -2050,25 +2299,34 @@ export class MapView {
         const [x, y] = this.toScreen(est.x, est.z), r = est.r * v.scale;
         g.save(); g.setLineDash([5, 4]); g.strokeStyle = "#ffffff"; g.lineWidth = 2; hexPath(g, x, y, r); g.stroke(); g.restore();
         drawIcon(g, iconFor({ c: S.player.object && S.player.object.class, ic: S.player.object && S.player.object.ic }), x, y, Math.max(10, Math.min(20, r * 0.5)), holo(S.theme, "currentplayershipcolor"));
-        if (r > 20) { const nm = S.player.sector.name || "?"; g.font = `12px ${FONT}`; text(g, nm, x - g.measureText(nm).width / 2, y - r * 0.866 + 16, "#ffffff", 12, true); }
+        if (r > 20) {
+          const nm = S.player.sector.name || "?"; g.font = `12px ${FONT}`;
+          const nx = x - g.measureText(nm).width / 2, ny = y - r * 0.866 + 16;
+          labels.push({ kind: "sector", o: "s" + ps, x, y, text: nm, size: 12, col: "#ffffff", pri: P.player, exact: true, cands: () => [[nx, ny]] });
+        }
         this.dirty = true;
       }
     }
-    const nGate = (S.links || []).filter((l) => l.kind === "gate").length, nHw = (S.links || []).filter((l) => l.kind === "hw").length;
-    const key = ["g", nsec, nGate, nHw, this.t("map.locale")].join("|");
-    if (key !== this._infoKey) {
-      this._infoKey = key;
-      if (this._pill) {
-        this.info.title = T("map.galaxy.known");
-        this.info.replaceChildren(this.mk("b", {}, T("map.title.galaxy")), this.mk("span", { class: "muted" }, " · " + T("map.galaxy.info", { s: nsec, g: nGate, h: nHw })));
-        return;
-      }
-      this.info.title = "";
-      this.info.replaceChildren(this.mk("div", { class: "mi-title" }, T("map.title.galaxy")),
-        this.mk("div", {}, T("map.galaxy.info", { s: nsec, g: nGate, h: nHw })),
-        this.mk("div", { class: "muted" }, S.liveGalaxy && S.liveGalaxy.length ? T("map.galaxy.known") : T("map.galaxy.none")),
-        this.mk("div", { class: "muted" }, T("map.galaxy.dbl")));
+    // 7. labels: one collision pass (sector names, counts, "?" stubs) clear of the overlays and of each
+    //    other; edge indicators for the guidance target's sector and the selected sector when off screen
+    const F = this.labelField(g);
+    const edges = [];
+    const centre = (gs) => () => { this.toManual(); this.gview.cx = gs.x; this.gview.cz = gs.z; this.dirty = true; };
+    const GG = this.lastGalaxyGuidance;
+    if (GG && GG.targetSid && geo.sectors.get(GG.targetSid)) {
+      const gs = geo.sectors.get(GG.targetSid), M = guidanceModel(S);
+      const [sx, sy] = GG.target || this.toScreen(gs.x, gs.z);
+      const nm = this.sectorName(GG.targetSid);
+      const txt = M && M.jumps > 0 ? T(M.jumps === 1 ? "map.edge.jump1" : "map.edge.jumps", { name: nm, n: M.jumps }) : nm;
+      edges.push({ key: "gd", id: GG.targetSid, sx, sy, col: rgb(holo(S.theme, "missioncolor")), text: txt, tip: txt + T("map.edge.tip"), go: centre(gs) });
     }
+    const gsel = S.selected && S.selected.kind === "sector" ? geo.sectors.get(String(S.selected.id)) : null;
+    if (gsel && !(GG && GG.targetSid === String(S.selected.id))) {
+      const [sx, sy] = this.toScreen(gsel.x, gsel.z), nm = this.sectorName(S.selected.id);
+      edges.push({ key: "sel", id: String(S.selected.id), sx, sy, col: this.look.select, text: nm, tip: nm + T("map.edge.tip"), go: centre(gsel) });
+    }
+    for (const L of this.edgeIndicators(g, F, edges)) labels.push(L);
+    this.placeLabels(g, F, labels, "galaxy");
   }
 
   pickSector(sx, sy) {
@@ -2093,7 +2351,10 @@ export class MapView {
     const rect = this.canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
     let o = null, label = "";
-    if (this.mode === "galaxy") {
+    const eh = this.edgeAt(sx, sy);                    // B7: an edge indicator (clickable)
+    this.canvas.style.cursor = eh ? "pointer" : "";
+    if (eh) { o = { id: "x4c-edge:" + eh.key }; label = eh.tip; }
+    else if (this.mode === "galaxy") {
       const s = this.pickSector(sx, sy);
       if (s) { o = { id: "s" + s.id }; label = s.name + " · " + this.factionName(s.owner); }
     } else {
@@ -2113,7 +2374,13 @@ export class MapView {
     const id = o ? o.id : null;
     if (id !== (this.hover && this.hover.id)) { this.hover = o; this.dirty = true; }
     this.tip.hidden = !o;
-    if (o) { this.tip.textContent = label; this.tip.style.left = (sx + 14) + "px"; this.tip.style.top = (sy + 12) + "px"; }
+    if (o) {
+      this.tip.textContent = label; this.tip.style.left = (sx + 14) + "px"; this.tip.style.top = (sy + 12) + "px";
+      // B7: near the right / bottom edge the tooltip flips to the other side of the pointer
+      const tw = this.tip.offsetWidth, thh = this.tip.offsetHeight;
+      if (tw && sx + 14 + tw > this.w - 4) this.tip.style.left = Math.max(4, sx - 10 - tw) + "px";
+      if (thh && sy + 12 + thh > this.h - 4) this.tip.style.top = Math.max(4, sy - 8 - thh) + "px";
+    }
   }
 
   click(e) {
@@ -2121,6 +2388,8 @@ export class MapView {
     const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
     if (sx < 0 || sy < 0 || sx > this.w || sy > this.h) return;
     this.lastInteract = performance.now();
+    const eh = this.edgeAt(sx, sy);                    // B7: an edge indicator centres the map on its target
+    if (eh) { eh.go(); this.lastEdgeClick = eh.key; return; }
     if (this.mode === "galaxy") {
       const s = this.pickSector(sx, sy);
       if (s) this.select({ kind: "sector", id: s.id, from: "galaxy" });
