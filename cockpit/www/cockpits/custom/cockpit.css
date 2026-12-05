@@ -45,15 +45,6 @@
 
 /* ---------- MFD screens ---------- */
 .ck2-mfd-screen { box-shadow: none; }
-.ck2-mfd-title {
-    background: var(--x4-header);
-    color: var(--x4-text);
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    border-bottom: 0;
-}
-.mfd-h { color: var(--x4-text-low); font-weight: 600; letter-spacing: 0.08em; }
 .mfd-dim { color: var(--x4-text-low); }
 .mfd-row .v { color: var(--x4-text); }
 .mfd-fold-head { background: var(--x4-subheader); border-left-color: var(--x4-azure-bright); font-weight: 600; }
@@ -78,12 +69,6 @@
 .tg-guide.is-on, .cg-guide.is-on, .crw-btn.is-sure { background: var(--x4-selected); border-color: var(--x4-azure-bright); color: var(--x4-text); box-shadow: 0 0 6px var(--x4-glow); }
 
 /* ---------- on-screen buttons and MFD page buttons (skin "screen") ---------- */
-.ck2-el.skin-screen:not(.t-lamp) .ck2-sbg {
-    border: 2px solid var(--x4-border-strong);
-    border-radius: 2px;
-    background: var(--x4-azure-xdark);
-}
-.ck2-el.skin-screen:not(.t-lamp) .ck2-sbg::before { border-radius: 0; background: var(--x4-header); }
 /* 14px / 0.02em: the engine fits labels only while they are visible (fitLabels) - group-2 labels, hidden at load
    and shown by body.pg-*2 / bxp-*, are not refitted, so the base size must already fit "Repeat military" */
 .ck2-el.skin-screen .ck2-label.pos-inside {
@@ -96,7 +81,6 @@
 }
 .ck2-el.skin-screen .ck2-sym { color: var(--x4-text-low); }
 /* on: header fill + azure border + soft glow, white symbol and label */
-.ck2-el.skin-screen:not(.t-lamp).is-on .ck2-sbg { border-color: var(--x4-azure-bright); box-shadow: 0 0 8px var(--x4-glow); }
 .ck2-el.skin-screen:not(.t-lamp).is-on .ck2-sbg::before { opacity: 1; }
 .ck2-el.skin-screen:not(.t-lamp).is-on .ck2-sym {
     color: var(--x4-text);
@@ -105,17 +89,8 @@
 }
 .ck2-el.skin-screen:not(.t-lamp).is-on .ck2-label { color: var(--x4-text); }
 /* pressed (touch / brief tap flash): brighter azure */
-.ck2-el.skin-screen:not(.t-lamp).is-touch .ck2-sbg,
-.ck2-el.skin-screen.is-momentary.is-tapped .ck2-sbg { border-color: var(--x4-azure-bright); }
 .ck2-el.skin-screen:not(.t-lamp).is-touch .ck2-sbg::before,
 .ck2-el.skin-screen.is-momentary.is-tapped .ck2-sbg::before { background: var(--x4-selected); opacity: 1; }
-/* blocked by the game: red border */
-.ck2-el.skin-screen:not(.t-lamp).is-blocked .ck2-sbg { border-color: var(--x4-error); }
-/* no key in inputmap.xml: dimmed to the inactive grey */
-.ck2-el.skin-screen.is-unbound .ck2-face { opacity: 0.75; }
-.ck2-el.skin-screen.is-unbound .ck2-sym,
-.ck2-el.skin-screen.is-unbound .ck2-label { color: var(--x4-text-off); }
-.ck2-el.skin-screen.is-unbound .ck2-sbg { background: transparent; border-color: var(--x4-border); }
 
 /* ---------- warning lamps: outlined pills, text in the lamp colour; lit = filled + glow, dark text ---------- */
 .skin-screen.t-lamp[data-color="red"] { --led: var(--x4-error); }
@@ -152,10 +127,8 @@
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
 }
-.ck-max:active { background: var(--x4-selected); border-color: var(--x4-azure-bright); }
 .ck-close { font-size: 24px; }
 .ck-sm { font-size: 16px; }
-.ck-pg { color: var(--x4-text-low); }
 
 /* ---------- maximize an info panel (body.ckmax-1/2/3, set by the ⛶ / ✕ buttons in layout.json) ----------
    The panel fills the whole cockpit; its page buttons move to one centred row at the bottom.
@@ -263,7 +236,8 @@ body.ckmax-2 [data-id="sub_next"] { left: calc(var(--ck-tg-l0, 376px) + var(--ck
 /* ==================== X4 semantic colours + logbook separation (MFD pages) ====================
    Values 1:1 from the game's libraries/colors.xml <mappings> (base game; no DLC overrides them).
    Classes x4c-* are set by the override pages cockpits/custom/mfd/target.html and pilot.html;
-   the rest targets the classes the core widgets already emit (missions.js, nearby.js, squad.js, mfd.js logbook). */
+   the rest targets the classes the core widgets already emit (missions.js, nearby.js, squad.js, mfd.js logbook).
+   Rules of this first pass that pass 2 (below) fully replaces are removed; the rest of their look is set there. */
 :root {
     --x4-mission: #ffbf00;            /* text_mission: amber_glow (255,191,0) */
     --x4-mission-inactive: #b38600;   /* text_mission_inactive: amber_dark (179,134,0) */
@@ -314,17 +288,7 @@ body.ckmax-2 [data-id="sub_next"] { left: calc(var(--ck-tg-l0, 376px) + var(--ck
 .mfd-att.is-player .att { color: var(--x4-player); }
 
 /* Logbook: each entry its own block - 1px separator, vertical padding, dim header (sender), white message */
-[data-widget="logbook"] > .mfd-log-row {
-    padding: 7px 8px 7px 8px;
-    border-bottom: 1px solid var(--x4-azure-dark);   /* the game's logbook: 1px azure separator (menu_playerinfo.lua 2947-2993) */
-    border-left: 3px solid transparent;
-    background: var(--x4-container-1);
-}
-[data-widget="logbook"] > .mfd-log-row:nth-of-type(even) { background: var(--x4-container); }
-[data-widget="logbook"] > .mfd-log-row .mfd-log-head { color: var(--x4-text-low); margin-bottom: 2px; }
-[data-widget="logbook"] > .mfd-log-row .mfd-log-msg { color: var(--x4-text); }
 [data-widget="logbook"] > .mfd-log-row.is-open { border-left-color: var(--x4-azure-bright); background: rgba(255, 255, 255, 0.05); }
-[data-widget="logbook"] > .mfd-log-row.is-open .mfd-log-head { color: var(--x4-text-low); }
 /* ==================== end: X4 semantic colours + logbook separation ==================== */
 
 /* ==================== X4 menu look, pass 2 (game UI source, 2026-11) ====================
@@ -554,3 +518,9 @@ body.ckmax-2 [data-id="sub_next"] { left: calc(var(--ck-tg-l0, 376px) + var(--ck
 .ck-max:active { background: var(--x4-button-click); border-color: var(--x4-button-border); }
 .ck-pg { color: var(--x4-text); }
 /* ==================== end: X4 menu look, pass 2 ==================== */
+
+/* A placed button whose ability is missing (no cloak, no cover, no launcher ...) stays visible, greyed out and not
+   pressable: class is-unavail from the catalog "show" condition (layoutgen.js unavailOf). Game: button_*_inactive. */
+.ck2-el.is-unavail { pointer-events: none; }
+.ck2-el.skin-screen.is-unavail .ck2-sbg { background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); }
+.ck2-el.is-unavail .ck2-face, .ck2-el.is-unavail .ly-sym, .ck2-el.is-unavail .ly-label { color: var(--x4-button-off-text); opacity: 0.55; }

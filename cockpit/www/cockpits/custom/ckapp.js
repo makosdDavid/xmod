@@ -4,11 +4,10 @@
 //     throttle column's button grid gets its symbols here
 //   * layout editor while no save is loaded, "map only" mode while playing (ckshell.js)
 //   * "wider canvas" on screens wider than 3:2 (ckwide.js: the columns spread over the full width, no side bands)
-//   * Save: builds the complete layout.json (layoutgen.js) from the editor config, the catalog and the current
-//     layout.json, the helper stores both (PUT /layout?device=tablet), the page reloads.
+//   * Save: ckshell.js saveLayout() builds the complete layout.json (layoutgen.js) from the editor config, the catalog
+//     and the current layout.json, the helper stores both (PUT /layout?device=tablet), the page reloads.
 
-import { startShell, fetchCatalog, fetchSaved, putLayout } from "./ckshell.js";
-import { buildTabletLayout, checkLayout } from "./layoutgen.js";
+import { startShell, fetchCatalog, fetchSaved, saveLayout } from "./ckshell.js";
 import { fillSymbol } from "../../core/engine/symbols.js";
 import { t, loadTexts } from "../../core/engine/i18n.js";
 import { initWideCanvas } from "./ckwide.js";
@@ -26,13 +25,19 @@ async function initThrottleModule() {
     thr.initThrottle({ feedback: () => { if (window.ckBeep) window.ckBeep(); } });
     thr.bindThrottleButtons(mod);
     thr.scheduleHealth();
-    // throttle column: the phone-look button grid (layoutgen.js thrcolGridHtml) - symbols as on the phone (phone.js
-    // renderGrid), group names given as text keys ("@grp_...") translated; the binder already bound the buttons
-    const grid = mod.querySelector(".ckthr-grid");
-    if (grid) {
+    // throttle column: the pages of its phone-look button grid (layoutgen.js thrcolPageHtml, one element per page,
+    // paged by custom.js like a block's groups) - symbols as on the phone (phone/grid.js), Full ahead / Full back bound
+    // to the lever, page captions given as text keys ("@grp_...") translated; the binder already bound the buttons
+    // (a layout.json generated before the pages - one grid inside ck_thrcol, header rows .pg-head - keeps working until
+    // the next Save regenerates it)
+    const grids = document.querySelectorAll(".ckthr-grid");
+    for (const grid of grids) {
+        if (!mod.contains(grid)) thr.bindThrottleButtons(grid);
         for (const el of grid.querySelectorAll("[data-sym]")) fillSymbol(el.querySelector(".sym"), el.dataset.sym);
+    }
+    if (grids.length) {
         loadTexts().then(() => {
-            for (const head of grid.querySelectorAll(".pg-head")) if (head.textContent.startsWith("@")) head.textContent = t(head.textContent);
+            for (const cap of document.querySelectorAll(".ckthr-page .ckthr-colcap, .ckthr-grid .pg-head")) if (cap.textContent.startsWith("@")) cap.textContent = t(cap.textContent);
         }).catch(() => {});
     }
     // a "Stop engines" button in a group: the binder presses the key, the lever goes to 0 (as the phone's Stop)
@@ -44,13 +49,7 @@ async function initThrottleModule() {
 }
 
 async function saveTablet(config, catalog) {
-    const r = await fetch("cockpits/custom/layout.json", { cache: "no-store" });
-    if (!r.ok) throw new Error(`layout.json: HTTP ${r.status}`);
-    const base = await r.json();
-    const layout = buildTabletLayout(config, catalog, base);
-    const errs = checkLayout(layout);
-    if (errs.length) throw new Error(errs.slice(0, 3).join("; "));
-    await putLayout("tablet", { config, layout });
+    await saveLayout("tablet", config, catalog);
     setTimeout(() => location.reload(), 700);
 }
 

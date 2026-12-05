@@ -84,3 +84,19 @@
     --x4-holomap-player: #4dff4d;                     /* holomap_player: own property in map lists */
     --x4-holomap-current: #ccffcc;                    /* holomap_playerlocation_playerowned: the player's current ship */
 }
+
+/* ---------- UI kit tokens (assets/ui/x4kit.css, the layout editor and the admin page): derived from the colours
+   above, no new hues ---------- */
+:root {
+    --x4-page-bg: #020305;                            /* page behind the editor / admin frames (near-black) */
+    --x4-danger-text: #ff8080;                        /* text_error #ff0000 lightened: 4.7:1 on button_background_default */
+    --x4-danger-bg: rgba(40, 0, 0, 0.82);             /* remove drop zone */
+    --x4-danger-bg-strong: rgba(120, 0, 0, 0.9);      /* remove drop zone, a button over it */
+    --x4-tint-08: rgba(77, 181, 255, 0.08);           /* azure_bright tints: free drop cells */
+    --x4-tint-25: rgba(77, 181, 255, 0.25);
+    --x4-tint-35: rgba(77, 181, 255, 0.35);
+    --x4-tint-45: rgba(77, 181, 255, 0.45);           /* tiles that can take the picked button */
+    --x4-tint-50: rgba(77, 181, 255, 0.5);
+    --x4-tint-60: rgba(77, 181, 255, 0.6);            /* hover border of a tile / handle */
+    --x4-tint-dark-16: rgba(0, 105, 179, 0.16);       /* azure_dark tint: the group shown in the admin preview */
+}

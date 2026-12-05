@@ -9,11 +9,12 @@
     <meta name="apple-mobile-web-app-title" content="X4 Phone">
     <meta name="theme-color" content="#000000">
     <title>X4 Phone</title>
-    <!-- Portrait phone controller. Own manifest (NOT manifest.json - that one is the landscape tablet cockpit). -->
+    <!-- Phone controller (portrait and landscape). Own manifest (NOT manifest.json - that one is the landscape tablet cockpit). -->
     <link rel="manifest" href="phone/phone.webmanifest">
     <link rel="icon" type="image/png" href="assets/icons/app-192.png">
     <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
     <link rel="stylesheet" href="assets/fonts/x4ui.css">
+    <link rel="stylesheet" href="phone/throttle.css">
     <link rel="stylesheet" href="phone/phone.css">
 </head>
 <body class="server-off game-off helper-off">
@@ -29,28 +30,9 @@
             </button>
         </header>
 
-        <!-- Left half: throttle lever (v = -1..1) -> PC helper /throttle; hidden on a page without the lever -->
-        <section id="thr" class="thr" aria-label="Throttle">
-            <div class="thr-scale" id="thr-scale">
-                <span class="thr-mark thr-mark-top">+MAX</span>
-                <span class="thr-mark thr-mark-mid">0</span>
-                <span class="thr-mark thr-mark-bot">&minus;MAX</span>
-            </div>
-            <div class="thr-rail" id="thr-rail">
-                <div class="thr-track">
-                    <div class="thr-fill" id="thr-fill"></div>
-                    <div class="thr-zero"></div>
-                </div>
-                <div class="thr-handle" id="thr-handle"><span class="thr-val" id="thr-val">0</span></div>
-            </div>
-            <div class="thr-speed" id="thr-speed">
-                <div class="spd-marker" id="spd-marker">
-                    <span class="spd-tri"></span>
-                    <span class="spd-num" id="spd-num">-</span>
-                </div>
-                <div class="spd-max"><span class="spd-cap">max</span><span id="spd-max">-</span></div>
-            </div>
-        </section>
+        <!-- Left half: throttle lever (v = -1..1) -> PC helper /throttle; hidden on a page without the lever. The lever
+             markup is layoutgen.js leverHtml() (shared with the tablet's throttle module), put here by phone/phone.js. -->
+        <section id="thr" class="thr" aria-label="Throttle"></section>
 
         <!-- Right half (whole width on a page without the lever): pages of an optional MFD panel + buttons,
              swipe left / right = next / previous page (layout editable on the phone while no save is loaded) -->
@@ -61,8 +43,6 @@
             <div id="pdots" hidden></div>
         </section>
     </main>
-
-    <div id="rotate-hint">Turn the phone upright</div>
 
     <script type="module" src="phone/phone.js"></script>
 </body>

@@ -1,0 +1,289 @@
+/* X4 UI kit: the shared controls of the layout editor (cockpits/custom/editor.css) and the admin page (admin/admin.css).
+   Look locked to the game (assets/fonts/x4ui.css = libraries/colors.xml + widget_fullscreen.lua states; load it first):
+   flat, square, button_background_default fill + 2px button_border_default, button_highlight_default (#0095ff) on
+   mouse-over AND keyboard focus, the "click" fill (#202020) while pressed, the inactive greys when disabled, selection =
+   row_background_selected + azure_bright border. Icons: assets/ui/icons.js (.x4-ico).
+   Hover only where a mouse can hover (@media (hover: hover)): no sticky hover on touch screens. Touch screens
+   (@media (pointer: coarse)): every control at least 44 x 44 px. Old iPad Safari: no color-mix(), no nesting, no :has().
+
+   .x4-btn            button (also on <a>); variants: .is-on (selected), .x4-btn--primary (the main action, selected
+                      look), .x4-btn--danger, .x4-btn--icon (square, icon only), .x4-btn--ghost (no fill / frame);
+                      sizes: default 36 px, .x4-btn--sm 32 px, .x4-btn--xs 28 px, .x4-btn--lg 44 px
+   .x4-seg            segmented control: a row of buttons, the chosen one .is-on (aria-pressed)
+   .x4-chip           small toggle (filters), .is-on = selected
+   .x4-field          text box / select (editbox_background_default + editbox_border)
+   .x4-tile           a pickable / draggable button tile: .is-press, .is-sel, .is-src, .is-over
+   .x4-ico            an icon (1.25em square, currentColor)
+   .x4-toasts/.x4-toast  toast stack (cockpits/custom/ui/toast.js): .is-ok / .is-warn / .is-err
+   .x4-menu*          popover menu (ui/menu.js); .x4-pop*  info popover (ui/menu.js openPopover)
+   .x4-meter          capacity meter ("3 / 6" + a thin bar); .x4-sheet*  confirm sheet (ui/sheet.js); .dnd-*  drag and drop (ui/dnd.js) */
+
+/* ---------- buttons ---------- */
+.x4-btn, .x4-seg > button, .x4-chip {
+    box-sizing: border-box;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    margin: 0;
+    background: var(--x4-button-bg);
+    color: var(--x4-text);
+    border: 2px solid var(--x4-button-border); border-radius: 0;
+    font-family: var(--x4-font); font-weight: 600; line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+.x4-btn { height: 36px; min-width: 36px; padding: 0 12px; font-size: 14px; }
+.x4-btn--sm { height: 32px; min-width: 32px; padding: 0 8px; font-size: 13px; }
+.x4-btn--xs { height: 28px; min-width: 28px; padding: 0 6px; font-size: 12px; }
+.x4-btn--lg { height: 44px; min-width: 44px; padding: 0 14px; font-size: 14px; }
+.x4-btn--icon { padding: 0; }
+.x4-btn--icon .x4-ico { width: 20px; height: 20px; }
+.x4-btn--sm.x4-btn--icon .x4-ico, .x4-btn--xs.x4-btn--icon .x4-ico { width: 18px; height: 18px; }
+.x4-btn--ghost { background: transparent; border-color: transparent; color: var(--x4-text-low); }
+.x4-btn--danger { color: var(--x4-danger-text); }
+
+/* selected (a chosen tab / option / toggle) and the primary action: row_background_selected + azure_bright border */
+.x4-btn.is-on, .x4-btn--primary, .x4-seg > button.is-on, .x4-chip.is-on {
+    background: var(--x4-selected);
+    border-color: var(--x4-azure-bright);
+    color: var(--x4-text);
+}
+
+@media (hover: hover) {
+    .x4-btn:hover:not(:disabled), .x4-seg > button:hover:not(:disabled), .x4-chip:hover:not(:disabled) {
+        background: var(--x4-button-hover);
+        color: var(--x4-text);
+    }
+}
+/* keyboard focus = the game's keyboard highlight (button_highlight_default) + the selection outline so it stays
+   visible on every background */
+.x4-btn:focus, .x4-seg > button:focus, .x4-chip:focus { outline: none; }
+.x4-btn:focus-visible, .x4-seg > button:focus-visible, .x4-chip:focus-visible {
+    background: var(--x4-button-hover);
+    color: var(--x4-text);
+    outline: 2px solid var(--x4-row-highlight); outline-offset: 1px;
+}
+.x4-btn:active:not(:disabled), .x4-seg > button:active:not(:disabled), .x4-chip:active:not(:disabled) {
+    background: var(--x4-button-click);
+}
+.x4-btn:disabled, .x4-seg > button:disabled, .x4-chip:disabled {
+    background: var(--x4-button-off-bg);
+    border-color: var(--x4-button-off-border);
+    color: var(--x4-button-off-text);
+    cursor: default;
+}
+
+/* ---------- segmented control ---------- */
+.x4-seg { display: inline-flex; gap: 2px; flex: none; }
+.x4-seg > button { height: 32px; padding: 0 12px; font-size: 13px; }
+.x4-seg--xs > button { height: 28px; padding: 0 8px; font-size: 12px; }
+
+/* ---------- chip ---------- */
+.x4-chip { height: 28px; padding: 0 8px; font-size: 12px; }
+
+/* ---------- field ---------- */
+.x4-field {
+    box-sizing: border-box;
+    min-width: 0;
+    margin: 0;
+    background: var(--x4-editbox-bg);
+    color: var(--x4-text);
+    border: 1px solid var(--x4-editbox-border); border-radius: 0;
+    font-family: var(--x4-font); font-size: 14px; font-weight: 600;
+    -webkit-user-select: text; user-select: text;
+}
+.x4-field::placeholder { color: var(--x4-text-off); text-transform: none; font-weight: 400; }
+.x4-field:focus { outline: 2px solid var(--x4-row-highlight); outline-offset: -1px; }
+.x4-field:disabled { background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); color: var(--x4-button-off-text); }
+select.x4-field option:disabled { color: var(--x4-text-off); }
+
+/* ---------- tile (a button of the catalog / of the layout: pick, drag, drop target) ---------- */
+.x4-tile {
+    box-sizing: border-box;
+    position: relative;
+    min-width: 0;
+    background: var(--x4-azure-xdark);
+    color: var(--x4-text-low);
+    border: 1px solid var(--x4-border-strong); border-radius: 0;
+    cursor: pointer;
+    transition: transform 0.25s ease, border-color 0.15s, background-color 0.15s;
+}
+@media (hover: hover) {
+    .x4-tile:hover { border-color: var(--x4-tint-60); }
+}
+.x4-tile:focus { outline: none; }
+.x4-tile:focus-visible { outline: 2px solid var(--x4-row-highlight); outline-offset: 1px; }
+.x4-tile.is-press { transform: scale(0.94); border-color: var(--x4-azure-bright); }
+/* selected = the game's 2px table_row_highlight outline with its glow */
+.x4-tile.is-sel {
+    background: var(--x4-azure-dark);
+    outline: 2px solid var(--x4-row-highlight); outline-offset: -1px;
+    box-shadow: 0 0 10px var(--x4-row-highlight-glow);
+    color: var(--x4-text);
+}
+.x4-tile.is-src { opacity: 0.3; }
+.x4-tile.is-over { background: var(--x4-azure); border: 2px solid var(--x4-text); box-shadow: 0 0 14px var(--x4-glow); }
+
+/* ---------- icon ---------- */
+.x4-ico { width: 1.25em; height: 1.25em; flex: none; display: inline-block; vertical-align: middle; overflow: visible; }
+
+/* ---------- touch screens: 44 px targets ---------- */
+@media (pointer: coarse) {
+    .x4-btn, .x4-seg > button, .x4-chip { min-height: 44px; min-width: 44px; }
+    .x4-field { min-height: 44px; }
+    /* a small control inside a tile keeps its look; its touch area reaches 44 px (the control is positioned) */
+    .x4-hit::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+}
+
+/* ---------- drag and drop (cockpits/custom/ui/dnd.js) ----------
+   .dnd-gap = where a dragged thing would land in a list (the game's selection outline on a faint azure tint);
+   .dnd-hidden = the dragged item's own place while its gap stands in its list; .dnd-live = the screen-reader text */
+.dnd-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.dnd-hidden { display: none !important; }
+.dnd-gap {
+    box-sizing: border-box;
+    background: var(--x4-tint-08);
+    outline: 2px solid var(--x4-row-highlight); outline-offset: -2px;
+    box-shadow: 0 0 10px var(--x4-row-highlight-glow);
+    pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+    .x4-tile, .x4-toast, .dnd-ghost { transition: none !important; animation: none !important; }
+}
+
+/* ---------- toasts (cockpits/custom/ui/toast.js): bottom centre of the host (.is-top: under the phone's header) ---------- */
+.x4-toasts {
+    position: absolute; left: 50%; bottom: 16px; z-index: 10030;
+    transform: translateX(-50%);
+    width: max-content; max-width: calc(100% - 24px);
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    pointer-events: none;
+}
+.x4-toasts.is-top { bottom: auto; top: 8px; }
+.x4-toast {
+    box-sizing: border-box;
+    pointer-events: auto;
+    display: flex; align-items: center; gap: 10px;
+    max-width: 560px; min-height: 44px;
+    padding: 4px 6px 4px 12px;
+    background: var(--x4-panel);
+    border: 1px solid var(--x4-border-strong); border-left: 3px solid var(--x4-azure-bright);
+    color: var(--x4-text);
+    font-family: var(--x4-font); font-size: 13px; font-weight: 600; line-height: 1.3;
+    animation: x4-toast-in 0.16s ease-out;
+    transition: opacity 0.15s;
+}
+.x4-toast-text { flex: 1 1 auto; min-width: 0; padding: 6px 6px 6px 0; }
+.x4-toast.is-ok { border-left-color: var(--x4-positive); }
+.x4-toast.is-warn { border-left-color: var(--x4-warning); }
+.x4-toast.is-err { border-color: var(--x4-danger-text); border-left-width: 3px; }
+.x4-toast.is-err .x4-toast-text { color: var(--x4-danger-text); }
+.x4-toast.is-out { opacity: 0; }
+.x4-toast-act { flex: none; }
+.x4-toast-x { flex: none; }
+@keyframes x4-toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ---------- popover menu (cockpits/custom/ui/menu.js): a black game list, rows highlighted like the game's lists ---------- */
+.x4-menu {
+    box-sizing: border-box;
+    position: fixed; z-index: 10040;
+    min-width: 200px; max-width: calc(100vw - 16px);
+    overflow-y: auto; overscroll-behavior: contain;
+    padding: 4px 0;
+    background: #000000;
+    border: 2px solid var(--x4-button-border);
+    color: var(--x4-text);
+    font-family: var(--x4-font);
+    scrollbar-width: thin; scrollbar-color: var(--x4-scrollbar) transparent;
+    -webkit-user-select: none; user-select: none;
+}
+.x4-menu-head {
+    padding: 6px 12px 4px;
+    font-size: 12px; font-weight: 700; color: var(--x4-text-low);
+    white-space: nowrap;
+}
+.x4-menu-sep { height: 1px; margin: 4px 0; background: var(--x4-separator); }
+.x4-menu-item {
+    box-sizing: border-box;
+    display: flex; align-items: center; gap: 8px;
+    width: 100%; min-height: 36px; margin: 0; padding: 0 12px 0 10px;
+    background: transparent; border: 0; border-radius: 0;
+    color: var(--x4-text);
+    font-family: var(--x4-font); font-size: 14px; font-weight: 600; text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+.x4-menu-item:focus { outline: none; }
+.x4-menu-item:focus-visible { background: var(--x4-azure-dark); box-shadow: inset 2px 0 0 var(--x4-row-highlight); }
+@media (hover: hover) {
+    .x4-menu-item:hover:not(:disabled) { background: var(--x4-azure-dark); box-shadow: inset 2px 0 0 var(--x4-row-highlight); }
+}
+.x4-menu-item:active:not(:disabled) { background: var(--x4-button-click); }
+.x4-menu-item.is-on { color: var(--x4-azure-bright); }
+.x4-menu-item.is-danger { color: var(--x4-danger-text); }
+.x4-menu-item:disabled { color: var(--x4-button-off-text); cursor: default; }
+.x4-menu-ico { flex: none; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; }
+.x4-menu-ico .x4-ico { width: 18px; height: 18px; }
+.x4-menu-label { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.x4-menu-hint { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; color: var(--x4-text-off); }
+
+/* ---------- info popover (ui/menu.js openPopover): the menu's frame, a title line and a few short paragraphs ---------- */
+.x4-pop {
+    box-sizing: border-box;
+    position: fixed; z-index: 10040;
+    width: max-content; max-width: min(360px, calc(100vw - 16px));
+    overflow-y: auto; overscroll-behavior: contain;
+    padding: 0 12px 10px;
+    background: #000000;
+    border: 2px solid var(--x4-button-border);
+    color: var(--x4-text);
+    font-family: var(--x4-font);
+    scrollbar-width: thin; scrollbar-color: var(--x4-scrollbar) transparent;
+}
+.x4-pop:focus { outline: none; }
+.x4-pop:focus-visible { outline: 2px solid var(--x4-row-highlight); outline-offset: 1px; }
+.x4-pop-title { padding: 8px 0 5px; margin-bottom: 6px; font-size: 13px; font-weight: 700; border-bottom: 3px solid var(--x4-title-line); }
+.x4-pop-text { margin: 6px 0 0; font-size: 13px; font-weight: 400; line-height: 1.4; color: var(--x4-text-low); }
+.x4-pop-text.is-dim { color: var(--x4-text-off); font-size: 12px; }
+
+/* ---------- capacity meter: "used / max" + a thin bar (.is-full: at the limit, .is-over: beyond it) ---------- */
+.x4-meter { display: inline-flex; align-items: center; gap: 6px; flex: none; font-family: var(--x4-font); font-size: 11px; font-weight: 700; color: var(--x4-text-low); white-space: nowrap; }
+.x4-meter-bar { position: relative; width: 40px; height: 4px; background: var(--x4-slider-bg); overflow: hidden; }
+.x4-meter-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--x4-azure-bright); }
+.x4-meter.is-full { color: var(--x4-warning); }
+.x4-meter.is-full .x4-meter-fill { background: var(--x4-warning); }
+.x4-meter.is-over { color: var(--x4-danger-text); }
+.x4-meter.is-over .x4-meter-fill { background: var(--x4-danger-text); }
+
+/* ---------- confirm sheet (cockpits/custom/ui/sheet.js): centred; at the bottom on narrow screens ---------- */
+.x4-sheet-back {
+    box-sizing: border-box;
+    position: fixed; inset: 0; z-index: 10050;
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px;
+    background: rgba(0, 0, 0, 0.72);
+}
+.x4-sheet {
+    box-sizing: border-box;
+    width: 100%; max-width: 460px;
+    padding: 0 16px 16px;
+    background: #000000;
+    border: 2px solid var(--x4-button-border);
+    color: var(--x4-text);
+    font-family: var(--x4-font);
+}
+.x4-sheet-title { padding: 14px 0 8px; font-size: 17px; font-weight: 700; border-bottom: 3px solid var(--x4-title-line); }
+.x4-sheet-text { margin: 12px 0 18px; font-size: 14px; line-height: 1.45; color: var(--x4-text-low); }
+.x4-sheet-btns { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 600px) {
+    .x4-sheet-back { align-items: flex-end; padding: 0; }
+    .x4-sheet { max-width: none; border-width: 2px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+    .x4-sheet-btns > .x4-btn { flex: 1 1 0; }
+}
+
+/* ---------- touch screens: 44 px rows in menus ---------- */
+@media (pointer: coarse) {
+    .x4-menu-item { min-height: 44px; }
+}

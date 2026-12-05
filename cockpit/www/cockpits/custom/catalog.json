@@ -21,7 +21,7 @@
    "name": "Scan Object",
    "text": "Scan object",
    "def": {
-    "symbol": "scan",
+    "symbol": "ck_scan_object",
     "label": "Scan object",
     "action": "INPUT_ACTION_SCAN_ACTION",
     "show": "tg_lock & tg_model~ship_"
@@ -33,7 +33,7 @@
    "name": "Match Target Speed",
    "text": "Match speed",
    "def": {
-    "symbol": "target",
+    "symbol": "ck_match_speed",
     "label": "Match speed",
     "hold": "INPUT_STATE_MATCH_SPEED",
     "show": "tg_lock & tg_model~ship_"
@@ -261,7 +261,7 @@
    "name": "Stationary stance on/off (mod)",
    "text": "Stationary",
    "def": {
-    "symbol": "stop_engines",
+    "symbol": "ck_stationary",
     "label": "Stationary",
     "state": "sh_stance~stationary",
     "action": "MOD_STATIONARY_TOGGLE",
@@ -325,7 +325,7 @@
    "name": "Previous Primary Weapon Group",
    "text": "Prev primary",
    "def": {
-    "symbol": "weapons",
+    "symbol": "ck_weapons_prev",
     "label": "Prev primary",
     "action": "INPUT_ACTION_CYCLE_PREV_PRIMARY_WEAPONGROUP"
    }
@@ -336,7 +336,7 @@
    "name": "Next Primary Weapon Group",
    "text": "Next primary",
    "def": {
-    "symbol": "weapons",
+    "symbol": "ck_weapons_next",
     "label": "Next primary",
     "action": "INPUT_ACTION_CYCLE_NEXT_PRIMARY_WEAPONGROUP"
    }
@@ -347,7 +347,7 @@
    "name": "Previous Secondary Weapon Group",
    "text": "Prev missile",
    "def": {
-    "symbol": "missiles",
+    "symbol": "ck_missile_prev",
     "label": "Prev missile",
     "action": "INPUT_ACTION_CYCLE_PREV_SECONDARY_WEAPONGROUP"
    }
@@ -358,7 +358,7 @@
    "name": "Next Secondary Weapon Group",
    "text": "Next missile",
    "def": {
-    "symbol": "missiles",
+    "symbol": "ck_missile_next",
     "label": "Next missile",
     "action": "INPUT_ACTION_CYCLE_NEXT_SECONDARY_WEAPONGROUP"
    }
@@ -392,7 +392,7 @@
    "name": "Repeat Last Military Deployment",
    "text": "Repeat military",
    "def": {
-    "symbol": "deploy_repeat",
+    "symbol": "ck_repeat_military",
     "label": "Repeat military",
     "action": "INPUT_ACTION_REPEAT_MILITARY_DEPLOYMENT"
    }
@@ -403,7 +403,7 @@
    "name": "Repeat Last Civilian Deployment",
    "text": "Repeat civilian",
    "def": {
-    "symbol": "deploy_repeat",
+    "symbol": "ck_repeat_civilian",
     "label": "Repeat civilian",
     "action": "INPUT_ACTION_REPEAT_CIVILIAN_DEPLOYMENT"
    }
@@ -494,7 +494,7 @@
    "name": "Target Object",
    "text": "Target object",
    "def": {
-    "symbol": "target",
+    "symbol": "ck_target_object",
     "label": "Target object",
     "action": "INPUT_ACTION_TARGET_NEXT_TARGET"
    }
@@ -527,7 +527,7 @@
    "name": "Ship Interactions",
    "text": "Interactions",
    "def": {
-    "symbol": "options",
+    "symbol": "ck_interact",
     "label": "Interactions",
     "action": "INPUT_ACTION_OPEN_COCKPIT_MENU"
    }
@@ -538,7 +538,7 @@
    "name": "Deploy Satellite",
    "text": "Satellite",
    "def": {
-    "symbol": "deployables",
+    "symbol": "ck_satellite",
     "label": "Satellite",
     "action": "INPUT_ACTION_DEPLOY_SATELLITE"
    }
@@ -549,7 +549,7 @@
    "name": "Deploy Resource Probe",
    "text": "Res. probe",
    "def": {
-    "symbol": "deployables",
+    "symbol": "ck_res_probe",
     "label": "Res. probe",
     "action": "INPUT_ACTION_DEPLOY_RESOURCEPROBE"
    }
@@ -560,7 +560,7 @@
    "name": "Deploy Nav Beacon",
    "text": "Nav beacon",
    "def": {
-    "symbol": "deployables",
+    "symbol": "ck_nav_beacon",
     "label": "Nav beacon",
     "action": "INPUT_ACTION_DEPLOY_NAVBEACON"
    }
@@ -582,7 +582,7 @@
    "name": "Deploy Laser Tower",
    "text": "Laser tower",
    "def": {
-    "symbol": "deployables",
+    "symbol": "ck_laser_tower",
     "label": "Laser tower",
     "action": "INPUT_ACTION_DEPLOY_LASERTOWER"
    }
@@ -684,7 +684,7 @@
    "name": "Change Camera Mode",
    "text": "Camera mode",
    "def": {
-    "symbol": "external_view",
+    "symbol": "ck_camera_mode",
     "label": "Camera mode",
     "action": "INPUT_ACTION_CAMERA_CHANGEMODE"
    }
@@ -695,7 +695,7 @@
    "name": "Reset Camera View",
    "text": "Reset camera",
    "def": {
-    "symbol": "external_view",
+    "symbol": "ck_camera_reset",
     "label": "Reset camera",
     "action": "INPUT_ACTION_CAMERA_RESETVIEW"
    }
@@ -717,7 +717,7 @@
    "name": "Change Camera Mode",
    "text": "Cycle view",
    "def": {
-    "symbol": "external_view",
+    "symbol": "ck_cycle_view",
     "label": "Cycle view",
     "action": "INPUT_ACTION_CYCLE_VIEW"
    }
@@ -728,7 +728,7 @@
    "name": "Deselect Target",
    "text": "Deselect",
    "def": {
-    "symbol": "target",
+    "symbol": "ck_target_deselect",
     "label": "Deselect",
     "action": "INPUT_ACTION_DESELECT_TARGET"
    }
@@ -761,7 +761,7 @@
    "name": "External Static View",
    "text": "Static view",
    "def": {
-    "symbol": "external_view",
+    "symbol": "ck_static_view",
     "label": "Static view",
     "action": "INPUT_ACTION_FLOATING_VIEW"
    }
@@ -772,7 +772,7 @@
    "name": "Run",
    "text": "Run (on foot)",
    "def": {
-    "symbol": "get_up",
+    "symbol": "ck_run",
     "label": "Run (on foot)",
     "action": "INPUT_ACTION_FP_RUN"
    }
@@ -795,7 +795,7 @@
    "name": "Load Game",
    "text": "Load game",
    "def": {
-    "symbol": "quickload",
+    "symbol": "ck_load_game",
     "label": "Load game",
     "action": "INPUT_ACTION_LOADGAMEMENU"
    }
@@ -873,7 +873,7 @@
    "name": "Trade Offers Menu",
    "text": "Trade offers",
    "def": {
-    "symbol": "cargo",
+    "symbol": "ck_trade_offers",
     "label": "Trade offers",
     "action": "INPUT_ACTION_OPEN_TRADE_MENU"
    }
@@ -951,7 +951,7 @@
    "name": "Save Game",
    "text": "Save game",
    "def": {
-    "symbol": "quicksave",
+    "symbol": "ck_save_game",
     "label": "Save game",
     "action": "INPUT_ACTION_SAVEGAMEMENU"
    }
@@ -962,7 +962,7 @@
    "name": "Screenshot",
    "text": "Screenshot",
    "def": {
-    "symbol": "external_view",
+    "symbol": "ck_screenshot",
     "label": "Screenshot",
     "action": "INPUT_ACTION_SCREENSHOT"
    }
@@ -995,7 +995,7 @@
    "name": "External Target View",
    "text": "Target view",
    "def": {
-    "symbol": "external_view",
+    "symbol": "ck_target_view",
     "label": "Target view",
     "action": "INPUT_ACTION_TARGET_VIEW"
    }
@@ -1006,7 +1006,7 @@
    "name": "Teleport to Object",
    "text": "Teleport",
    "def": {
-    "symbol": "playerinfo",
+    "symbol": "ck_teleport",
     "label": "Teleport",
     "action": "INPUT_ACTION_TELEPORT_ACTION"
    }
@@ -1017,7 +1017,7 @@
    "name": "Toggle Cockpit",
    "text": "Cockpit",
    "def": {
-    "symbol": "ship",
+    "symbol": "ck_cockpit",
     "label": "Cockpit",
     "action": "INPUT_ACTION_TOGGLECOCKPIT"
    }
@@ -1028,7 +1028,7 @@
    "name": "Toggle Direct Mouse Steering",
    "text": "Direct mouse",
    "def": {
-    "symbol": "mouse_steering",
+    "symbol": "ck_mouse_direct",
     "label": "Direct mouse",
     "action": "INPUT_ACTION_TOGGLEDIRECTMOUSESTEERING"
    }
@@ -1050,7 +1050,7 @@
    "name": "Toggle Cover Ability",
    "text": "Cover",
    "def": {
-    "symbol": "cover",
+    "symbol": "ck_cover_toggle",
     "label": "Cover",
     "state": "sh_cover_active",
     "action": "INPUT_ACTION_TOGGLE_COVER"
@@ -1073,7 +1073,7 @@
    "name": "Toggle Radar Mode",
    "text": "Radar mode",
    "def": {
-    "symbol": "longscan",
+    "symbol": "ck_radar_mode",
     "label": "Radar mode",
     "action": "INPUT_ACTION_TOGGLE_RADAR_MODE"
    }
@@ -1084,7 +1084,7 @@
    "name": "Toggle Reduced Game Speed",
    "text": "Slow game",
    "def": {
-    "symbol": "seta",
+    "symbol": "ck_slow_game",
     "label": "Slow game",
     "action": "INPUT_ACTION_TOGGLE_REDUCED_SPEED_MODE"
    }
@@ -1106,7 +1106,7 @@
    "name": "Toggle Steering Axis",
    "text": "Steering axis",
    "def": {
-    "symbol": "autoroll",
+    "symbol": "ck_steering_axis",
     "label": "Steering axis",
     "action": "INPUT_ACTION_TOGGLE_STEERING_AXIS"
    }
@@ -1117,7 +1117,7 @@
    "name": "Toggle Target Lock",
    "text": "Target lock",
    "def": {
-    "symbol": "target",
+    "symbol": "ck_target_lock",
     "label": "Target lock",
     "action": "INPUT_ACTION_TOGGLE_TARGET_LOCK"
    }
@@ -1128,7 +1128,7 @@
    "name": "VE Goggles Zoom In",
    "text": "Goggles zoom",
    "def": {
-    "symbol": "scan",
+    "symbol": "ck_goggles_zoom",
     "label": "Goggles zoom",
     "action": "INPUT_ACTION_ZOOMGOGGLES"
    }

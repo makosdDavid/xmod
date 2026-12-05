@@ -1,18 +1,16 @@
 /* custom cockpit - styles of the GENERATED parts (layoutgen.js): page dots for 1..n groups, the throttle module, the
    throttle column (lever + CAL + its phone-look button grid) and the generated info-panel tabs. Loaded by custom.js (cockpit.css stays untouched). Sizes are canvas px (1800 x 1200, scaled; wider on a screen wider than 3:2 - ckwide.js).
    Colours only from assets/fonts/x4ui.css (imported by cockpit.css). No color-mix() (old iPad Safari). */
+@import url("../../phone/throttle.css");
 
 /* ---------- page dots: one per group, the current one filled (custom.js sets .on) ---------- */
 .ckpg .ck-dot circle { fill: none; }
 .ckpg .ck-dot.on circle { fill: currentColor; }
 .ckpg .ckpg-num { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--x4-text-low); }
 
-/* ---------- throttle module (phone/throttle.js drives it; same lever as the phone page) ---------- */
+/* ---------- throttle module (phone/throttle.js drives it; the lever = phone/throttle.css, imported above, at the
+   tablet sizes set here) ---------- */
 .ckthr-mod {
-    --hh: 40px;                    /* handle height (the value range is inset by half of it) */
-    --rev-glow: rgba(255, 139, 0, 0.45);
-    --rev-dark: #331c00;
-    --rev-mid: #5c3300;
     position: absolute; inset: 0;
     display: flex; gap: 14px;
     font-family: var(--x4-font);
@@ -20,88 +18,18 @@
     -webkit-user-select: none; user-select: none;
 }
 .ckthr-mod .thr {
-    position: relative;
+    --hh: 40px;
+    --thr-cols: 44px minmax(0, 1fr) 56px;
+    --thr-mark: 12px;
+    --thr-mark-mid: 15px;
+    --thr-mark-edge: 3px;
+    --thr-grip: 6px;
+    --thr-val: 19px;
+    --thr-num: normal;
+    --spd-max: 12px;
+    --spd-max-bottom: 2px;
     flex: 0 0 300px;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) 56px;
-    background: var(--x4-panel);
-    border: 1px solid var(--x4-border-strong);
-    border-radius: 2px;
-    padding: 0 4px;
-    touch-action: none;            /* the whole lever area is the drag area */
-    cursor: ns-resize;
 }
-.ckthr-mod .thr-scale, .ckthr-mod .thr-rail, .ckthr-mod .thr-speed { position: relative; min-height: 0; }
-.ckthr-mod .thr-mark, .ckthr-mod .thr-tick, .ckthr-mod .spd-marker { position: absolute; transform: translateY(-50%); }
-.ckthr-mod .thr-mark {
-    left: 0;
-    font-size: 12px; font-weight: 700; line-height: 1; letter-spacing: 0.04em;
-    color: var(--x4-azure-bright);
-    white-space: nowrap;
-}
-.ckthr-mod .thr-mark-top { top: 3px; transform: none; }
-.ckthr-mod .thr-mark-mid { top: 50%; font-size: 15px; color: var(--x4-text); left: 2px; }
-.ckthr-mod .thr-mark-bot { top: auto; bottom: 3px; transform: none; color: var(--x4-warning); }
-.ckthr-mod .thr-tick { right: 0; height: 1px; width: 8px; background: var(--x4-separator); }
-.ckthr-mod .thr-tick.major { width: 14px; height: 2px; background: var(--x4-text-off); }
-.ckthr-mod .thr-tick.zero { width: calc(100% - 18px); height: 2px; background: var(--x4-text); }
-.ckthr-mod .thr-rail { margin: 0 4px; }
-.ckthr-mod .thr-track {
-    position: absolute;
-    left: 50%; width: 12px; margin-left: -6px;
-    top: calc(var(--hh) / 2); bottom: calc(var(--hh) / 2);
-    background: var(--x4-azure-xdark);
-    border: 1px solid var(--x4-border-strong);
-}
-.ckthr-mod .thr-fill {
-    position: absolute; left: 0; right: 0; top: 50%; bottom: 50%;
-    background: var(--x4-azure-bright);
-    box-shadow: 0 0 8px var(--x4-glow);
-}
-.ckthr-mod .thr-fill.is-reverse { background: var(--x4-warning); box-shadow: 0 0 8px var(--rev-glow); }
-.ckthr-mod .thr-zero {
-    position: absolute; top: 50%;
-    left: -40px; right: -40px; height: 2px; margin-top: -1px;
-    background: var(--x4-text);
-}
-.ckthr-mod .thr-handle {
-    --v: 0;
-    position: absolute; left: 0; right: 0;
-    height: var(--hh);
-    top: calc((100% - var(--hh)) * (1 - var(--v)) / 2);
-    display: flex; align-items: center; justify-content: center;
-    background: var(--x4-azure-dark);
-    border: 1px solid var(--x4-azure-bright);
-    border-radius: 2px;
-    box-shadow: 0 0 10px var(--x4-glow);
-}
-.ckthr-mod .thr-handle::before, .ckthr-mod .thr-handle::after {
-    content: ""; position: absolute; left: 12px; right: 12px; height: 1px;
-    background: rgba(255, 255, 255, 0.3);
-}
-.ckthr-mod .thr-handle::before { top: 6px; }
-.ckthr-mod .thr-handle::after { bottom: 6px; }
-.ckthr-mod .thr-val { font-size: 19px; font-weight: 700; line-height: 1; color: var(--x4-text); white-space: nowrap; }
-.ckthr-mod .thr-handle.is-reverse { background: var(--rev-dark); border-color: var(--x4-warning); box-shadow: 0 0 10px var(--rev-glow); }
-.ckthr-mod .thr.is-dragging .thr-handle { background: var(--x4-azure); box-shadow: 0 0 18px var(--x4-glow); }
-.ckthr-mod .thr.is-dragging .thr-handle.is-reverse { background: var(--rev-mid); box-shadow: 0 0 18px var(--rev-glow); }
-.ckthr-mod .spd-marker { left: 0; right: 0; display: flex; align-items: center; gap: 3px; z-index: 2; }
-.ckthr-mod .spd-tri {
-    width: 0; height: 0; flex: none;
-    border-top: 7px solid transparent; border-bottom: 7px solid transparent;
-    border-right: 10px solid var(--x4-azure-bright);
-}
-.ckthr-mod .spd-num { font-size: 15px; font-weight: 700; line-height: 1; color: var(--x4-azure-bright); white-space: nowrap; }
-.ckthr-mod .spd-marker.is-over .spd-tri { border-right-color: var(--x4-warning); }
-.ckthr-mod .spd-marker.is-over .spd-num { color: var(--x4-warning); }
-.ckthr-mod .spd-marker.is-none { opacity: 0.35; }
-.ckthr-mod .spd-max {
-    position: absolute; left: 0; right: 0; bottom: 2px;
-    display: flex; flex-direction: column; align-items: center;
-    font-size: 12px; font-weight: 600; line-height: 1.15; color: var(--x4-text-low);
-}
-.ckthr-mod .spd-cap { font-size: 11px; color: var(--x4-text-off); }   /* X4 menus: mixed case, no tracking */
 
 /* right side: caption + CAL + full ahead / stop / full back */
 .ckthr-side { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -137,9 +65,9 @@ body.helper-off .ckthr-cal { color: var(--x4-text-off); }
    column's own button grid in the phone's look (layoutgen.js thrcolGridHtml = phone.js renderGrid markup) under a
    "Throttle" caption. Sizes: canvas px = phone CSS px / 0.655 (the canvas scale on a 1180 px wide tablet), so the
    lever handle, the buttons, icons and labels are as big on the tablet screen as on the phone. */
-.ckthr-col { --hh: 98px; gap: 16px; }
+.ckthr-col { gap: 16px; }
 .ckthr-col .ckthr-lever { flex: 0 0 236px; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
-.ckthr-col .thr { flex: 1 1 0; grid-template-columns: 62px minmax(0, 1fr) 76px; padding: 0 6px; border-width: 2px; }
+.ckthr-col .thr { --hh: 98px; flex: 1 1 0; grid-template-columns: 62px minmax(0, 1fr) 76px; padding: 0 6px; border-width: 2px; }
 .ckthr-col .thr-mark { font-size: 20px; }
 .ckthr-col .thr-mark-top { top: 10px; }
 .ckthr-col .thr-mark-mid { font-size: 24px; left: 3px; }
@@ -176,9 +104,18 @@ body.helper-off .ckthr-cal { color: var(--x4-text-off); }
 .ckthr-calbtn:active { background: var(--x4-button-click); }
 body.helper-off .ckthr-calbtn { color: var(--x4-text-off); }
 
-/* right side: caption row + the button grid: fixed rows from the top (--row / --head = layoutgen.js THRCOL_ROW /
-   THRCOL_HEAD; 1048 px under the caption = 8 button rows - the editor allows only what fits; scrolls if it ever does not) */
+/* right side: caption row + the button grid, one PAGE per element (layoutgen.js columnElements: ck_thrpage_<k>, class
+   g<k>, paged like a bottom block's groups by custom.js - swipe / page dots; nothing scrolls). The page element sits
+   beside the lever (canvas x + 278, 269 x 1100): .ckthr-page fills it. A cell grid of 8 fixed rows (--row =
+   layoutgen.js THRCOL_ROW; 8 x 120 + 7 x 12 = 1044 of the 1048 px under the caption) x 2 columns; every button at its
+   own cell (inline grid-area), empty cells stay empty. */
 .ckthr-gside { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.ckthr-page {
+    position: absolute; inset: 0;
+    font-family: var(--x4-font);
+    color: var(--x4-text);
+    -webkit-user-select: none; user-select: none;
+}
 .ckthr-colcap {
     flex: none; height: 40px;
     display: flex; align-items: center;
@@ -188,8 +125,10 @@ body.helper-off .ckthr-calbtn { color: var(--x4-text-off); }
     font-size: 20px; font-weight: 700;
     white-space: nowrap; overflow: hidden;
 }
-/* left column: the sound button (hand-made bx_sound, normally in the left bottom block) at the end of the caption row */
+/* left column: the sound button (hand-made bx_sound, normally in the left bottom block) at the end of the caption row
+   (the page dots, pager_l, stand left of it) */
 body.ckthrcol-l .ckthr-colcap { margin-right: 46px; }
+.ck2-el.thrpage .ckthr-colcap { text-overflow: ellipsis; }
 body.ckthrcol-l [data-id="bx_sound"] { left: calc(535px + var(--ck-dc, 0px)) !important; top: 56px !important; }   /* --ck-dc: wider canvas (ckwide.js) */
 
 /* the grid: phone/phone.css .pgrid / .pb at the tablet scale (x 1.53); colours from x4ui.css */
@@ -200,9 +139,8 @@ body.ckthrcol-l [data-id="bx_sound"] { left: calc(535px + var(--ck-dc, 0px)) !im
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-content: start;
     gap: 12px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    touch-action: pan-y;
+    overflow: hidden;              /* a page never scrolls: more buttons = another page */
+    touch-action: pan-y;           /* horizontal = page swipe (custom.js) */
 }
 .ckthr-grid.is-empty { display: none; }
 .ckthr-grid .pg-head {
@@ -273,15 +211,6 @@ body.ckthrcol-l [data-id="bx_sound"] { left: calc(535px + var(--ck-dc, 0px)) !im
 .ckthr-grid .pb[data-throttle="-1"] .sym { color: var(--x4-warning); }  /* full back */
 .ckthr-grid .pb[data-throttle="0"] .sym { color: var(--x4-error); }     /* stop engines */
 
-/* throttle column saved before the button grid (layout.json not re-saved yet: lever + CAL / Full ahead / Stop / Full back
-   directly in .ckthr-col) - the former look, until the next Save regenerates the column */
-.ckthr-col > .thr { flex: 0 0 300px; }
-.ckthr-col > .ckthr-side { gap: 12px; }
-.ckthr-col > .ckthr-side .ckthr-cap { height: 40px; padding: 0 12px; font-size: 20px; }
-.ckthr-col > .ckthr-side .ckthr-btn { flex: 0 0 150px; font-size: 22px; border-width: 3px; }
-.ckthr-col > .ckthr-side .ckthr-cal { flex-basis: 96px; }
-.ckthr-col > .ckthr-side .ckthr-stop { margin-top: auto; margin-bottom: auto; }
-
 /* ---------- generated info-panel tabs (layoutgen.js panelTabs: a column with its own page list) ----------
    Maximized panel (body.ckmax-1/2/3): like the hand-made page buttons (cockpit.css) - one centred row at the bottom */
 body.ckmax-1 .ck2-el.pt-l, body.ckmax-2 .ck2-el.pt-c, body.ckmax-3 .ck2-el.pt-r { visibility: visible; z-index: 400; top: 1094px !important; }
@@ -292,3 +221,7 @@ body[class*="ckmax-"] .ck2-el.ptab.pt3 { left: calc(var(--ck-tab-l0, 376px) + va
 body[class*="ckmax-"] .ck2-el.ptab.pt4 { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px) * 3) !important; }
 body[class*="ckmax-"] .ck2-el.ptab.pt5 { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px) * 4) !important; }
 body[class*="ckmax-"] .ck2-el.ptab.pt6 { left: calc(var(--ck-tab-l0, 376px) + var(--ck-tab-step, 176px) * 5) !important; }
+
+/* throttle column grid: a placed button whose ability is missing stays visible, greyed out, not pressable */
+.ckthr-grid .pb.is-unavail { pointer-events: none; background: var(--x4-button-off-bg); border-color: var(--x4-button-off-border); color: var(--x4-button-off-text); }
+.ckthr-grid .pb.is-unavail .sym, .ckthr-grid .pb.is-unavail .lbl { opacity: 0.55; }

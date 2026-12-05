@@ -7,6 +7,8 @@
 //     pg-c<k> / pg-r<k> for group k >= 2 (k = 2 is styled by cockpit.css, every k by the rules this file writes).
 //     The dots (pager) show the current group. Expanded block (⛶, body.bxp-*): up to 3 groups side by side;
 //     with more than 3, a swipe shows the next 3.
+//     A throttle column's button grid pages (layoutgen.js columnElements: ck_thrpage_<k>, class b<col> g<k>, dots
+//     pager_<col> in its caption row) are paged by the same code: swipe on the grid / tap the dots.
 //   * Swipe left/right on an info panel (MFD): next / previous page of that panel.
 //   A swipe never presses the button it started on (the click after a swipe is swallowed).
 //   * Loads ckapp.js (ES module): layout editor while no game is loaded, "map only" mode, throttle module.
@@ -23,7 +25,7 @@
     })();
 
     // ---------- beep on the PC ----------
-    var HELPER = location.protocol + "//" + location.hostname + ":8790";
+    var HELPER = (location.protocol === "https:" ? "https:" : "http:") + "//" + location.hostname + ":8790";   // = helper.js (a classic script cannot import it)
     var KEY = "x4.custom.sound";
     var muted = false;
     try { muted = localStorage.getItem(KEY) === "off"; } catch (e) { /* private mode */ }
@@ -232,6 +234,20 @@
         if (p.closest(".cked, .ck-mapview")) return;            // layout editor / map overlay: no beep
         beep();
     }, true);
+
+    // generated block controls (layoutgen.js, no inline onclick): page dots = next group of that block (data-ck-page),
+    // ⛶ = expand that block (data-ck-bxopen). A click swallowed after a swipe (above, capture) never gets here.
+    document.addEventListener("click", function (e) {
+        var t = e.target && e.target.closest ? e.target.closest("[data-ck-page], [data-ck-bxopen]") : null;
+        if (!t) return;
+        var pg = t.getAttribute("data-ck-page");
+        if (pg) { window.ckPage(pg); return; }
+        var b = t.getAttribute("data-ck-bxopen");
+        var others = BLOCKS.filter(function (o) { return o !== b; });
+        var cls = document.body.classList;
+        cls.remove("bxp-" + others[0], "bxp-" + others[1], "ckmax-1", "ckmax-2", "ckmax-3");
+        cls.add("bxp-" + b);
+    });
 
     // expanded window changes with the page: rules follow body.bxp-* (set by the ⛶ / ✕ buttons in layout.json)
     try {

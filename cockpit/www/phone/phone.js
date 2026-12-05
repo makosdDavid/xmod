@@ -1,4 +1,4 @@
-// X4 Phone - portrait controller page (phone.html).
+// X4 Phone - controller page (phone.html), portrait and landscape.
 //
 // Game buttons go through the server like the main cockpit (core/binder.js data-action / data-hold / data-if).
 // The throttle lever (left half) is the shared module phone/throttle.js (also used by the custom tablet cockpit):
@@ -8,6 +8,13 @@
 // cockpits/custom/layoutgen.js): each page = an optional MFD panel on top (the tablet's info-panel pages, same engine:
 // core/engine/mfd.js, custom overrides cockpits/custom/mfd/) + its button groups. Swipe left / right on the page area =
 // next / previous page (the lever is never a swipe area); the dots show the page; the page is remembered on the phone.
+// Landscape phone (LANDSCAPE below, the same query as phone.css): the same pages and saved layout, the lever full height
+// on the left, two portrait button rows side by side (not when the button area is too narrow, e.g. beside a panel), the
+// panel beside the buttons; turning the phone re-flows the shown page's buttons (page and lever value stay).
+// The buttons sit in the page's cell grid (layoutgen.js: 4 unit columns x 7+ rows, every button at its own cell; a page
+// with the lever uses 2-unit cells). Landscape: two portrait rows side by side (phone/grid.js "paired") when the area is
+// wide enough - 4 two-unit columns of >= 110 px, or 8 one-unit columns of >= 96 px when the page has 1-unit buttons -
+// else the portrait grid (scrolls if its rows do not fit). Nothing is ever hidden.
 // While no save is loaded the page shows the layout editor, in "map only" mode it shows only the Companion map while
 // playing (cockpits/custom/ckshell.js).
 // Every press's click sound goes to the separate PC helper on port 8790:
@@ -22,7 +29,8 @@ import { bind } from "../core/binder.js";
 import { fillSymbol } from "../core/engine/symbols.js";
 import { HELPER, helperGet, scheduleHealth, initThrottle, bindThrottleButtons, setThrottle, getValue } from "./throttle.js";
 import { startShell, fetchCatalog, fetchSaved, putLayout, cssOnce } from "../cockpits/custom/ckshell.js";
-import { catalogIndex, normalize, storedConfig } from "../cockpits/custom/layoutgen.js";
+import { catalogIndex, normalize, storedConfig, leverHtml } from "../cockpits/custom/layoutgen.js";
+import { renderGrid } from "./grid.js";
 
 const body = document.body;
 
@@ -44,94 +52,6 @@ const panelEl = document.getElementById("panel");
 
 function cachedLayout() {
     try { return JSON.parse(localStorage.getItem(LAYOUT_KEY) || "null"); } catch { return null; }
-}
-
-// one catalog item -> a button with the binder's data-* attributes (same markup as the former static grid)
-function gridButton(item, wide) {
-    const def = { ...(item.def || {}), ...(item.phone || {}) };
-    const throttle = item.phone?.throttle ?? item.throttle;
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "pb " + (throttle === 0 ? "stop" : throttle !== undefined ? "hbtn" : "gbtn") + (wide ? " wide" : "");
-    if (def.symbol && !item.svg) b.dataset.sym = def.symbol;
-    if (throttle !== undefined) b.dataset.throttle = String(throttle);
-    if (def.action) b.dataset.action = def.action;
-    else if (def.hold) {
-        b.dataset.hold = def.hold;
-        if (def.latch) b.dataset.latch = def.latch;
-    }
-    if (def.state) b.dataset.if = def.state;
-    if (def.blocked) b.setAttribute("data-class-is-blocked", def.blocked);
-    if (def.show) b.dataset.show = def.show;
-    for (const [cls, cond] of Object.entries(def.classes || {})) b.setAttribute(`data-class-${cls}`, cond);
-    const sym = document.createElement("span");
-    sym.className = "sym";
-    if (item.svg) sym.innerHTML = item.svg;          // catalog.json (own file): full ahead / full back arrows
-    const lbl = document.createElement("span");
-    lbl.className = "lbl";
-    lbl.textContent = item.text || item.name || item.id;
-    b.append(sym, lbl);
-    return b;
-}
-
-// a composite (4 narrow weapon-group buttons): one full-width row with its caption
-function gridSet(item) {
-    const set = document.createElement("div");
-    set.className = "pb-set wide";
-    if (item.show) set.dataset.show = item.show;
-    const cap = document.createElement("span");
-    cap.className = "pb-set-cap";
-    cap.textContent = item.text || item.name;
-    const row = document.createElement("div");
-    row.className = "pb-set-row";
-    item.parts.forEach((p, k) => {
-        const b = gridButton({ id: p.id, def: p.def, text: String(k + 1) }, false);
-        b.classList.add("mini");
-        row.append(b);
-    });
-    set.append(cap, row);
-    return set;
-}
-
-// one page's button groups -> its grid (2 columns; a group name = a header row; wide = a full row)
-function renderGrid(grid, groups, index) {
-    grid.textContent = "";
-    const rows = [];
-    let col = 0;
-    for (const g of groups) {
-        if (g.name) {
-            const head = document.createElement("div");
-            head.className = "pg-head";
-            head.textContent = g.name;
-            grid.append(head);
-            rows.push("auto");
-            col = 0;
-        }
-        for (const e of g.items) {
-            const item = index.get(e.id);
-            if (!item) continue;
-            const wide = !!e.wide || item.span === 2;
-            if (wide) {
-                rows.push("minmax(var(--row-min), 1fr)");
-                col = 0;
-                grid.append(item.span === 2 ? gridSet(item) : gridButton(item, true));
-                continue;
-            }
-            const el = item.spacer ? Object.assign(document.createElement("div"), { className: "pb-gap" }) : gridButton(item, false);
-            if (col === 0) {
-                rows.push("minmax(var(--row-min), 1fr)");
-                el.style.gridColumnStart = "1";        // a new row (also after a group that ended half-way)
-            }
-            grid.append(el);
-            col = (col + 1) % 2;
-        }
-        col = 0;                                       // the next group starts on a new row
-    }
-    grid.style.gridTemplateRows = rows.join(" ") || "minmax(var(--row-min), 1fr)";
-    grid.classList.toggle("is-empty", !rows.length);
-    for (const el of grid.querySelectorAll("[data-sym]")) {
-        fillSymbol(el.querySelector(".sym"), el.dataset.sym);
-    }
 }
 
 // ---- MFD panel of a page: the tablet's info-panel engine (core/engine/mfd.js), mounted only while its page is shown
@@ -197,16 +117,44 @@ async function mountPanel(page) {
     m.start();
 }
 
+// ---- landscape: two portrait rows side by side (phone.css has the same media query for the rest of the landscape layout)
+const LANDSCAPE = matchMedia("(orientation: landscape) and (max-height: 520px)");
+// paired when every button column stays wide enough: 4 columns of >= 110 px (+ gaps; every catalog label then fits one
+// line in a --row-min row) for half / full buttons, 8 columns of >= 96 px when the page has quarter-width (1-unit)
+// buttons; else the portrait grid - in practice the narrower area beside a panel next to the lever
+const PAIR_MIN = 4 * 110 + 3 * 8;
+const PAIR_MIN_1 = 8 * 96 + 7 * 8;
+function pairedFor(page) {
+    if (!LANDSCAPE.matches) return false;
+    const w = page.grid.clientWidth;                   // the shown page: its width does not depend on the column count
+    const odd = (page.cfg.items || []).some((e) => e.head === undefined && (e.w % 2 || e.c % 2));
+    return !w || w >= (odd ? PAIR_MIN_1 : PAIR_MIN);
+}
+
 // ---- pages
-let pages = [];                                        // [{ i, cfg, el, panelHost, grid }]
+let pages = [];                                        // [{ i, cfg, el, panelHost, grid, paired, unbind }]
 let cur = 0;
-let unbinds = [];
+let pageIndex = null;
+
+// (re)build one page's buttons (paired = landscape, two rows side by side); binder + throttle buttons + press sound
+// bound to the new buttons
+function renderPageGrid(page, paired) {
+    page.unbind?.();
+    renderGrid(page.grid, page.cfg, pageIndex, fillSymbol, paired);
+    page.paired = paired;
+    page.unbind = bind(page.grid);
+    bindThrottleButtons(page.grid);
+    // Every control press -> click sound on the PC (the throttle does it on drag start)
+    for (const b of page.grid.querySelectorAll(".pb")) b.addEventListener("pointerdown", feedback);
+}
+function fitCols(page) {
+    if (page && !page.el.hidden && pairedFor(page) !== page.paired) renderPageGrid(page, pairedFor(page));
+}
 
 function buildPages(cfg, catalog) {
     unmountPanel();
-    unbinds.forEach((fn) => fn());
-    unbinds = [];
-    const index = catalogIndex(catalog);
+    pages.forEach((p) => p.unbind?.());
+    const index = pageIndex = catalogIndex(catalog);
     pagesEl.textContent = "";
     pages = cfg.pages.map((pc, i) => {
         const el = document.createElement("div");
@@ -222,13 +170,10 @@ function buildPages(cfg, catalog) {
         const grid = document.createElement("div");
         grid.className = "pgrid";
         el.append(grid);
-        renderGrid(grid, pc.groups, index);
+        const page = { i, cfg: pc, el, panelHost, grid, paired: null, unbind: null };
         pagesEl.append(el);
-        unbinds.push(bind(grid));
-        bindThrottleButtons(grid);
-        // Every control press -> click sound on the PC (the throttle does it on drag start)
-        for (const b of grid.querySelectorAll(".pb")) b.addEventListener("pointerdown", feedback);
-        return { i, cfg: pc, el, panelHost, grid };
+        renderPageGrid(page, LANDSCAPE.matches);
+        return page;
     });
     dotsEl.textContent = "";
     pages.forEach((p, i) => {
@@ -256,12 +201,25 @@ function showPage(i, dir = 0) {
         p.el.classList.remove("slide-l", "slide-r");
     });
     const page = pages[i];
-    if (dir) { void page.el.offsetWidth; page.el.classList.add(dir > 0 ? "slide-l" : "slide-r"); }
     body.classList.toggle("no-lever", page.cfg.lever === false);
+    fitCols(page);
+    if (dir) { void page.el.offsetWidth; page.el.classList.add(dir > 0 ? "slide-l" : "slide-r"); }
     [...dotsEl.children].forEach((d, k) => { d.classList.toggle("is-on", k === i); d.setAttribute("aria-current", k === i ? "page" : "false"); });
     try { localStorage.setItem(PAGE_KEY, String(i)); } catch { /* private mode */ }
     if (shownMfd?.owner !== page) mountPanel(page).catch((e) => console.error("phone panel", e));
 }
+
+// turning the phone (or any resize): the buttons re-flow (the shown page measured, the hidden ones to the default of the
+// orientation - checked again when shown); the page and the lever value stay
+function fitAll() {
+    const def = LANDSCAPE.matches;
+    for (const p of pages) {
+        if (p === pages[cur]) fitCols(p);
+        else if (p.paired !== def) renderPageGrid(p, def);
+    }
+}
+LANDSCAPE.addEventListener?.("change", fitAll);
+window.addEventListener("resize", fitAll);
 
 // swipe left / right on the page area (never on the lever: #thr is outside #panel); the click after a swipe is swallowed
 let swipe = null;
@@ -316,10 +274,6 @@ const fsSupported = !!(document.fullscreenEnabled || document.webkitFullscreenEn
 const standalone = () => navigator.standalone === true ||
     ["fullscreen", "standalone"].some((m) => matchMedia(`(display-mode: ${m})`).matches);
 
-function lockPortrait() {
-    try { screen.orientation?.lock?.("portrait").catch(() => {}); } catch { /* not supported */ }
-}
-
 function refreshFs() {
     fsBtn.hidden = !fsSupported || standalone() || !!(document.fullscreenElement || document.webkitFullscreenElement);
 }
@@ -330,7 +284,6 @@ fsBtn.addEventListener("click", async () => {
         if (html.requestFullscreen) await html.requestFullscreen({ navigationUI: "hide" });
         else html.webkitRequestFullscreen?.();
     } catch { /* refused */ }
-    lockPortrait();
     refreshFs();
 });
 document.addEventListener("fullscreenchange", refreshFs);
@@ -366,10 +319,11 @@ document.addEventListener("visibilitychange", keepAwake);
 
 // ------------------------------------------------------------------ start
 
+// the lever: the same markup as the tablet's throttle module (layoutgen.js leverHtml) in place of phone.html's placeholder
+document.getElementById("thr").outerHTML = leverHtml();
 initThrottle({ feedback });
 updateStatus();
 refreshFs();
-if (standalone()) lockPortrait();
 connect({ pauseWhenHidden: true });
 scheduleHealth();
 
